@@ -68,7 +68,8 @@ export class ReportRunStepHandler {
     @Inject(WORKFLOW_PLANS) private readonly plans: WorkflowPlans,
   ) {}
 
-  /** A step that starts its session begins a new total; a resumed one follows the step before. */
+  /** A step that starts its session begins a new total; a resumed one follows the step before.
+   * Read outside the row lock: one worker holds a Run, so its steps are sequential. */
   private async baselineOf(input: ReportRunStepInput): Promise<StepUsageBaseline> {
     if (input.kind === 'start' || input.result.usage?.scope !== 'session') {
       return { kind: 'new_session' };
@@ -108,6 +109,9 @@ export class ReportRunStepHandler {
           ...(question ? { question } : {}),
           ...(typeof sessionRef === 'string' ? { sessionRef } : {}),
           ...(usage === undefined ? {} : { usage }),
+          ...(usage === undefined && reported?.scope === 'session'
+            ? { sessionTotals: sessionTotalsOf(reported) }
+            : {}),
           ...(phaseVerdict === undefined
             ? {}
             : { verdict: phaseVerdict, findings: findings ?? [] }),
@@ -148,4 +152,18 @@ function failingChecks(result: unknown): string[] {
   return checks
     .filter((check: { result?: unknown }) => check?.result === 'failed')
     .map((check: { name?: unknown }) => String(check.name));
+}
+
+function sessionTotalsOf(reported: {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}) {
+  return {
+    inputTokens: reported.inputTokens,
+    outputTokens: reported.outputTokens,
+    cacheReadTokens: reported.cacheReadTokens,
+    cacheWriteTokens: reported.cacheWriteTokens,
+  };
 }

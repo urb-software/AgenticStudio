@@ -337,6 +337,10 @@ describe('the store follows the rules of the domain (PostgreSQL + Redis via Test
           .map((run) => [run.id, rule.resultFor(run.sweepFacts())]),
       );
       expect(selected.size).toBe(3);
+      const withoutFigures = new Map(
+        before.map((run) => [run.id, rule.leavesStepWithoutFigures(run.sweepFacts()) ? 1 : 0]),
+      );
+      expect([...withoutFigures.values()].reduce((sum, n) => sum + n, 0)).toBeGreaterThan(0);
 
       const count = await runs().failStaleClaims(
         rule.staleBefore,
@@ -347,6 +351,7 @@ describe('the store follows the rules of the domain (PostgreSQL + Redis via Test
 
       expect(count).toBe(selected.size);
       for (const run of await newestFirst()) {
+        expect(run.usageRecording.stepsWithoutFigures).toBe(withoutFigures.get(run.id));
         const result = selected.get(run.id);
         if (!result) {
           expect(before.find((candidate) => candidate.id === run.id)).toMatchObject({
@@ -390,11 +395,15 @@ describe('the store follows the rules of the domain (PostgreSQL + Redis via Test
         before.filter((run) => rule.selects(run.sweepFacts())).map((run) => run.id),
       );
       expect(selected.size).toBe(1);
+      const withoutFigures = new Map(
+        before.map((run) => [run.id, rule.leavesStepWithoutFigures(run.sweepFacts()) ? 1 : 0]),
+      );
 
       const count = await runs().timeOutOverdueSteps(rule.now, rule.graceMinutes);
 
       expect(count).toBe(selected.size);
       for (const run of await newestFirst()) {
+        expect(run.usageRecording.stepsWithoutFigures).toBe(withoutFigures.get(run.id));
         if (selected.has(run.id)) {
           expect(run).toMatchObject({
             lifecycle: { state: 'timed_out', finishedAt: NOW },

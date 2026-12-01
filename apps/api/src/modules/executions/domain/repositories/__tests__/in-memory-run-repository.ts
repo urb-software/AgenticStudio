@@ -113,6 +113,8 @@ const queuedToResume = (run: RestoreData<typeof Run>) =>
 export class InMemoryRunRepository implements RunRepository {
   readonly runs: StoredRun[] = [];
   readonly steps: { runId: string; index: number; step: RunStepRecord }[] = [];
+  /** The position of the Phase each stored step was taken in, by step. */
+  private readonly stepPhases = new WeakMap<object, number>();
   private sequence = 0;
 
   add(run: Run): Promise<Run> {
@@ -330,6 +332,8 @@ export class InMemoryRunRepository implements RunRepository {
 
   private apply(stored: StoredRun, run: Run): void {
     const runId = stored.id;
+    // The Run may leave this Phase in the same change that stores its step.
+    const phaseBefore = stored.currentPhase ?? 0;
     const changes = run.pendingChanges();
     const { phaseUpdates, ...fields } = structuredClone(changes.fields);
     Object.assign(stored, fields);
@@ -351,12 +355,19 @@ export class InMemoryRunRepository implements RunRepository {
       Object.assign(entry, structuredClone(changes.followUpEntry));
     }
     for (const step of changes.steps ?? []) {
-      const { kind, result, usage } = step;
-      this.steps.push({
+      const { kind, result, usage, sessionTotals } = step;
+      const entry = {
         runId,
         index: step.index,
-        step: structuredClone({ kind, result, ...(usage === undefined ? {} : { usage }) }),
-      });
+        step: structuredClone({
+          kind,
+          result,
+          ...(usage === undefined ? {} : { usage }),
+          ...(sessionTotals === undefined ? {} : { sessionTotals }),
+        }),
+      };
+      this.stepPhases.set(entry, phaseBefore);
+      this.steps.push(entry);
     }
     if (changes.environmentFileSecretRef !== undefined) {
       stored.environmentFileSecret = changes.environmentFileSecretRef;
@@ -597,10 +608,13 @@ export class InMemoryRunRepository implements RunRepository {
   }
 
   previousSessionTotals(runId: string): Promise<PreviousSessionTotals> {
-    const last = this.steps.filter((stored) => stored.runId === runId).at(-1);
+    const phase = this.runs.find((run) => run.id === runId)?.currentPhase ?? 0;
+    const last = this.steps
+      .filter((stored) => stored.runId === runId && (this.stepPhases.get(stored) ?? 0) === phase)
+      .at(-1);
     return Promise.resolve({
       found: last !== undefined,
-      totals: last?.step.usage?.sessionTotals ?? null,
+      totals: last?.step.usage?.sessionTotals ?? last?.step.sessionTotals ?? null,
     });
   }
 

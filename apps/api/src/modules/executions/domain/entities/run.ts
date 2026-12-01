@@ -1139,6 +1139,7 @@ export class Run {
       kind: step.kind,
       result: step.result,
       usage: step.usage,
+      sessionTotals: step.sessionTotals,
     });
     pending.steps = [...(pending.steps ?? []), created];
     if (step.question) this.append({ kind: 'question', question: step.question, at: now });

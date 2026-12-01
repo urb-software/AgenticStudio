@@ -19,6 +19,7 @@ import type {
   RunPhaseState,
   RunPhaseVerdict,
 } from '../../domain/value-objects/run-phase.js';
+import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
   RUN_CANCELLED_BY,
@@ -346,6 +347,17 @@ function toMessage(row: NonNullable<RunRow['messages']>[number]): RunMessage {
 const HOLDS_PLACE = Prisma.sql`(a.state IN (${PLACE_STATES})
   OR (a.state = 'failed' AND a.claimed_by IS NOT NULL)
   OR (a.state = 'queued' AND (a.has_session OR a.phase_pending) AND NOT a.follow_up_queued))`;
+
+function sessionColumns(totals: StepUsageCounts | undefined) {
+  return totals === undefined
+    ? {}
+    : {
+        sessionInputTokens: totals.inputTokens,
+        sessionOutputTokens: totals.outputTokens,
+        sessionCacheReadTokens: totals.cacheReadTokens,
+        sessionCacheWriteTokens: totals.cacheWriteTokens,
+      };
+}
 
 function workingCopyColumns(workingCopy: RunWorkingCopy | null | undefined) {
   return workingCopy
@@ -1073,6 +1085,7 @@ export class PrismaRunRepository implements RunRepository {
           index: step.index,
           kind: step.kind,
           result: step.result as Prisma.InputJsonValue,
+          ...sessionColumns(step.usage?.sessionTotals ?? step.sessionTotals),
           ...(step.usage === undefined
             ? {}
             : {
@@ -1084,10 +1097,6 @@ export class PrismaRunRepository implements RunRepository {
                 costMicroUsd:
                   step.usage.costMicroUsd === null ? null : BigInt(step.usage.costMicroUsd),
                 costSource: step.usage.costSource,
-                sessionInputTokens: step.usage.sessionTotals?.inputTokens ?? null,
-                sessionOutputTokens: step.usage.sessionTotals?.outputTokens ?? null,
-                sessionCacheReadTokens: step.usage.sessionTotals?.cacheReadTokens ?? null,
-                sessionCacheWriteTokens: step.usage.sessionTotals?.cacheWriteTokens ?? null,
                 pricesAsOf: step.usage.pricesAsOf === null ? null : new Date(step.usage.pricesAsOf),
               }),
         },

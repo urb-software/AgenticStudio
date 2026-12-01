@@ -587,3 +587,73 @@ describe('ReportRunStepHandler for a review that asks for changes', () => {
     expect(run.phasePending).toBe(false);
   });
 });
+
+describe('Token usage across the Phases of a Workflow Run with send-backs', () => {
+  const total = (n: number) => ({
+    model: 'gpt-6.2-sol',
+    inputTokens: 1000 * n,
+    outputTokens: 100 * n,
+    cacheReadTokens: 10 * n,
+    cacheWriteTokens: 0,
+    scope: 'session' as const,
+  });
+
+  it('differences a resumed work Phase against its own earlier step, not the review Phase', async () => {
+    const runs = new InMemoryRunRepository();
+    const handler = new ReportRunStepHandler(
+      runs,
+      { now: () => T0 },
+      { forRun: () => Promise.resolve([]) },
+      SEQUENTIAL_PLANS,
+    );
+    const id = (
+      await runs.start({
+        projectId: PROJECT,
+        provider: 'codex',
+        agent: phaseAgent('builder'),
+        workflow: {
+          record: {
+            ...WORKFLOW_RECORD,
+            items: [
+              { id: 'build', kind: 'work', agent: 'builder' },
+              { id: 'check', kind: 'review', agent: 'reviewer' },
+            ],
+          },
+          phaseAgents: [phaseAgent('builder'), phaseAgent('reviewer', 'claude_code')],
+        },
+        task: 'x',
+        startCommit: 'a',
+        remoteUrl: 'https://git.example.test/a.git',
+        limits: LIMITS,
+        integrationBranch: 'dev',
+      })
+    ).id;
+    const claimAndRun = async () => {
+      await runs.claimNext(WORKER, T0);
+      await runs.change(id, (run) =>
+        run.reportState(WORKER, { state: 'running', failure: null }, T0),
+      );
+    };
+    const report = (kind: 'start' | 'resume', usage: ReturnType<typeof total>, extra = {}) =>
+      handler.execute({
+        runId: id,
+        workerId: WORKER,
+        kind,
+        result: { outcome: 'done', summary: 'x', sessionRef: 's-x', usage, ...extra },
+        workingCopy: WORKING_COPY,
+      });
+
+    await claimAndRun();
+    await report('start', total(3));
+    await claimAndRun();
+    // The review has its own, larger session total.
+    await report('start', total(10), {
+      verdict: 'changes_requested',
+      findings: [{ text: 'Needs a test.' }],
+    });
+    await claimAndRun();
+    await report('resume', total(5));
+
+    expect(runs.steps.map((stored) => stored.step.usage?.inputTokens)).toEqual([3000, 10000, 2000]);
+  });
+});

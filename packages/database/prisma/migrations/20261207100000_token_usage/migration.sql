@@ -33,10 +33,6 @@ ALTER TABLE "run_steps" ADD CONSTRAINT "run_steps_usage_check" CHECK (
         AND "cost_micro_usd" IS NULL
         AND "cost_source" IS NULL
         AND "prices_as_of" IS NULL
-        AND "session_input_tokens" IS NULL
-        AND "session_output_tokens" IS NULL
-        AND "session_cache_read_tokens" IS NULL
-        AND "session_cache_write_tokens" IS NULL
     )
     OR (
         "usage_model" IS NOT NULL
@@ -54,24 +50,22 @@ ALTER TABLE "run_steps" ADD CONSTRAINT "run_steps_usage_check" CHECK (
         AND ("cost_source" = 'none') = ("cost_micro_usd" IS NULL)
         AND ("cost_micro_usd" IS NULL OR "cost_micro_usd" BETWEEN 0 AND 1000000000000)
         AND ("cost_source" = 'price_table') = ("prices_as_of" IS NOT NULL)
-        AND (
-            (
-                "session_input_tokens" IS NULL
-                AND "session_output_tokens" IS NULL
-                AND "session_cache_read_tokens" IS NULL
-                AND "session_cache_write_tokens" IS NULL
-            )
-            OR (
-                "session_input_tokens" IS NOT NULL
-                AND "session_output_tokens" IS NOT NULL
-                AND "session_cache_read_tokens" IS NOT NULL
-                AND "session_cache_write_tokens" IS NOT NULL
-                AND "session_input_tokens" BETWEEN 0 AND 1000000000
-                AND "session_output_tokens" BETWEEN 0 AND 1000000000
-                AND "session_cache_read_tokens" BETWEEN 0 AND 1000000000
-                AND "session_cache_write_tokens" BETWEEN 0 AND 1000000000
-            )
-        )
+    )
+);
+
+-- The session total may be kept on a step without figures, so the next step can difference again.
+ALTER TABLE "run_steps" ADD CONSTRAINT "run_steps_session_totals_check" CHECK (
+    (
+        "session_input_tokens" IS NULL
+        AND "session_output_tokens" IS NULL
+        AND "session_cache_read_tokens" IS NULL
+        AND "session_cache_write_tokens" IS NULL
+    )
+    OR (
+        "session_input_tokens" BETWEEN 0 AND 1000000000
+        AND "session_output_tokens" BETWEEN 0 AND 1000000000
+        AND "session_cache_read_tokens" BETWEEN 0 AND 1000000000
+        AND "session_cache_write_tokens" BETWEEN 0 AND 1000000000
     )
 );
 

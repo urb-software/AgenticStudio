@@ -186,6 +186,18 @@ describe('ReportRunStepHandler with Token usage', () => {
       });
     });
 
+    it('keeps the raw total of a step without figures, so the next step differences again', async () => {
+      await report({ usage: total(5) }, 1);
+      await report({ usage: total(2) }, 2, 'resume');
+      await report({ usage: total(4) }, 3, 'resume');
+
+      expect(runs.steps[1]!.step.sessionTotals).toMatchObject({ inputTokens: 2000 });
+      expect(runs.steps[2]!.step.usage).toMatchObject({
+        inputTokens: 2000,
+        sessionTotals: { inputTokens: 4000 },
+      });
+    });
+
     it('starts a new total at a step that starts its session', async () => {
       await report({ usage: total(5) }, 1);
       await report({ usage: total(2) }, 2, 'start');

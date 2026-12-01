@@ -221,6 +221,15 @@ describe('Token usage per Run step (PostgreSQL via Testcontainers)', () => {
       found: true,
       totals: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 0 },
     });
+    // A step without figures may keep the raw total, so the next step can difference again.
+    await db.$executeRaw`
+      INSERT INTO run_steps (run_id, phase_id, index, kind, result, session_input_tokens,
+        session_output_tokens, session_cache_read_tokens, session_cache_write_tokens)
+      VALUES (${run.id}::uuid, ${phase!.id}::uuid, 3, 'resume', '{}'::jsonb, 7, 8, 9, 0)`;
+    await expect(repository.previousSessionTotals(run.id)).resolves.toEqual({
+      found: true,
+      totals: { inputTokens: 7, outputTokens: 8, cacheReadTokens: 9, cacheWriteTokens: 0 },
+    });
     await expect(
       db.$executeRaw`
         INSERT INTO run_steps (run_id, phase_id, index, kind, result, usage_model,
