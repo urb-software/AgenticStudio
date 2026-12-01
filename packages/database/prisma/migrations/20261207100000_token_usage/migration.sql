@@ -62,7 +62,11 @@ ALTER TABLE "run_steps" ADD CONSTRAINT "run_steps_session_totals_check" CHECK (
         AND "session_cache_write_tokens" IS NULL
     )
     OR (
-        "session_input_tokens" BETWEEN 0 AND 1000000000
+        "session_input_tokens" IS NOT NULL
+        AND "session_output_tokens" IS NOT NULL
+        AND "session_cache_read_tokens" IS NOT NULL
+        AND "session_cache_write_tokens" IS NOT NULL
+        AND "session_input_tokens" BETWEEN 0 AND 1000000000
         AND "session_output_tokens" BETWEEN 0 AND 1000000000
         AND "session_cache_read_tokens" BETWEEN 0 AND 1000000000
         AND "session_cache_write_tokens" BETWEEN 0 AND 1000000000
