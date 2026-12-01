@@ -2735,3 +2735,138 @@ test('a Run whose review sent work back: the send-backs used and every round, in
   await expectNoAxeViolations(page);
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });
+
+test('a Follow-up to a Run whose review did not pass offers the open findings, in both themes', async ({
+  page,
+}, testInfo) => {
+  const runId = '00000000-0000-4000-8000-0000000000c4';
+  const commit = EDITOR_SHA;
+  await signIn(page);
+  await createAndOpenProject(page, `Follow-up findings ${testInfo.project.name}`);
+  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+  const agent = (name: string, provider: string) => ({
+    name,
+    source: 'definitions',
+    commit,
+    provider,
+    model: 'default',
+    skills: [],
+  });
+  const findings = [
+    { text: 'The loop in the handler never ends.', file: 'src/handler.ts', line: 12 },
+    { text: 'There is no test for the empty list.' },
+  ];
+  const run = {
+    id: runId,
+    projectId,
+    provider: 'claude_code',
+    agent: agent('reviewer', 'claude_code'),
+    workflowName: 'strict-review',
+    reviewNotPassed: true,
+    sendBacks: { used: 0, limit: 0 },
+    workflow: {
+      name: 'strict-review',
+      commit,
+      items: [
+        { id: 'implement', kind: 'work', agent: 'helper' },
+        { id: 'review', kind: 'review', agent: 'reviewer' },
+      ],
+    },
+    phases: [
+      {
+        position: 0,
+        itemId: 'implement',
+        kind: 'work',
+        state: 'done',
+        verdict: null,
+        findings: [],
+        summary: 'Added the handler.',
+        rounds: [],
+        agent: agent('helper', 'codex'),
+        stepsUsed: 1,
+        usage: null,
+        parts: [],
+      },
+      {
+        position: 1,
+        itemId: 'review',
+        kind: 'review',
+        state: 'done',
+        verdict: 'changes_requested',
+        findings,
+        summary: 'It is not right yet.',
+        rounds: [],
+        agent: agent('reviewer', 'claude_code'),
+        stepsUsed: 1,
+        usage: null,
+        parts: [],
+      },
+    ],
+    task: 'Add a health check',
+    state: 'succeeded',
+    startCommit: commit,
+    createdAt: '2026-11-27T09:00:00.000Z',
+    environmentFileSupplied: false,
+    limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+    steps: { used: 2, usedInPart: 2 },
+    followUps: 0,
+    followUp: { allowed: true },
+    usage: null,
+    messages: [
+      {
+        role: 'operator',
+        kind: 'task',
+        text: 'Add a health check',
+        at: '2026-11-27T09:00:00.000Z',
+      },
+    ],
+  };
+  const answer = (body: unknown) => ({
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  const sent: unknown[] = [];
+  await page.route(new RegExp(`/api/runs/${runId}$`), (route) => route.fulfill(answer(run)));
+  await page.route(new RegExp(`/api/runs/${runId}/follow-up$`), (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 202 });
+  });
+  await page.route(new RegExp(`/api/runs/${runId}/events\?`), (route) =>
+    route.fulfill(answer({ events: [] })),
+  );
+  await page.route(new RegExp(`/api/runs/${runId}/steps$`), (route) =>
+    route.fulfill(answer({ steps: [] })),
+  );
+  const foreign = watchForeignRequests(page);
+
+  const main = page.getByRole('main', { name: 'Page content' });
+  await page.goto(`/executions/${runId}`);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\s)${theme}(\s|$)`));
+    const form = main.getByRole('region', { name: 'Send a Follow-up' });
+    const box = form.getByRole('checkbox', { name: /Include the open findings of the review/ });
+    await expect(box).toBeChecked();
+    await expect(form).toContainText('2 open findings');
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
+  }
+
+  // By keyboard: the box is reached and cleared with the space bar, and an empty text is then refused.
+  const form = main.getByRole('region', { name: 'Send a Follow-up' });
+  const box = form.getByRole('checkbox', { name: /Include the open findings of the review/ });
+  await box.focus();
+  await page.keyboard.press('Space');
+  await expect(box).not.toBeChecked();
+  await form.getByRole('button', { name: 'Send Follow-up' }).click();
+  await expect(form.getByRole('alert')).toContainText('Enter a Follow-up.');
+  expect(sent).toEqual([]);
+  await box.focus();
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked();
+  await form.getByRole('button', { name: 'Send Follow-up' }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toEqual({ text: '', includeOpenFindings: true });
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
