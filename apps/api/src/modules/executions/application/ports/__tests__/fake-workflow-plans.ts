@@ -35,6 +35,12 @@ export const SEQUENTIAL_PLANS: WorkflowPlans = {
     const at = phases[position];
     return at === undefined ? { kind: 'end' } : from(plan.items, at.index + 1);
   },
+  workPhaseBefore: (plan, review) => {
+    const kinds = plan.items.filter((item) => item.kind !== 'checkpoint').map((item) => item.kind);
+    if (kinds[review] !== 'review') return null;
+    for (let at = review - 1; at >= 0; at -= 1) if (kinds[at] === 'work') return at;
+    return null;
+  },
   afterCheckpoint: (plan, item) => from(plan.items, item + 1),
   first: (plan) => from(plan.items, 0),
 };

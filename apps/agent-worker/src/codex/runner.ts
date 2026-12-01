@@ -13,7 +13,7 @@ import {
   type RepositoryFiles,
 } from '../claude-code/instructions.js';
 import { errorReason } from '../cli-output.js';
-import { findingsOfTurn, sendBackMessage } from '../send-back-message.js';
+import { findingsOfTurn, reviewMessage } from '../send-back-message.js';
 import { GIT_TIMEOUTS, GitCommandError, type GitRunner } from '../git.js';
 import {
   ManagedGuardrails,
@@ -201,7 +201,7 @@ export class CodexRunner implements Runner {
       });
       let message = codexAnswer(resumed.answer, resumed.reason);
       if (asked !== undefined) {
-        const built = sendBackMessage({ sentence: resumed.answer, asked, marker });
+        const built = reviewMessage({ sentence: resumed.answer, asked, marker });
         message = `${built.text}\n`;
         if (built.notice !== undefined) yield { type: 'notice', text: built.notice };
       }

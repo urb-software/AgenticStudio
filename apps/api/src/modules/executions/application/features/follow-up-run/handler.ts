@@ -1,5 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Run } from '../../../domain/entities/run.js';
 import { type FollowUpOrigin } from '../../../domain/entities/run-follow-up-facts.js';
+import { WORKFLOW_PLANS, type WorkflowPlans } from '../../../contracts/index.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories/run-repository.js';
 import type { FollowUpSource } from '../../../domain/value-objects/follow-up-source.js';
@@ -16,11 +18,17 @@ export interface FollowUpRunInput {
   text: string;
   source?: FollowUpSource;
   reviewCommentIds?: readonly string[];
+  /**
+   * Whether the Follow-up carries the open findings of the review that did not pass; absent means
+   * yes for such a Run (but not for a bring-up-to-date), no for any other.
+   */
+  includeOpenFindings?: boolean;
 }
 
 /**
  * Runs in `RunTransactions` under the Run's row lock, so a second submission is refused. Throws
- * `RunNotFoundError`, `FollowUpNotAllowedError` or `ReviewCommentsNotLoadedError`.
+ * `RunNotFoundError`, `FollowUpNotAllowedError`, `ReviewCommentsNotLoadedError`,
+ * `NoOpenFindingsError` or `EmptyFollowUpError`.
  */
 @Injectable()
 export class FollowUpRunHandler {
@@ -33,10 +41,11 @@ export class FollowUpRunHandler {
     @Inject(WORKER_LEASE) private readonly lease: WorkerLease,
     private readonly lookups: RunLookupRequests,
     @Inject(RUN_TRANSACTIONS) private readonly transactions: RunTransactions,
+    @Inject(WORKFLOW_PLANS) private readonly plans: WorkflowPlans,
   ) {}
 
   async execute(input: FollowUpRunInput): Promise<void> {
-    const { runId, text, source, reviewCommentIds = [] } = input;
+    const { runId, text, source, reviewCommentIds = [], includeOpenFindings } = input;
     const run = isRunId(runId) ? await this.runs.findById(runId) : null;
     if (!run) throw new RunNotFoundError();
     const now = this.clock.now();
@@ -66,7 +75,10 @@ export class FollowUpRunHandler {
                 null,
             }
           : source;
-      const consumed = locked.followUp(text, now, facts, origin);
+      const consumed = locked.followUp(text, now, facts, origin, {
+        ...(includeOpenFindings === undefined ? {} : { include: includeOpenFindings }),
+        target: this.findingsTarget(locked),
+      });
       await repositories.runs.save(locked);
       if (consumed === 'review_comments') await repositories.reviewComments.discard(run.id);
       else if (consumed !== undefined)
@@ -82,5 +94,12 @@ export class FollowUpRunHandler {
           )}`,
         );
       });
+  }
+
+  /** The work Phase the open findings would go to, or `null` when there are none or none can take them. */
+  private findingsTarget(run: Run): number | null {
+    const open = run.openReview;
+    if (open === null || run.workflow === null) return null;
+    return this.plans.workPhaseBefore(run.workflow.toData(), open.position);
   }
 }

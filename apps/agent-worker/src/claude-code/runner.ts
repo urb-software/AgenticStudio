@@ -45,7 +45,7 @@ import {
   PROJECT_INSTRUCTION_FILES,
   type RepositoryFiles,
 } from './instructions.js';
-import { findingsOfTurn, sendBackMessage } from '../send-back-message.js';
+import { findingsOfTurn, reviewMessage } from '../send-back-message.js';
 import {
   parseTreeListing,
   prepareRepoPlugin,
@@ -100,7 +100,7 @@ export class ClaudeCodeRunner implements Runner {
     const message =
       asked === undefined
         ? claudePrompt(input.reason, input.answer)
-        : (marker: string) => sendBackMessage({ sentence: input.answer, asked, marker });
+        : (marker: string) => reviewMessage({ sentence: input.answer, asked, marker });
     return this.step(input, message, input.sessionRef, asked !== undefined);
   }
 

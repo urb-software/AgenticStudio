@@ -3,10 +3,12 @@ import { posix } from 'node:path';
 import {
   bytesOf,
   cutNotice,
+  foundLabel,
   hasReview,
   reviewParts,
   shareRoom,
   untrustedSentence,
+  type ReviewAsked,
 } from '../hand-over-text.js';
 
 /**
@@ -200,11 +202,16 @@ export function handOverSection(
 ): string {
   const previous = phase?.previous;
   const comment = phase?.checkpointComment;
-  const asked = phase?.sendBack;
-  const sentBack = hasReview(asked);
+  const back = phase?.sendBack;
+  const sentBack = hasReview(back);
+  const handed = phase?.followUp;
+  const followed = !sentBack && hasReview(handed);
+  const reviewed = sentBack || followed;
+  const asked: ReviewAsked | undefined = sentBack ? back : followed ? handed : undefined;
   // The findings and the report leave the block when the resumed turn's message carries them.
-  const review = sentBack && options.findingsInBlock !== false ? reviewParts(asked) : undefined;
-  if (phase === undefined || (previous === undefined && comment === undefined && !sentBack)) {
+  const review =
+    asked !== undefined && options.findingsInBlock !== false ? reviewParts(asked) : undefined;
+  if (phase === undefined || (previous === undefined && comment === undefined && !reviewed)) {
     return '';
   }
   const limit = PHASE_HAND_OVER_MAX_BYTES;
@@ -241,13 +248,17 @@ export function handOverSection(
   }
   const reviewNotice = cutNotice({ findings: foundPart?.cut, report: reportPart?.cut });
   if (reviewNotice !== undefined) notices.push(reviewNotice);
+  const where =
+    reviewed && review === undefined ? 'What it found is in the message you resumed with. ' : '';
   const before = sentBack
     ? 'The review that followed your work asked for changes, and the Run sent the work back ' +
-      `to you (send-back ${asked.round} of ${asked.limit}). ` +
-      (review === undefined ? 'What it found is in the message you resumed with. ' : '')
-    : previous === undefined
-      ? 'The operator looked at the Workflow at a Checkpoint before you. '
-      : `The Phase before you, ${previous.itemId} (agent ${previous.agent}), has finished. `;
+      `to you (send-back ${back.round} of ${back.limit}). ` +
+      where
+    : followed
+      ? 'The operator asked for a Follow-up after a review that did not pass. ' + where
+      : previous === undefined
+        ? 'The operator looked at the Workflow at a Checkpoint before you. '
+        : `The Phase before you, ${previous.itemId} (agent ${previous.agent}), has finished. `;
   const what = [
     'the Task',
     ...(review === undefined ? [] : ['what the review reported and found']),
@@ -268,9 +279,7 @@ export function handOverSection(
     (reportPart === undefined
       ? ''
       : `Review report:\n${reportPart.text}\n${foundPart === undefined ? '' : '\n'}`) +
-    (foundPart === undefined
-      ? ''
-      : `What the review found (send-back ${asked!.round} of ${asked!.limit}):\n${foundPart.text}\n`);
+    (foundPart === undefined ? '' : `${foundLabel(asked!)}\n${foundPart.text}\n`);
   const operator =
     commentPart === undefined
       ? ''

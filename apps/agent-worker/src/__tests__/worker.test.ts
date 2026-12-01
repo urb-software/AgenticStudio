@@ -3599,6 +3599,49 @@ describe('AgentWorker: a send-back round', () => {
       );
     });
 
+    it('resumes the work Phase of a Follow-up with the open findings, noting them in the log', async () => {
+      const run = claim(
+        provider,
+        'Add a feature',
+        {
+          position: 0,
+          itemId: 'build',
+          count: 2,
+          final: false,
+          followUp: { findings: FINDINGS, report: 'It is close.' },
+        },
+        {
+          kind: 'resume',
+          runId: RUN_ID,
+          sessionRef: fakeSessionRef(RUN_ID, 0),
+          answer: 'Mind the edge cases.',
+          resumeReason: 'follow_up',
+          followUpNumber: 1,
+        },
+      );
+      const runner = new FakeRunner({ slowMs: 60_000 });
+      const resumed = vi.spyOn(runner, 'resume');
+      const api = new RecordingApi([run]);
+      startWorker(api, runner, undefined, new FakeDeliveries());
+
+      await until(() => api.reports().length === 2);
+      await delay(30);
+
+      const input = resumed.mock.calls[0]![0];
+      expect(input.reason).toBe('follow_up');
+      expect(input.answer).toBe('Mind the edge cases.');
+      expect(input.run.phase?.followUp?.findings).toEqual(FINDINGS);
+      expect(messages(api)).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(
+            /^Phase build \(1\/2\): agent default-.+, (Claude Code|Codex), carrying 2 open findings$/,
+          ),
+          'fake runner: told by the review: src/a.ts:3: Add a test.',
+          'fake runner: told by the review report: It is close.',
+        ]),
+      );
+    });
+
     it('runs the review again in its own session, with the Working copy recorded and restored, then delivers once approved', async () => {
       const run = review(
         provider,

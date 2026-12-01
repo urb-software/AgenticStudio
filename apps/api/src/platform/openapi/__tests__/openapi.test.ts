@@ -517,7 +517,11 @@ describe('OpenAPI document', () => {
       expect.arrayContaining(['202', '404', '409', '422']),
     );
     expect(document.components?.schemas?.FollowUpRunRequest).toMatchObject({
-      properties: { text: { type: 'string', minLength: 1, maxLength: 10_000 } },
+      // The text may be empty when the open findings go along (the handler decides).
+      properties: {
+        text: { type: 'string', maxLength: 10_000 },
+        includeOpenFindings: { type: 'boolean' },
+      },
       required: ['text'],
       additionalProperties: false,
     });

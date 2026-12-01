@@ -14,7 +14,9 @@ import {
   ClosePullRequestRefusedError,
   DeliveryNotRetryableError,
   FollowUpNotAllowedError,
+  EmptyFollowUpError,
   IllegalRunTransitionError,
+  NoOpenFindingsError,
   ReviewCommentsNotLoadedError,
   RunAlreadyFinishedError,
   RunNotAtCheckpointError,
@@ -48,6 +50,8 @@ import {
 } from '../value-objects/pull-request-state.js';
 import { type PullRequestStateResult } from '../value-objects/pull-request-state-result.js';
 import type { RunResume } from '../value-objects/run-resume.js';
+import type { HandedFindings } from '../value-objects/handed-findings.js';
+import { FollowUpHandOverText } from '../value-objects/follow-up-hand-over-text.js';
 import { isClaimedRunState, isFinalRunState, type RunState } from '../value-objects/run-state.js';
 import { RunCancellation } from '../value-objects/run-cancellation.js';
 import { RunWorkerClaim } from '../value-objects/run-worker-claim.js';
@@ -259,6 +263,41 @@ export class Run {
   /** A review Phase of the Run asked for changes: the Workflow ended without an approval. */
   get reviewNotPassed(): boolean {
     return PHASES.get(this)!.some((phase) => phase.verdict === 'changes_requested');
+  }
+
+  /**
+   * What a Follow-up can carry: the findings and the report of the last review Phase that asked
+   * for changes; `null` when none did.
+   */
+  get openReview(): {
+    position: number;
+    findings: RunPhaseFinding[];
+    report: string | null;
+  } | null {
+    const phase = PHASES.get(this)!.findLast(
+      (candidate) => candidate.verdict === 'changes_requested',
+    );
+    if (phase === undefined) return null;
+    const report = phase.summary ?? null;
+    const findings = (phase.findings ?? []).map((finding) => ({ ...finding }));
+    const written = report === null || report.trim() === '' ? null : report;
+    // A review that said nothing has nothing to hand over.
+    return findings.length === 0 && written === null
+      ? null
+      : { position: phase.position, findings, report: written };
+  }
+
+  /**
+   * What the claim of the current Phase carries of the findings its Follow-up handed over: only
+   * the Phase they go to, and only until it has begun the part. `null` otherwise.
+   */
+  get followUpClaim(): { findings: RunPhaseFinding[]; report: string | null } | null {
+    const handed = this.conversation.latestHandedFindings;
+    if (handed === undefined || handed.phase !== this.currentPhase) return null;
+    if (this.sendBackClaim !== null || PHASES.get(this)![this.currentPhase]!.state !== 'pending') {
+      return null;
+    }
+    return { findings: handed.items.map((finding) => ({ ...finding })), report: handed.report };
   }
 
   /** What the Run used of its send-backs, out of the limit it recorded; `null` without a Workflow. */
@@ -497,7 +536,7 @@ export class Run {
         kind: 'resume',
         runBranch: workingCopy.runBranch,
         sessionRef,
-        answer: resume.text,
+        answer: this.answerOf(resume),
         reason: resume.reason,
         newEnvironmentFile: resume.takesNewEnvironmentFile(followUpCount),
         ...mergedBase,
@@ -542,7 +581,7 @@ export class Run {
             }
           : resume === undefined
             ? undefined
-            : { sessionRef, answer: resume.text, reason: resume.reason };
+            : { sessionRef, answer: this.answerOf(resume), reason: resume.reason };
     return {
       kind: 'next_phase',
       runBranch: workingCopy.runBranch,
@@ -551,6 +590,13 @@ export class Run {
       ...mergedBase,
       ...pullRequest,
     };
+  }
+
+  /** A Follow-up without a text is told to the Phase in Studio's own words. */
+  private answerOf(resume: RunResume): string {
+    if (resume.reason !== 'follow_up' || resume.text !== '') return resume.text;
+    const gets = this.conversation.latestHandedFindings?.phase === this.currentPhase;
+    return FollowUpHandOverText.of(gets ? 'with_findings' : 'earlier').text;
   }
 
   get isResumable(): boolean {
@@ -891,18 +937,31 @@ export class Run {
   }
 
   /**
-   * Throws {@link FollowUpNotAllowedError}, or {@link ReviewCommentsNotLoadedError} when the
-   * selected comments are not all loaded. Returns what the caller removes in the same transaction.
+   * Throws {@link NoOpenFindingsError}, {@link EmptyFollowUpError}, {@link FollowUpNotAllowedError},
+   * or {@link ReviewCommentsNotLoadedError} when the selected comments are not all loaded. Returns what the caller removes in the same transaction.
    */
   followUp(
     text: string,
     now: Date,
     facts: FollowUpFacts,
     origin?: FollowUpOrigin,
+    carry?: { include?: boolean; target: number | null },
   ): FollowUpConsumption | undefined {
+    const source = typeof origin === 'object' ? origin.source : origin;
+    const open = this.openReview;
+    const target = carry?.target ?? null;
+    // Absent, the findings go along when a Phase can take them (never for a bring-up).
+    const wanted =
+      carry?.include ?? (open !== null && target !== null && source !== 'bring_up_to_date');
+    if (wanted && (open === null || target === null || source === 'bring_up_to_date')) {
+      throw new NoOpenFindingsError();
+    }
+    if (text === '' && !wanted && source !== 'bring_up_to_date') throw new EmptyFollowUpError();
     const eligibility = this.followUpEligibility(facts);
     if (!eligibility.allowed) throw new FollowUpNotAllowedError(eligibility.reason);
-    const source = typeof origin === 'object' ? origin.source : origin;
+    const handed: HandedFindings | undefined = wanted
+      ? { phase: target!, items: open!.findings, report: open!.report }
+      : undefined;
     // Bring up to date works in the last Phase's session; any other Follow-up starts again at the
     // first Phase.
     const restartAt = source === 'bring_up_to_date' ? this.phases.length - 1 : 0;
@@ -927,6 +986,7 @@ export class Run {
       at: now,
       ...(source === undefined ? {} : { source }),
       ...(comments === undefined ? {} : { sourceComments: comments }),
+      ...(handed === undefined ? {} : { findings: handed }),
     });
     // The Run's state reflects its latest result, so the earlier one is cleared.
     this.apply({

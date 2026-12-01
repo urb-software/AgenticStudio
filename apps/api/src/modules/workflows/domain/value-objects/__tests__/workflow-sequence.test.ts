@@ -186,3 +186,25 @@ describe('sending work back after a review', () => {
     expect(flow.after(0, 'done', { used: 1, returnTo: 0 })).toEqual({ kind: 'phase', position: 1 });
   });
 });
+
+describe('the work Phase a review would send work back to', () => {
+  const review = { kind: 'review' as const };
+
+  it('is the nearest work Phase before the review, the limit being no matter', () => {
+    expect(WorkflowSequence.of([work, review]).workPhaseBefore(1)).toBe(0);
+    expect(WorkflowSequence.of([work, work, review]).workPhaseBefore(2)).toBe(1);
+    expect(WorkflowSequence.of([work, checkpoint, work, review], 0).workPhaseBefore(2)).toBe(1);
+  });
+
+  it('skips other reviews, and is the same as a send-back goes to', () => {
+    const flow = WorkflowSequence.of([work, review, review]);
+    expect(flow.workPhaseBefore(2)).toBe(0);
+    expect(flow.after(2, 'changes_requested')).toEqual({ kind: 'send_back', position: 0 });
+  });
+
+  it('is none for a Phase that is no review or has no work Phase before it', () => {
+    expect(WorkflowSequence.of([review, work]).workPhaseBefore(0)).toBeNull();
+    expect(WorkflowSequence.of([work, review]).workPhaseBefore(0)).toBeNull();
+    expect(WorkflowSequence.of([work, review]).workPhaseBefore(5)).toBeNull();
+  });
+});

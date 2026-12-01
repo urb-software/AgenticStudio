@@ -1,5 +1,6 @@
 import { RunResume } from './run-resume.js';
 import type { BringUpDetails } from './bring-up-details.js';
+import type { HandedFindings } from './handed-findings.js';
 import type { RunFollowUpMessage } from './run-follow-up-message.js';
 import type { RunPartEndMessage } from './run-part-end-message.js';
 import type { RunMessage } from './run-message.js';
@@ -49,6 +50,11 @@ export class RunConversation {
   private get latestFollowUp(): RunFollowUpMessage | undefined {
     const last = this.messages.findLast((message) => message.kind === 'follow_up');
     return last?.kind === 'follow_up' ? last : undefined;
+  }
+
+  /** The open findings the latest Follow-up carried; none when it carried none. */
+  get latestHandedFindings(): HandedFindings | undefined {
+    return this.latestFollowUp?.findings;
   }
 
   get inBringUpToDate(): boolean {

@@ -131,6 +131,24 @@ describe('the Workflow plans', () => {
     expect(plans.next(plan, 1, 'changes_requested', { used: 2 })).toEqual({ kind: 'end' });
   });
 
+  it('names the work Phase that the review at a position would send work back to', () => {
+    const { plans } = scripted({});
+    const plan = {
+      name: 'ship',
+      commit: COMMIT,
+      sendBacks: 0,
+      items: [
+        { id: 'a', kind: 'work' as const, agent: 'x' },
+        { id: 'k', kind: 'checkpoint' as const, text: 'Look.' },
+        { id: 'b', kind: 'work' as const, agent: 'x' },
+        { id: 'c', kind: 'review' as const, agent: 'y' },
+      ],
+    };
+
+    expect(plans.workPhaseBefore(plan, 2)).toBe(1);
+    expect(plans.workPhaseBefore(plan, 1)).toBeNull();
+  });
+
   it('takes the limit from the plan the Run recorded, never above two', () => {
     const { plans } = scripted({});
     const items = [

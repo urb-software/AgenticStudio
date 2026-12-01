@@ -7726,6 +7726,12 @@
               "type": "string"
             }
           },
+          "findingsHanded": {
+            "description": "A Follow-up only: how many open findings of the review it carried.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
           "at": {
             "type": "string",
             "format": "date-time",
@@ -7874,8 +7880,11 @@
         "properties": {
           "text": {
             "type": "string",
-            "minLength": 1,
             "maxLength": 10000
+          },
+          "includeOpenFindings": {
+            "description": "Whether the Follow-up hands the open findings of the review that did not pass (the last review as stored) to the work Phase. Absent means true for a Run whose review did not pass, false for any other; true for a Run without open findings is refused. The text may be empty only when they go along.",
+            "type": "boolean"
           },
           "source": {
             "type": "string",

@@ -1115,6 +1115,10 @@ export type RunMessageOutput = {
     source?: 'pull_request_checks' | 'bring_up_to_date' | 'review_comments';
     sourceCount?: number;
     sourceAuthors?: Array<string>;
+    /**
+     * A Follow-up only: how many open findings of the review it carried.
+     */
+    findingsHanded?: number;
     at: string;
 };
 
@@ -1159,6 +1163,10 @@ export type StopAtCheckpointRequest = {
 
 export type FollowUpRunRequest = {
     text: string;
+    /**
+     * Whether the Follow-up hands the open findings of the review that did not pass (the last review as stored) to the work Phase. Absent means true for a Run whose review did not pass, false for any other; true for a Run without open findings is refused. The text may be empty only when they go along.
+     */
+    includeOpenFindings?: boolean;
     source?: 'pull_request_checks' | 'bring_up_to_date' | 'review_comments';
     reviewCommentIds?: Array<string>;
 };

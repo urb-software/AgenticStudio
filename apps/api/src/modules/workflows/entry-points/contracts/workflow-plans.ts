@@ -66,6 +66,10 @@ export class DefinitionsWorkflowPlans implements WorkflowPlans {
     return WorkflowSequence.of(plan.items, plan.sendBacks).after(position, outcome, sendBacks);
   }
 
+  workPhaseBefore(plan: WorkflowPlan, review: number): number | null {
+    return WorkflowSequence.of(plan.items, plan.sendBacks).workPhaseBefore(review);
+  }
+
   afterCheckpoint(plan: WorkflowPlan, item: number): NextStep {
     return WorkflowSequence.of(plan.items).afterCheckpoint(item);
   }

@@ -90,10 +90,28 @@ function OpenUntil({ followUp }: { followUp: NonNullable<RunOutput['followUp']> 
   );
 }
 
-/** Server field errors (422 `errors[]`) for the text. */
-function fieldError(error: unknown): string | undefined {
+/**
+ * What the review that did not pass leaves open, as the Run page has it: the findings of the last
+ * review Phase that asked for changes, and whether it wrote a report. `null` when there is neither
+ * (the Run's review passed, it was started with an agent, or the review said nothing).
+ */
+function openReview(run: RunOutput): { count: number; hasReport: boolean } | null {
+  if (!run.reviewNotPassed) return null;
+  const review = run.phases?.findLast((phase) => phase.verdict === 'changes_requested');
+  if (review === undefined) return null;
+  const count = review.findings.length;
+  const hasReport = (review.summary ?? '').trim() !== '';
+  return count === 0 && !hasReport ? null : { count, hasReport };
+}
+
+/** A server field error (422 `errors[]`) for the field at `path`; the text takes any other. */
+function fieldError(error: unknown, path: 'text' | 'includeOpenFindings'): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 422) return undefined;
-  return error.problem?.errors?.[0]?.message ?? error.problem?.detail;
+  const errors = error.problem?.errors ?? [];
+  const named = errors.find((entry) => entry.path === path);
+  if (path === 'includeOpenFindings') return named?.message;
+  const other = errors.find((entry) => entry.path !== 'includeOpenFindings');
+  return (named ?? other)?.message ?? (errors.length === 0 ? error.problem?.detail : undefined);
 }
 
 export function RunFollowUp({
@@ -137,6 +155,9 @@ function FollowUpForm({
   followUp: NonNullable<RunOutput['followUp']>;
 }) {
   const [text, setText] = useState('');
+  // Ticked by default: the findings are what a Follow-up to such a Run is most often about.
+  const [withFindings, setWithFindings] = useState(true);
+  const open = openReview(run);
   const [localError, setLocalError] = useState<string | undefined>();
   const send = useFollowUpRun(run.id);
   // Another Run's page reuses this form: nothing typed or refused for one Run carries over.
@@ -144,18 +165,22 @@ function FollowUpForm({
   if (formRun !== run.id) {
     setFormRun(run.id);
     setText('');
+    setWithFindings(true);
     setLocalError(undefined);
   }
   const { reset } = send;
   useEffect(() => reset(), [run.id, reset]);
-  const error = localError ?? fieldError(send.error);
+  const error = localError ?? fieldError(send.error, 'text');
+  const findingsError = fieldError(send.error, 'includeOpenFindings');
+  const findingsErrorId = useId();
   const refused =
     send.error instanceof ApiError && send.error.status !== 422 ? send.error : undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = text.trim();
-    if (trimmed === '') {
+    const carries = open !== null && withFindings;
+    if (trimmed === '' && !carries) {
       setLocalError('Enter a Follow-up.');
       return;
     }
@@ -164,7 +189,9 @@ function FollowUpForm({
       return;
     }
     setLocalError(undefined);
-    send.mutate({ text: trimmed });
+    send.mutate(
+      open === null ? { text: trimmed } : { text: trimmed, includeOpenFindings: carries },
+    );
   }
 
   return (
@@ -201,6 +228,38 @@ function FollowUpForm({
           disabled={send.isPending}
           rows={3}
         />
+        {open === null ? null : (
+          <label className="flex min-h-9 min-w-0 cursor-pointer items-start gap-2.5 py-1 text-small">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0 accent-brand"
+              checked={withFindings}
+              disabled={send.isPending}
+              aria-describedby={findingsError === undefined ? undefined : findingsErrorId}
+              onChange={(event) => {
+                setWithFindings(event.target.checked);
+                setLocalError(undefined);
+              }}
+            />
+            <span className="min-w-0">
+              <span className="font-medium text-text">
+                {open.count === 0
+                  ? 'Include the review’s report'
+                  : 'Include the open findings of the review'}
+              </span>
+              <span className="block text-text-muted">
+                {open.count === 0
+                  ? 'The review found nothing in particular; its report goes to the work Phase as text from the reviewer, beside your text. The text may stay empty.'
+                  : `${open.count} open ${open.count === 1 ? 'finding' : 'findings'}${open.hasReport ? ', with the review’s report' : ''}. They go to the work Phase as text from the reviewer, beside your text; the text may stay empty.`}
+              </span>
+              {findingsError === undefined ? null : (
+                <span id={findingsErrorId} className="text-danger block">
+                  {findingsError}
+                </span>
+              )}
+            </span>
+          </label>
+        )}
         <div>
           <Button
             type="submit"

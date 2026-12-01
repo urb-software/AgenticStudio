@@ -10,10 +10,17 @@ import {
   followUpNotAllowed,
   runNotFound,
 } from '../../shared/problems.js';
-import { FollowUpNotAllowedError, RunNotFoundError } from '../../../../domain/errors/run-errors.js';
+import {
+  EmptyFollowUpError,
+  FollowUpNotAllowedError,
+  NoOpenFindingsError,
+  RunNotFoundError,
+} from '../../../../domain/errors/run-errors.js';
 import { ReviewCommentsNotLoadedError } from '../../../../domain/errors/run-errors.js';
 import { FollowUpRunHandler } from '../../../../application/features/follow-up-run/handler.js';
 import { followUpRunRequestSchema, FollowUpRunRequestDto } from './schema.js';
+
+const NO_OPEN_FINDINGS = 'The run has no open findings of a review that did not pass.';
 
 @ApiTags('runs')
 @Controller('runs')
@@ -43,6 +50,9 @@ export class FollowUpRunEndpoint {
       await this.handler.execute({
         runId,
         text: parsed.data.text,
+        ...(parsed.data.includeOpenFindings === undefined
+          ? {}
+          : { includeOpenFindings: parsed.data.includeOpenFindings }),
         ...(parsed.data.source === undefined ? {} : { source: parsed.data.source }),
         ...(parsed.data.reviewCommentIds === undefined
           ? {}
@@ -51,6 +61,18 @@ export class FollowUpRunEndpoint {
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();
       if (error instanceof FollowUpNotAllowedError) throw followUpNotAllowed(error.reason);
+      if (error instanceof EmptyFollowUpError) {
+        throw new FieldProblemException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'Enter a Follow-up, or include the open findings of the review.',
+          [{ path: 'text', message: 'Enter a Follow-up.' }],
+        );
+      }
+      if (error instanceof NoOpenFindingsError) {
+        throw new FieldProblemException(HttpStatus.UNPROCESSABLE_ENTITY, NO_OPEN_FINDINGS, [
+          { path: 'includeOpenFindings', message: NO_OPEN_FINDINGS },
+        ]);
+      }
       if (error instanceof ReviewCommentsNotLoadedError) {
         throw new FieldProblemException(
           HttpStatus.UNPROCESSABLE_ENTITY,
