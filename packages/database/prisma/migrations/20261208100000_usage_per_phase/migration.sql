@@ -1,5 +1,5 @@
 -- The part of the Run (0 = the first run, then each Follow-up) and the round within it (1 = the
--- first, then one more per send-back) a Run step was taken in, so Token usage can be added up per
+-- first, then one more each time a send-back runs the Phase again) a Run step was taken in, so Token usage can be added up per
 -- Phase, part and round. Null for a step stored before they were recorded. Additive.
 
 -- AlterTable

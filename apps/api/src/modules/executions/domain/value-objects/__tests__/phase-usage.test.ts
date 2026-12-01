@@ -127,6 +127,21 @@ describe('PhaseUsage', () => {
   });
 });
 
+describe('a step lost before it was stored', () => {
+  it('belongs to the Run: the Phases add up to its tokens, and only the Run is incomplete', () => {
+    const lost = { tracked: true, stepsWithoutFigures: 1 };
+    const cells = [cell(0, 0, 1), cell(1, 0, 1)];
+    const usage = PhaseUsage.of(lost, cells);
+    const run = RunUsage.of(lost, UsageTotals.of(cells).totals);
+
+    expect([0, 1].map((position) => usage.phase(position)!.isComplete)).toEqual([true, true]);
+    expect(
+      UsageTotals.of([0, 1].map((position) => usage.phase(position)!.totals)).totals.inputTokens,
+    ).toBe(run.totals.inputTokens);
+    expect(run.isComplete).toBe(false);
+  });
+});
+
 describe('UsageTotals.of', () => {
   it('has no steps, no price and no date for nothing', () => {
     expect(UsageTotals.of([]).totals).toMatchObject({

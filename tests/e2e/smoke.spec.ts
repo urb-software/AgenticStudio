@@ -1964,11 +1964,12 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     notUsableReason: reason,
     problems: [],
   });
-  const figures = (inputTokens: number, cost: number, complete: boolean) => ({
-    inputTokens,
-    outputTokens: 0,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
+  // The Phase's parts add up to the Run's total below.
+  const figures = (half: number, cost: number, complete: boolean) => ({
+    inputTokens: 12000 / half,
+    outputTokens: 3000 / half,
+    cacheReadTokens: 40000 / half,
+    cacheWriteTokens: 500 / half,
     estimatedCostUsd: cost,
     complete,
     costComplete: complete,
@@ -1993,12 +1994,12 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     },
     stepsUsed: position === 0 ? 1 : 0,
     // The first Phase ran twice (a Follow-up); the second has not started, so it has no figures.
-    usage: position === 0 ? figures(3000, 0.3, false) : null,
+    usage: position === 0 ? figures(1, 0.1234, false) : null,
     parts:
       position === 0
         ? [
-            { part: 0, kind: 'first', usage: figures(1000, 0.1, true), rounds: [] },
-            { part: 1, kind: 'follow_up', usage: figures(2000, 0.2, false), rounds: [] },
+            { part: 0, kind: 'first', usage: figures(2, 0.0617, true), rounds: [] },
+            { part: 1, kind: 'follow_up', usage: figures(2, 0.0617, false), rounds: [] },
           ]
         : [],
   });
@@ -2148,12 +2149,12 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     // Each Phase shows its usage, the first run and the Follow-up apart, and a Phase that did not
     // start shows no figures; the Workflow total sits with them.
     await expect(phases.getByTestId('run-phase-usage').first()).toContainText(
-      '3,000 tokens (incomplete) · est. $0.3000 (incomplete)',
+      '55,500 tokens (incomplete) · est. $0.1234 (incomplete)',
     );
     await expect(phases.getByTestId('run-phase-usage').nth(1)).toContainText('No figures');
     await expect(phases.getByTestId('run-phase-part')).toHaveText([
-      'First run 1,000 tokens · est. $0.1000',
-      'Follow-up 1 2,000 tokens (incomplete) · est. $0.2000 (incomplete)',
+      'First run 27,750 tokens · est. $0.0617',
+      'Follow-up 1 27,750 tokens (incomplete) · est. $0.0617 (incomplete)',
     ]);
     await expect(phases.getByTestId('run-workflow-usage')).toContainText(
       'Workflow total: 55,500 tokens (incomplete)',

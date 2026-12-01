@@ -448,7 +448,7 @@ model RunStep {
   /// 0 for the Run's first run, then 1, 2, ... for each Follow-up; set with `round`, or both null for
   /// a step stored before they were recorded. A CHECK holds the bounds.
   part                    Int?
-  /// 1 for the first round of the part, then one more per send-back.
+  /// The Phase's own round: 1, then one more each time a send-back runs the Phase again.
   round                   Int?
   createdAt               DateTime  @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
 

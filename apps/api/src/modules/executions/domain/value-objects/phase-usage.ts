@@ -1,13 +1,11 @@
 import type { UsageCell } from '../repositories/run-repository.js';
 import type { PartUsage } from './part-usage.js';
+import type { RoundUsage } from './round-usage.js';
 import { RunUsage } from './run-usage.js';
 import type { RunUsageRecording } from './run-usage-recording.js';
 import { UsageTotals } from './usage-totals.js';
 
-/**
- * The Token usage of a Workflow Run per Phase, per part and per round: sums of the same Run steps
- * the Run's own total adds up. A Phase, part or round without a Run step has none (`null`).
- */
+/** The Token usage of a Workflow Run per Phase, part and round; `null` where no Run step ran. */
 export class PhaseUsage {
   private constructor(
     private readonly tracked: boolean,
@@ -39,7 +37,7 @@ export class PhaseUsage {
   }
 
   /** Every round of one part the Phase took a Run step in, oldest first. */
-  rounds(position: number, part: number): readonly { round: number; usage: RunUsage }[] {
+  rounds(position: number, part: number): readonly RoundUsage[] {
     const inPart = this.cells.filter(
       (cell) => cell.position === position && cell.part === part && cell.round !== null,
     );

@@ -761,4 +761,35 @@ describe('Run response: Token usage per Phase', () => {
   it('keeps the Phases of a list of Runs out, with their figures', () => {
     expect(toRunListItem(twoRounds)).not.toHaveProperty('phases');
   });
+
+  it('lists the round that is under way once it has a stored step, with its figures', () => {
+    const running = {
+      ...twoRounds,
+      phases: [
+        {
+          ...run.phases[0]!,
+          state: 'running' as const,
+          summary: null,
+          rounds: [{ round: 1, summary: 'Built.', verdict: null, findings: [] }],
+        },
+      ],
+    };
+
+    const [phase] = runResponseSchema.parse(toRunResponse(running)).phases!;
+
+    expect(
+      phase!.rounds.map((round) => [round.round, round.usage?.inputTokens, round.summary]),
+    ).toEqual([
+      [1, 100, 'Built.'],
+      [2, 200, null],
+    ]);
+  });
+
+  it('lists no round under way for a Phase that has not been sent back', () => {
+    const first = { ...twoRounds, phases: [{ ...run.phases[0]!, summary: null, rounds: [] }] };
+
+    const [phase] = runResponseSchema.parse(toRunResponse(first)).phases!;
+
+    expect(phase!.rounds).toEqual([]);
+  });
 });

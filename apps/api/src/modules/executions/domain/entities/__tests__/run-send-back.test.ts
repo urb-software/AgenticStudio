@@ -470,3 +470,37 @@ describe('the part and the round a Run step is stored in', () => {
     expect(run.pendingChanges().steps!.at(-1)).toMatchObject({ part: 1, round: 1 });
   });
 });
+
+describe('the round of a Run step follows the Phase numbering', () => {
+  const FOUR: RunWorkflowItem[] = [
+    { id: 'build', kind: 'work', agent: 'builder' },
+    { id: 'check', kind: 'review', agent: 'reviewer' },
+    { id: 'polish', kind: 'work', agent: 'polisher' },
+    { id: 'recheck', kind: 'review', agent: 'rereviewer' },
+  ];
+
+  it('counts per Phase: a work Phase after an earlier send-back starts at round 1', () => {
+    const run = workflow(FOUR, 3);
+    step(run, { kind: 'phase', position: 1 }, {}, 'Built.');
+    step(run, { kind: 'send_back', position: 0 }, changes(), 'Reviewed.');
+    step(run, { kind: 'phase', position: 1 }, {}, 'Built again.');
+    step(run, { kind: 'phase', position: 2 }, { verdict: 'approved', findings: [] }, 'Fine.');
+    step(run, { kind: 'phase', position: 3 }, {}, 'Polished.');
+    step(run, { kind: 'send_back', position: 2 }, changes(), 'Not yet.');
+    step(run, { kind: 'phase', position: 3 }, {}, 'Polished again.');
+
+    const stamps = run.pendingChanges().steps!.map((stored) => [stored.part, stored.round]);
+
+    expect(stamps).toEqual([
+      [0, 1],
+      [0, 1],
+      [0, 2],
+      [0, 2],
+      [0, 1],
+      [0, 1],
+      [0, 2],
+    ]);
+    const [, , polish] = run.phases;
+    expect(polish!.rounds.map((round) => round.round)).toEqual([1]);
+  });
+});

@@ -226,6 +226,13 @@ export function RunPhases({
           <span className="font-medium text-text-dim">Workflow total:</span>{' '}
           <PhaseUsageLine usage={run.usage} recorded={recorded} />
         </p>
+        {run.usage !== null &&
+        !run.usage.complete &&
+        phases.every((phase) => phase.usage === null || phase.usage.complete) ? (
+          <p data-testid="run-workflow-usage-note" className="m-0 mt-1 text-small text-text-muted">
+            A step ended before it was recorded; it belongs to no Phase.
+          </p>
+        ) : null}
         {run.reviewNotPassed ? (
           <p
             data-testid="review-not-passed"

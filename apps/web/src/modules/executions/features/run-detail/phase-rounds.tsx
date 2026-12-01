@@ -27,7 +27,16 @@ export default function PhaseRounds({
   sum: RunUsageOutput | null;
   onShowFile: ((path: string) => void) | undefined;
 }) {
-  const waiting = phase.summary === null && phase.verdict === null;
+  const underWay = phase.summary === null && phase.verdict === null;
+  // A round without a result that the answer already lists has its own row.
+  const open = phase.rounds.at(-1)?.summary === null && phase.rounds.at(-1)?.verdict === null;
+  const waiting = underWay && !open;
+  const status =
+    phase.state === 'running'
+      ? 'Working now'
+      : phase.state === 'failed'
+        ? 'Did not finish'
+        : 'Waiting for its turn';
   const next = (phase.rounds.at(-1)?.round ?? 0) + 1;
   return (
     <section aria-label={`Rounds of ${phase.itemId}`} className="flex flex-col gap-2">
@@ -60,6 +69,9 @@ export default function PhaseRounds({
                   />
                 </span>
               </div>
+              {round.summary === null && round.verdict === null ? (
+                <span className="text-small text-text-muted">{status}</span>
+              ) : null}
               {round.summary ? (
                 <p
                   data-testid="run-round-summary"
@@ -84,13 +96,7 @@ export default function PhaseRounds({
             className="flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-border pl-3"
           >
             <span className="font-medium">Round {next}</span>
-            <span className="text-small text-text-muted">
-              {phase.state === 'running'
-                ? 'Working now'
-                : phase.state === 'failed'
-                  ? 'Did not finish'
-                  : 'Waiting for its turn'}
-            </span>
+            <span className="text-small text-text-muted">{status}</span>
             <span className="text-small text-text-muted">
               <PhaseUsageLine usage={null} recorded={recorded} testId="run-round-usage" />
             </span>

@@ -4,6 +4,7 @@ import {
   pullRequestClosureSchema,
   type PreviewAfterMerge,
 } from '@agentic-studio/contracts';
+import type { PhaseUsageView } from '../../../application/run-view.js';
 import type { MergeApprovalView } from '../../../application/merge-approval-view.js';
 import { mergeApprovalResponseSchema, toMergeApprovalResponse } from './merge-approval-response.js';
 import type { RunWaiting } from '../../../domain/value-objects/run-waiting.js';
@@ -535,13 +536,7 @@ export function toRunResponse(
     waiting: RunWaiting | null;
     usage: z.infer<typeof runUsageResponseSchema> | null;
     /** One per Phase, in order. */
-    phaseUsage: readonly {
-      usage: z.infer<typeof runUsageResponseSchema> | null;
-      parts: readonly (Omit<z.infer<typeof runPhasePartResponseSchema>, 'rounds'> & {
-        rounds: readonly z.infer<typeof runPhasePartResponseSchema>['rounds'][number][];
-      })[];
-      currentRounds: readonly { round: number; usage: z.infer<typeof runUsageResponseSchema> }[];
-    }[];
+    phaseUsage: readonly PhaseUsageView[];
     messages: (
       | {
           kind: 'question';
@@ -601,6 +596,7 @@ export function toRunResponse(
     reviewNotPassed: run.reviewNotPassed,
     phases: run.phases.map((phase) => {
       const used = run.phaseUsage[phase.position];
+      const current = (phase.rounds.at(-1)?.round ?? 0) + 1;
       const roundUsage = (round: number) =>
         used?.currentRounds.find((candidate) => candidate.round === round)?.usage ?? null;
       return {
@@ -617,18 +613,21 @@ export function toRunResponse(
             findings: round.findings.map((finding) => ({ ...finding })),
             usage: roundUsage(round.round),
           })),
-          // The current round counts once the Phase has a result in it.
-          ...(phase.summary === null && phase.verdict === null
-            ? []
-            : [
+          // The current round counts once the Phase has a result in it, or, after a send-back,
+          // once it has a stored Run step.
+          ...(phase.summary !== null ||
+          phase.verdict !== null ||
+          (phase.rounds.length > 0 && roundUsage(current) !== null)
+            ? [
                 {
-                  round: (phase.rounds.at(-1)?.round ?? 0) + 1,
+                  round: current,
                   summary: phase.summary,
                   verdict: phase.verdict,
                   findings: phase.findings.map((finding) => ({ ...finding })),
-                  usage: roundUsage((phase.rounds.at(-1)?.round ?? 0) + 1),
+                  usage: roundUsage(current),
                 },
-              ]),
+              ]
+            : []),
         ],
         agent: {
           name: phase.agent.name,

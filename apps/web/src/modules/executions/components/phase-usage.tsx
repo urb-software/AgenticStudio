@@ -1,10 +1,7 @@
 import type { RunUsageOutput } from '../../../platform/api';
 import { reportedNothing, usageSummary } from './run-usage';
 
-/**
- * The Token usage and Estimated cost of a Phase, a part or a round, as text. `null` is "no figures"
- * (the Phase did not take a Run step), never zero; a Run that never recorded usage says so.
- */
+/** The usage of a Phase, part or round as text; `null` is "No figures", never zero. */
 export function PhaseUsageLine({
   usage,
   recorded,

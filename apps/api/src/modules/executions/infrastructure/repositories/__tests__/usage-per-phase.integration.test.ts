@@ -132,14 +132,13 @@ describe('Token usage per Phase, part and round (PostgreSQL + Redis via Testcont
   const CHANGES = { verdict: 'changes_requested', findings: [{ text: 'Wrong.' }] };
   const APPROVED = { verdict: 'approved', findings: [] };
 
-  /** Build, polish, a review that sends back; both again, approved; then a Follow-up from the top. */
+  /** Build, polish, a review that sends back; build and review again; then a Follow-up. */
   async function played(): Promise<string> {
     const id = await workflowRun();
     await report(id, { kind: 'phase', position: 1 }, priced(1));
     await report(id, { kind: 'phase', position: 2 }, UNKNOWN_MODEL);
     await report(id, { kind: 'send_back', position: 0 }, priced(2), CHANGES);
-    await report(id, { kind: 'phase', position: 1 }, priced(3));
-    // A step reported without figures.
+    // A step reported without figures; the work goes straight back to the review.
     await report(id, { kind: 'phase', position: 2 });
     await report(id, { kind: 'end' }, priced(4), APPROVED);
     await runs().change(id, (run) =>
@@ -167,7 +166,6 @@ describe('Token usage per Phase, part and round (PostgreSQL + Redis via Testcont
       [1, 0, 1],
       [2, 0, 1],
       [0, 0, 2],
-      [1, 0, 2],
       [2, 0, 2],
       [0, 1, 1],
     ]);
@@ -180,20 +178,22 @@ describe('Token usage per Phase, part and round (PostgreSQL + Redis via Testcont
     const usage = PhaseUsage.of(run.usageRecording, await runs().usageCells(id));
 
     expect(usage.round(0, 0, 1)!.totals.inputTokens).toBe(1000);
-    expect(usage.round(0, 0, 2)!.totals.inputTokens).toBe(3000);
+    expect(usage.round(0, 0, 2)!.totals.inputTokens).toBe(0);
+    expect(usage.round(0, 0, 2)!.isComplete).toBe(false);
     expect(usage.round(0, 1, 1)!.totals.inputTokens).toBe(5000);
-    expect(usage.phase(0)!.totals.inputTokens).toBe(9000);
+    expect(usage.phase(0)!.totals.inputTokens).toBe(6000);
     expect(usage.parts(0).map((part) => [part.part, part.rounds.length])).toEqual([
       [0, 2],
       [1, 0],
     ]);
-    // The polish Phase: one step on a model without a price, one without figures.
+    // The polish Phase ran once, on a model without a price.
     expect(usage.round(1, 0, 1)!.isComplete).toBe(true);
     expect(usage.round(1, 0, 1)!.isCostComplete).toBe(false);
-    expect(usage.round(1, 0, 2)!.isComplete).toBe(false);
-    expect(usage.round(1, 0, 2)!.totals.inputTokens).toBe(0);
     expect(usage.round(1, 1, 1)).toBeNull();
     expect(usage.parts(1).map((part) => part.part)).toEqual([0]);
+    // The review's two rounds match the rounds the Phase keeps.
+    expect(run.phases[2]!.rounds.map((round) => round.round)).toEqual([1]);
+    expect(usage.rounds(2, 0).map((round) => round.round)).toEqual([1, 2]);
   });
 
   it('adds up to the same total whether the Run, the Phases or every cell are summed', async () => {
@@ -211,10 +211,24 @@ describe('Token usage per Phase, part and round (PostgreSQL + Redis via Testcont
 
     expect(ofPhases).toEqual(ofRun.totals);
     expect(ofCells).toEqual(ofRun.totals);
-    expect(ofRun.totals.steps).toBe(7);
-    expect(ofRun.totals.stepsWithFigures).toBe(6);
+    expect(ofRun.totals.steps).toBe(6);
+    expect(ofRun.totals.stepsWithFigures).toBe(5);
     expect(ofRun.isComplete).toBe(false);
     expect(RunUsage.of(run.usageRecording, ofPhases).estimatedCostUsd).toBe(ofRun.estimatedCostUsd);
+  });
+
+  it('keeps a step lost before it was stored with the Run: the Phases add up, the Run is incomplete', async () => {
+    const id = await workflowRun();
+    await report(id, { kind: 'phase', position: 1 }, priced(1));
+    await db().$executeRaw`UPDATE runs SET steps_without_figures = 1 WHERE id = ${id}::uuid`;
+    const run = (await runs().findById(id))!;
+
+    const usage = PhaseUsage.of(run.usageRecording, await runs().usageCells(id));
+    const ofRun = RunUsage.of(run.usageRecording, (await runs().usageTotals([id])).get(id));
+
+    expect(usage.phase(0)!.isComplete).toBe(true);
+    expect(usage.phase(0)!.totals.inputTokens).toBe(ofRun.totals.inputTokens);
+    expect(ofRun.isComplete).toBe(false);
   });
 
   it('answers no cells for a Run that has not taken a step', async () => {

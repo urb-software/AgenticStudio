@@ -298,6 +298,71 @@ describe('Run page: the Token usage of each Phase', () => {
     ).toEqual(['Round 1 1,000 tokens · est. $0.1000', 'Round 2 2,000 tokens · est. $0.2000']);
   });
 
+  it('shows the figures of the round under way, so the rows add up to "All rounds"', async () => {
+    const card = await renderRun(
+      run(
+        [
+          phase(0, {
+            state: 'running',
+            summary: null,
+            rounds: [
+              { round: 1, summary: 'Built.', verdict: null, findings: [], usage: small(1000, 0.1) },
+              { round: 2, summary: null, verdict: null, findings: [], usage: small(500, 0.05) },
+            ],
+            usage: small(1500, 0.15),
+            parts: [{ part: 0, kind: 'first', usage: small(1500, 0.15), rounds: [] }],
+          }),
+        ],
+        { followUps: 0 },
+      ),
+    );
+
+    const items = await card.findAllByTestId('run-phase-round');
+    expect(items).toHaveLength(2);
+    expect(within(items[1]!).getByTestId('run-round-usage').textContent).toBe(
+      '500 tokens · est. $0.0500',
+    );
+    expect(items[1]!.textContent).toContain('Working now');
+    expect(card.getByTestId('run-rounds-sum').textContent).toBe(
+      'All rounds: 1,500 tokens · est. $0.1500',
+    );
+  });
+
+  it('says a lost step belongs to no Phase when only the Workflow total is incomplete', async () => {
+    const card = await renderRun(
+      run([phase(0, { usage: small(1000, 0.1) })], {
+        usage: { ...EXACT, complete: false, costComplete: false },
+      }),
+    );
+
+    expect(card.getByTestId('run-workflow-usage-note').textContent).toBe(
+      'A step ended before it was recorded; it belongs to no Phase.',
+    );
+  });
+
+  it('gives no such note when a Phase is itself incomplete, or the total is complete', async () => {
+    const incomplete = { ...EXACT, complete: false, costComplete: false };
+    const card = await renderRun(run([phase(0, { usage: incomplete })], { usage: incomplete }));
+
+    expect(card.queryByTestId('run-workflow-usage-note')).toBeNull();
+  });
+
+  it('shows no Phase usage for a Run started with an agent', async () => {
+    const agentRun = aRun({ state: 'running', usage: EXACT });
+    fakeRunsApi([agentRun]);
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RunDetail runId={agentRun.id} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText('Cache read');
+    expect(screen.queryByTestId('run-phase-usage')).toBeNull();
+    expect(screen.queryByTestId('run-workflow-usage')).toBeNull();
+  });
+
   it('has no axe violations', async () => {
     await renderRun(
       run([

@@ -324,6 +324,18 @@ export class Run {
     };
   }
 
+  /** The part the Run is in: 0 for the first run, then one more per Follow-up. */
+  get currentPart(): number {
+    return this.progress.followUpCount;
+  }
+
+  /** What started a part; a part without a recorded Follow-up counts as a Follow-up. */
+  partKind(part: number): 'first' | 'follow_up' | 'bring_up_to_date' {
+    if (part === 0) return 'first';
+    const started = this.conversation.messages.filter((message) => message.kind === 'follow_up');
+    return started[part - 1]?.source === 'bring_up_to_date' ? 'bring_up_to_date' : 'follow_up';
+  }
+
   /** The Phase a claim or a report is about. */
   get currentPhaseView(): RunPhaseView {
     return this.phases[this.currentPhase]!;
@@ -1140,8 +1152,9 @@ export class Run {
       result: step.result,
       usage: step.usage,
       sessionTotals: step.sessionTotals,
-      part: this.progress.followUpCount,
-      round: this.sendBacksUsed + 1,
+      part: this.currentPart,
+      // Numbered as the Phase numbers its own rounds.
+      round: (this.currentPhaseView.rounds.at(-1)?.round ?? 0) + 1,
     });
     pending.steps = [...(pending.steps ?? []), created];
     if (step.question) this.append({ kind: 'question', question: step.question, at: now });
