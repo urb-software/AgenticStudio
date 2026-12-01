@@ -1,17 +1,6 @@
 import type { StepUsageTotals } from '../repositories/run-repository.js';
+import { UsageTotals } from './usage-totals.js';
 import type { RunUsageRecording } from './run-usage-recording.js';
-
-const NO_STEPS: StepUsageTotals = {
-  steps: 0,
-  stepsWithFigures: 0,
-  stepsWithCost: 0,
-  inputTokens: 0,
-  outputTokens: 0,
-  cacheReadTokens: 0,
-  cacheWriteTokens: 0,
-  costMicroUsd: 0,
-  pricesAsOf: null,
-};
 
 /** The sums of a Run's Run steps; a Run started before recording existed has none recorded. */
 export class RunUsage {
@@ -22,7 +11,7 @@ export class RunUsage {
 
   /** `totals` is `undefined` for a Run without a stored step. */
   static of(recording: RunUsageRecording, totals: StepUsageTotals | undefined): RunUsage {
-    return new RunUsage(recording, totals ?? NO_STEPS);
+    return new RunUsage(recording, totals ?? UsageTotals.of([]).totals);
   }
 
   /** `false` for a Run started before Token usage was recorded ("not recorded"). */

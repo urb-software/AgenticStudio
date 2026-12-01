@@ -17,7 +17,8 @@ import type { RunWaiting } from '../domain/value-objects/run-waiting.js';
 import type { PullRequestState } from '../domain/value-objects/pull-request-state.js';
 import type { RunWorkingCopy } from '../domain/value-objects/run-working-copy.js';
 import { RunUsage } from '../domain/value-objects/run-usage.js';
-import type { StepUsageTotals } from '../domain/repositories/run-repository.js';
+import { PhaseUsage } from '../domain/value-objects/phase-usage.js';
+import type { StepUsageTotals, UsageCell } from '../domain/repositories/run-repository.js';
 
 /** A Run's Token usage as the operator sees it. */
 export interface RunUsageView {
@@ -29,6 +30,22 @@ export interface RunUsageView {
   complete: boolean;
   costComplete: boolean;
   pricesAsOf: string | null;
+}
+
+/** What a Phase used in one part of the Run. */
+export interface PartUsageView {
+  part: number;
+  kind: 'first' | 'follow_up' | 'bring_up_to_date';
+  usage: RunUsageView;
+  /** Only when the Phase ran more than one round in the part. */
+  rounds: readonly { round: number; usage: RunUsageView }[];
+}
+
+/** What a Phase used, in all, per part, and per round of the current part; `null`: no figures. */
+export interface PhaseUsageView {
+  usage: RunUsageView | null;
+  parts: readonly PartUsageView[];
+  currentRounds: readonly { round: number; usage: RunUsageView }[];
 }
 
 /** A Run as the queries and commands that show it report it: what the operator may see of it. */
@@ -92,6 +109,8 @@ export interface RunView {
   messages: RunMessage[];
   /** Token usage and Estimated cost of every Run step; `null` for a Run that never recorded it. */
   usage: RunUsageView | null;
+  /** One per Phase, in order; empty in a list of Runs. */
+  phaseUsage: readonly PhaseUsageView[];
 }
 
 export interface RunViewFacts {
@@ -100,6 +119,8 @@ export interface RunViewFacts {
   preparedFollowUp: boolean;
   /** What the Run's stored steps add up to; `undefined` for a Run without a stored step. */
   usage?: StepUsageTotals | undefined;
+  /** What the Run's stored steps add up to per Phase, part and round; left out in a list. */
+  usageCells?: readonly UsageCell[] | undefined;
 }
 
 export function runView(run: Run, facts: RunViewFacts): RunView {
@@ -159,7 +180,29 @@ export function runView(run: Run, facts: RunViewFacts): RunView {
     waiting: run.waiting,
     messages: [...run.conversation.messages],
     usage: runUsageView(RunUsage.of(run.usageRecording, facts.usage)),
+    phaseUsage: phaseUsageViews(run, facts.usageCells),
   };
+}
+
+function phaseUsageViews(run: Run, cells: readonly UsageCell[] | undefined): PhaseUsageView[] {
+  if (cells === undefined) return [];
+  const usage = PhaseUsage.of(run.usageRecording, cells);
+  const kinds = run.conversation.messages
+    .filter((message) => message.kind === 'follow_up')
+    .map((message) => (message.source === 'bring_up_to_date' ? 'bring_up_to_date' : 'follow_up'));
+  const viewOf = (figures: RunUsage | null) => (figures === null ? null : runUsageView(figures));
+  const roundsOf = (rounds: ReturnType<PhaseUsage['rounds']>) =>
+    rounds.map(({ round, usage: figures }) => ({ round, usage: runUsageView(figures)! }));
+  return run.phases.map((phase) => ({
+    usage: viewOf(usage.phase(phase.position)),
+    parts: usage.parts(phase.position).map((part) => ({
+      part: part.part,
+      kind: part.part === 0 ? 'first' : (kinds[part.part - 1] ?? 'follow_up'),
+      usage: runUsageView(part.usage)!,
+      rounds: roundsOf(part.rounds),
+    })),
+    currentRounds: roundsOf(usage.rounds(phase.position, run.progress.followUpCount)),
+  }));
 }
 
 /** `null` for a Run that never recorded Token usage. */

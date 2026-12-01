@@ -577,11 +577,37 @@ export const zRunPhaseFindingOutput = z.object({
     line: z.int().gt(0).lte(9007199254740991).optional()
 });
 
+export const zRunUsageOutput = z.object({
+    inputTokens: z.int().gte(0).lte(9007199254740991),
+    outputTokens: z.int().gte(0).lte(9007199254740991),
+    cacheReadTokens: z.int().gte(0).lte(9007199254740991),
+    cacheWriteTokens: z.int().gte(0).lte(9007199254740991),
+    estimatedCostUsd: z.number().gte(0).nullable(),
+    complete: z.boolean(),
+    costComplete: z.boolean(),
+    pricesAsOf: z.string().nullable()
+});
+
 export const zRunPhaseRoundOutput = z.object({
     round: z.int().gte(1).lte(9007199254740991),
     summary: z.string().nullable(),
     verdict: z.enum(['approved', 'changes_requested']).nullable(),
-    findings: z.array(zRunPhaseFindingOutput)
+    findings: z.array(zRunPhaseFindingOutput),
+    usage: zRunUsageOutput.nullable()
+});
+
+export const zRunPhasePartOutput = z.object({
+    part: z.int().gte(0).lte(9007199254740991),
+    kind: z.enum([
+        'first',
+        'follow_up',
+        'bring_up_to_date'
+    ]),
+    usage: zRunUsageOutput,
+    rounds: z.array(z.object({
+        round: z.int().gte(1).lte(9007199254740991),
+        usage: zRunUsageOutput
+    }))
 });
 
 export const zRunPhaseOutput = z.object({
@@ -606,7 +632,9 @@ export const zRunPhaseOutput = z.object({
         skills: z.array(z.string())
     }),
     rounds: z.array(zRunPhaseRoundOutput),
-    stepsUsed: z.int().gte(0).lte(9007199254740991)
+    stepsUsed: z.int().gte(0).lte(9007199254740991),
+    usage: zRunUsageOutput.nullable(),
+    parts: z.array(zRunPhasePartOutput)
 });
 
 export const zRunWorkflowItemOutput = z.object({
@@ -842,17 +870,6 @@ export const zRunMessageOutput = z.object({
     sourceCount: z.int().gte(-9007199254740991).lte(9007199254740991).optional(),
     sourceAuthors: z.array(z.string()).optional(),
     at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/)
-});
-
-export const zRunUsageOutput = z.object({
-    inputTokens: z.int().gte(0).lte(9007199254740991),
-    outputTokens: z.int().gte(0).lte(9007199254740991),
-    cacheReadTokens: z.int().gte(0).lte(9007199254740991),
-    cacheWriteTokens: z.int().gte(0).lte(9007199254740991),
-    estimatedCostUsd: z.number().gte(0).nullable(),
-    complete: z.boolean(),
-    costComplete: z.boolean(),
-    pricesAsOf: z.string().nullable()
 });
 
 export const zRunOutput = z.object({

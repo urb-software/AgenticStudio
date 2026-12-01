@@ -1140,6 +1140,8 @@ export class Run {
       result: step.result,
       usage: step.usage,
       sessionTotals: step.sessionTotals,
+      part: this.progress.followUpCount,
+      round: this.sendBacksUsed + 1,
     });
     pending.steps = [...(pending.steps ?? []), created];
     if (step.question) this.append({ kind: 'question', question: step.question, at: now });

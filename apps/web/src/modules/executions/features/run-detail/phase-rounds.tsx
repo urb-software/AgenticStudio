@@ -1,5 +1,6 @@
 import { StatusPill } from '@/shared/components/status-pill';
-import type { RunOutput } from '../../../../platform/api';
+import type { RunOutput, RunUsageOutput } from '../../../../platform/api';
+import { PhaseUsageLine } from '../../components/phase-usage';
 import { FindingItem } from './finding-item';
 
 type Phase = NonNullable<RunOutput['phases']>[number];
@@ -16,9 +17,14 @@ const VERDICT_VIEW = {
  */
 export default function PhaseRounds({
   phase,
+  recorded,
+  sum,
   onShowFile,
 }: {
   phase: Phase;
+  recorded: boolean;
+  /** The figures of all the rounds of the current part, when it has any. */
+  sum: RunUsageOutput | null;
   onShowFile: ((path: string) => void) | undefined;
 }) {
   const waiting = phase.summary === null && phase.verdict === null;
@@ -46,6 +52,13 @@ export default function PhaseRounds({
                     {verdict.label}
                   </StatusPill>
                 ) : null}
+                <span className="text-small text-text-muted">
+                  <PhaseUsageLine
+                    usage={round.usage}
+                    recorded={recorded}
+                    testId="run-round-usage"
+                  />
+                </span>
               </div>
               {round.summary ? (
                 <p
@@ -78,9 +91,16 @@ export default function PhaseRounds({
                   ? 'Did not finish'
                   : 'Waiting for its turn'}
             </span>
+            <span className="text-small text-text-muted">
+              <PhaseUsageLine usage={null} recorded={recorded} testId="run-round-usage" />
+            </span>
           </li>
         ) : null}
       </ol>
+      <p data-testid="run-rounds-sum" className="m-0 text-small text-text-muted">
+        <span className="font-medium text-text-dim">All rounds:</span>{' '}
+        <PhaseUsageLine usage={sum} recorded={recorded} />
+      </p>
     </section>
   );
 }

@@ -12,4 +12,7 @@ export interface RunStepData {
   readonly usage?: StepUsageData | undefined;
   /** The session total of a step recorded without figures, so the next step can difference. */
   readonly sessionTotals?: StepUsageCounts | undefined;
+  /** Absent for a step stored before parts and rounds were recorded. */
+  readonly part?: number | undefined;
+  readonly round?: number | undefined;
 }

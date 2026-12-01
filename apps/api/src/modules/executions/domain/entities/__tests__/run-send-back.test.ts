@@ -440,3 +440,33 @@ describe('the total of Run steps in a send-back round', () => {
     expect(run.sendBacksUsed).toBe(1);
   });
 });
+
+describe('the part and the round a Run step is stored in', () => {
+  it('stamps a step with the Run follow-up count and its send-backs so far', () => {
+    const run = sentBack();
+    step(run, { kind: 'phase', position: 1 }, {}, 'Built again.');
+
+    expect(
+      run.pendingChanges().steps!.map((stored) => [stored.index, stored.part, stored.round]),
+    ).toEqual([
+      [1, 0, 1],
+      [2, 0, 1],
+      [3, 0, 2],
+    ]);
+  });
+
+  it('takes the part from the Follow-ups and restarts the round with it', () => {
+    const run = sentBack();
+    step(run, { kind: 'phase', position: 1 }, {}, 'Built again.');
+    step(run, { kind: 'end' }, { verdict: 'approved', findings: [] }, 'Fine.');
+    run.reportState(
+      WORKER,
+      { state: 'succeeded', failure: null, delivery: { outcome: 'none' } },
+      AT,
+    );
+    run.followUp('More.', AT, AVAILABLE);
+    step(run, { kind: 'phase', position: 1 }, {}, 'Built more.');
+
+    expect(run.pendingChanges().steps!.at(-1)).toMatchObject({ part: 1, round: 1 });
+  });
+});

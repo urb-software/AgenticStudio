@@ -547,7 +547,7 @@ describe('a Run step the agent worker reports', () => {
       lifecycle: { state: 'running' },
     });
     expect(run.pendingChanges().steps).toEqual([
-      { index: 1, kind: 'start', result: { outcome: 'done' } },
+      { index: 1, kind: 'start', result: { outcome: 'done' }, part: 0, round: 1 },
     ]);
   });
 

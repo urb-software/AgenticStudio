@@ -6898,6 +6898,24 @@
             "minimum": 0,
             "maximum": 9007199254740991,
             "description": "The Run steps taken in the Phase."
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUsage_Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Token usage of the Phase over all parts; null when it took no Run step (waiting, not reached, skipped) or the Run does not record usage."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunPhasePart_Output"
+            },
+            "description": "The figures of the first run and of each Follow-up the Phase took a Run step in."
           }
         },
         "required": [
@@ -6910,7 +6928,9 @@
           "summary",
           "agent",
           "rounds",
-          "stepsUsed"
+          "stepsUsed",
+          "usage",
+          "parts"
         ],
         "additionalProperties": false
       },
@@ -6974,13 +6994,141 @@
               "$ref": "#/components/schemas/RunPhaseFinding_Output"
             },
             "description": "What the review found in the round."
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUsage_Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Token usage of the round in the Phase current part; null when the round took no Run step or the Run does not record usage."
           }
         },
         "required": [
           "round",
           "summary",
           "verdict",
-          "findings"
+          "findings",
+          "usage"
+        ],
+        "additionalProperties": false
+      },
+      "RunUsage_Output": {
+        "type": "object",
+        "properties": {
+          "inputTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Input tokens that were not read from the cache."
+          },
+          "outputTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cacheReadTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cacheWriteTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "estimatedCostUsd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Every Run step of the Run reported its figures."
+          },
+          "costComplete": {
+            "type": "boolean",
+            "description": "Complete, and every Run step has a cost."
+          },
+          "pricesAsOf": {
+            "description": "The newest date of the price table used (YYYY-MM-DD); null when none was used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "inputTokens",
+          "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens",
+          "estimatedCostUsd",
+          "complete",
+          "costComplete",
+          "pricesAsOf"
+        ],
+        "additionalProperties": false
+      },
+      "RunPhasePart_Output": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "0 for the first run, then 1, 2, … for each Follow-up."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "first",
+              "follow_up",
+              "bring_up_to_date"
+            ],
+            "description": "What started the part: the Run itself, a Follow-up, or Bring up to date."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/RunUsage_Output"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "round": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "usage": {
+                  "$ref": "#/components/schemas/RunUsage_Output"
+                }
+              },
+              "required": [
+                "round",
+                "usage"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The figures of each round, when the Phase ran more than one in the part."
+          }
+        },
+        "required": [
+          "part",
+          "kind",
+          "usage",
+          "rounds"
         ],
         "additionalProperties": false
       },
@@ -7633,70 +7781,6 @@
         },
         "required": [
           "state"
-        ],
-        "additionalProperties": false
-      },
-      "RunUsage_Output": {
-        "type": "object",
-        "properties": {
-          "inputTokens": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Input tokens that were not read from the cache."
-          },
-          "outputTokens": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "cacheReadTokens": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "cacheWriteTokens": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "estimatedCostUsd": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has."
-          },
-          "complete": {
-            "type": "boolean",
-            "description": "Every Run step of the Run reported its figures."
-          },
-          "costComplete": {
-            "type": "boolean",
-            "description": "Complete, and every Run step has a cost."
-          },
-          "pricesAsOf": {
-            "description": "The newest date of the price table used (YYYY-MM-DD); null when none was used.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "inputTokens",
-          "outputTokens",
-          "cacheReadTokens",
-          "cacheWriteTokens",
-          "estimatedCostUsd",
-          "complete",
-          "costComplete",
-          "pricesAsOf"
         ],
         "additionalProperties": false
       },

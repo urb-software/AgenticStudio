@@ -3,15 +3,31 @@ import { RunStep } from '../run-step.js';
 
 describe('RunStep', () => {
   it('is created for a number from 1, not yet stored', () => {
-    const step = RunStep.create({ index: 1, kind: 'start', result: { outcome: 'done' } });
+    const step = RunStep.create({
+      index: 1,
+      kind: 'start',
+      result: { outcome: 'done' },
+      part: 0,
+      round: 1,
+    });
 
-    expect(step).toEqual(RunStep.restore({ index: 1, kind: 'start', result: { outcome: 'done' } }));
+    expect(step).toEqual(
+      RunStep.restore({
+        index: 1,
+        kind: 'start',
+        result: { outcome: 'done' },
+        part: 0,
+        round: 1,
+      }),
+    );
     expect(step).toMatchObject({ index: 1, kind: 'start', result: { outcome: 'done' } });
   });
 
   it('refuses a number that is not a positive integer', () => {
     for (const index of [0, -1, 1.5]) {
-      expect(() => RunStep.create({ index, kind: 'start', result: null })).toThrow(TypeError);
+      expect(() =>
+        RunStep.create({ index, kind: 'start', result: null, part: 0, round: 1 }),
+      ).toThrow(TypeError);
     }
   });
 });

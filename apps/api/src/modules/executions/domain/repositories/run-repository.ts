@@ -63,6 +63,15 @@ export interface StepUsageTotals {
   pricesAsOf: string | null;
 }
 
+/** What the stored Run steps of one Phase, in one part and one round, add up to. */
+export interface UsageCell extends StepUsageTotals {
+  /** The Phase's position. */
+  position: number;
+  /** `null` for a step stored before parts and rounds were recorded. */
+  part: number | null;
+  round: number | null;
+}
+
 /** The session total the latest step of a Run's current Phase left behind. */
 export interface PreviousSessionTotals {
   /** Whether the Phase has a stored step. */
@@ -84,6 +93,12 @@ export interface RunRepository {
    * a stored step is left out of the map.
    */
   usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>>;
+
+  /**
+   * What the stored Run steps of one Run add up to per Phase, part and round, in one query. A cell
+   * exists only where a Run step does.
+   */
+  usageCells(runId: string): Promise<UsageCell[]>;
 
   /** For a step that resumes the session of the Run's current Phase: what the step before left. */
   previousSessionTotals(runId: string): Promise<PreviousSessionTotals>;

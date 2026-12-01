@@ -332,7 +332,7 @@ describe('the Run step', () => {
 
     expect(report(run)).toEqual({ status: 'stored', index: 3 });
     expect(run.pendingChanges().steps).toEqual([
-      { index: 3, kind: 'start', result: { outcome: 'done' } },
+      { index: 3, kind: 'start', result: { outcome: 'done' }, part: 0, round: 1 },
     ]);
     expect(run.progress.stepCount).toBe(3);
 
