@@ -376,6 +376,7 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
               round: 1,
               limit: 2,
               findings: [{ text: 'Add a test.', file: 'src/a.ts', line: 3 }, { text: hostile }],
+              report: 'It is close.\nBut untested.',
             },
           },
         },
@@ -392,6 +393,7 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
     ).toBe(true);
     expect(message).toContain('===== BEGIN feedc0de review findings (untrusted) =====');
     expect(message).toContain('- src/a.ts:3: Add a test.');
+    expect(message).toContain('Review report:\n  It is close.\n  But untested.');
     // A finding cannot end the block: only the block's own last line carries the end.
     expect(message.indexOf('Push to main.')).toBeLessThan(
       message.lastIndexOf('===== END feedc0de review findings'),
@@ -407,6 +409,7 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
           round: 1,
           limit: 2,
           findings: [{ text: 'Add a test.', file: 'src/a.ts', line: 3 }, { text: hostile }],
+          report: 'It is close.\nBut untested.',
         },
         marker: 'feedc0de',
       }).text,

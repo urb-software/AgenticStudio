@@ -624,6 +624,17 @@ describe('the fake runner in a send-back round', () => {
     ]);
   });
 
+  it('logs that the review reported, with its text as plain text', () => {
+    const phase = { position: 0, itemId: 'build', count: 2, final: false };
+
+    expect(
+      fakePhaseLines({ phase: { ...phase, sendBack: { ...sendBack, report: 'It is\nclose.' } } }),
+    ).toContain('fake runner: told by the review report: It is close.');
+    expect(fakePhaseLines({ phase: { ...phase, sendBack } }).join('\n')).not.toContain(
+      'review report',
+    );
+  });
+
   it.each([
     ['[fake-review:changes-once]', 'changes-once'],
     ['[fake-review:changes]', 'changes'],

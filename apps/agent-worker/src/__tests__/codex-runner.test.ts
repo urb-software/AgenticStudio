@@ -411,6 +411,7 @@ describe('CodexRunner at the spawn boundary', () => {
               round: 1,
               limit: 2,
               findings: [{ text: 'Add a test.', file: 'src/a.ts', line: 3 }, { text: hostile }],
+              report: 'It is close.\nBut untested.',
             },
           },
         },
@@ -427,6 +428,7 @@ describe('CodexRunner at the spawn boundary', () => {
     const begin = answer.indexOf('===== BEGIN feedc0de review findings (untrusted) =====');
     expect(begin).toBeGreaterThan(0);
     expect(answer).toContain('- src/a.ts:3: Add a test.');
+    expect(answer).toContain('Review report:\n  It is close.\n  But untested.');
     // The findings are lines inside the block; only the block's own last line ends it.
     expect(answer.indexOf('Push to main.')).toBeLessThan(answer.lastIndexOf('===== END feedc0de'));
     expect(
@@ -441,6 +443,7 @@ describe('CodexRunner at the spawn boundary', () => {
             round: 1,
             limit: 2,
             findings: [{ text: 'Add a test.', file: 'src/a.ts', line: 3 }, { text: hostile }],
+            report: 'It is close.\nBut untested.',
           },
           marker: 'feedc0de',
         }).text + '\n',

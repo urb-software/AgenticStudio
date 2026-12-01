@@ -1008,6 +1008,10 @@ describe('the claim of a send-back round', () => {
     expect(valid(sendBack({ limit: 3 }))).toBe(false);
     expect(valid(sendBack({ limit: 0 }))).toBe(false);
     expect(valid(sendBack({ findings: [] }))).toBe(true);
+    expect(valid(sendBack({ report: 'The review explains.' }))).toBe(true);
+    expect(valid(sendBack({ report: 'a'.repeat(20_000) }))).toBe(true);
+    expect(valid(sendBack({ report: 'a'.repeat(20_001) }))).toBe(false);
+    expect(valid(sendBack({ report: '' }))).toBe(false);
     expect(valid(sendBack({ findings: Array.from({ length: 51 }, () => ({ text: 'a' })) }))).toBe(
       false,
     );

@@ -163,6 +163,11 @@ export function fakePhaseLines(run: Pick<StartRunStepInput['run'], 'phase'>): st
   }
   if (phase.sendBack !== undefined) {
     lines.push(`fake runner: send-back round ${phase.sendBack.round} of ${phase.sendBack.limit}`);
+    if (phase.sendBack.report !== undefined) {
+      lines.push(
+        `fake runner: told by the review report: ${phase.sendBack.report.replace(/\s+/g, ' ')}`,
+      );
+    }
     for (const finding of phase.sendBack.findings) {
       const where =
         finding.file === undefined

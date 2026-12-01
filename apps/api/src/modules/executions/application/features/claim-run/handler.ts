@@ -76,10 +76,10 @@ export interface ClaimedPhase {
   /** A review Phase that will send work back on `changes_requested`: where, and the round. */
   sendBackTo?: { itemId: string; round: number; limit: number };
   /**
-   * A Phase of a send-back round: the work Phase is told `findings` (untrusted text of the review
-   * before it), the review that runs again has none.
+   * A Phase of a send-back round: the work Phase is told `findings` and the review's `report`
+   * (untrusted text of the review before it), the review that runs again has neither.
    */
-  sendBack?: { round: number; limit: number; findings: RunPhaseFinding[] };
+  sendBack?: { round: number; limit: number; findings: RunPhaseFinding[]; report?: string };
   instructions?: string;
   /** What the Phase before reported; only for a Phase after the first. */
   previous?: { itemId: string; agent: string; summary: string };
@@ -358,6 +358,7 @@ export class ClaimRunHandler {
                 round: round.round,
                 limit: round.limit,
                 findings: round.findings.map(cutFinding),
+                ...(round.report === null ? {} : { report: cutReport(round.report) }),
               },
             }),
         ...(item.instructions === undefined || item.instructions === ''

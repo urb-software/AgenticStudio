@@ -270,14 +270,15 @@ export class Run {
 
   /**
    * What the claim of a send-back round carries: the round (the send-back's number, from 1), the
-   * limit, the findings the work Phase is told (untrusted text), and whether the claim is the
-   * review's re-run. `null` outside such a round.
+   * limit, the findings and the report the work Phase is told (untrusted text; the report is
+   * `null` when the review reported none), and whether the claim is the review's re-run. `null` outside such a round.
    */
   get sendBackClaim(): {
     round: number;
     limit: number;
     returning: boolean;
     findings: RunPhaseFinding[];
+    report: string | null;
   } | null {
     const review = this.sendBackReview;
     if (this.workflow === null || review === null) return null;
@@ -288,6 +289,8 @@ export class Run {
       limit: this.workflow.sendBacks,
       returning,
       findings: returning ? [] : (asked?.findings ?? []).map((finding) => ({ ...finding })),
+      report:
+        returning || asked?.summary == null || asked.summary.trim() === '' ? null : asked.summary,
     };
   }
 

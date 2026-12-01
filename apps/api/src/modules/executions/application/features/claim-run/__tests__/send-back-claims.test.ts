@@ -191,6 +191,68 @@ describe('the claims of a Workflow Run that sends work back', () => {
     expect(claimed?.phase).not.toHaveProperty('sendBackTo');
   });
 
+  /** A first review that asks for changes with the given report, then the claim of the work Phase. */
+  const claimAfterReview = async (summary: string) => {
+    runId = (await start()).id;
+    await handler.execute({ workerId: WORKER });
+    await done(1, 'done');
+    await handler.execute({ workerId: WORKER });
+    await runs.change(runId, (run) => {
+      run.reportState(WORKER, { state: 'running', failure: null }, T0);
+      run.reportStep(
+        WORKER,
+        {
+          kind: 'start',
+          index: 2,
+          result: { outcome: 'done', summary },
+          sessionRef: 's-1',
+          verdict: 'changes_requested',
+          findings: [{ text: 'Fix X.' }],
+        },
+        WORKING_COPY,
+        [],
+        T0,
+        { kind: 'send_back', position: 0 },
+      );
+    });
+    return handler.execute({ workerId: WORKER });
+  };
+
+  it("hands the work Phase the review's report of the round that sent it back", async () => {
+    const claimed = await claimAfterReview('The review explains\nwhat is missing.');
+
+    expect(claimed?.phase?.sendBack).toEqual({
+      round: 1,
+      limit: 2,
+      findings: [{ text: 'Fix X.' }],
+      report: 'The review explains\nwhat is missing.',
+    });
+  });
+
+  it('carries no report when the review reported none', async () => {
+    const claimed = await claimAfterReview('');
+
+    expect(claimed?.phase?.sendBack).not.toHaveProperty('report');
+  });
+
+  it('bounds the report to the result-summary limit', async () => {
+    const claimed = await claimAfterReview('r'.repeat(30_000));
+
+    expect(claimed?.phase?.sendBack?.report?.length).toBeLessThanOrEqual(20_000);
+    expect(claimed?.phase?.sendBack?.report?.startsWith('rrrr')).toBe(true);
+  });
+
+  it('tells the review that runs again no report, only what the work Phase reported', async () => {
+    await sendBack();
+    await handler.execute({ workerId: WORKER });
+    await done(3, 'rework');
+
+    const claimed = await handler.execute({ workerId: WORKER });
+
+    expect(claimed?.phase?.sendBack).not.toHaveProperty('report');
+    expect(claimed?.phase?.previous).toMatchObject({ summary: 'Built.' });
+  });
+
   it('cuts a finding to what the protocol carries', async () => {
     runId = (await start()).id;
     await handler.execute({ workerId: WORKER });
