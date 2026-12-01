@@ -6686,6 +6686,17 @@
             "items": {
               "$ref": "#/components/schemas/RunMessage_Output"
             }
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUsage_Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Run steps added up; null for a Run started before Token usage was recorded."
           }
         },
         "required": [
@@ -6702,7 +6713,8 @@
           "environmentFileSupplied",
           "limits",
           "steps",
-          "followUps"
+          "followUps",
+          "usage"
         ],
         "additionalProperties": false
       },
@@ -7621,6 +7633,70 @@
         },
         "required": [
           "state"
+        ],
+        "additionalProperties": false
+      },
+      "RunUsage_Output": {
+        "type": "object",
+        "properties": {
+          "inputTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Input tokens that were not read from the cache."
+          },
+          "outputTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cacheReadTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cacheWriteTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "estimatedCostUsd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Every Run step of the Run reported its figures."
+          },
+          "costComplete": {
+            "type": "boolean",
+            "description": "Complete, and every Run step has a cost."
+          },
+          "pricesAsOf": {
+            "description": "The newest date of the price table used (YYYY-MM-DD); null when none was used.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "inputTokens",
+          "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens",
+          "estimatedCostUsd",
+          "complete",
+          "costComplete",
+          "pricesAsOf"
         ],
         "additionalProperties": false
       },

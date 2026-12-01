@@ -1,6 +1,7 @@
 import type { RunQuestion } from '../value-objects/run-question.js';
 import type { RunPhaseFinding } from '../value-objects/run-phase-finding.js';
 import type { RunPhaseVerdict } from '../value-objects/run-phase.js';
+import type { StepUsageData } from '../value-objects/step-usage.js';
 import type { RunStepKind } from '../value-objects/run-step-kind.js';
 
 /** One reported Run step: its kind and the structured result, as validated JSON. */
@@ -15,6 +16,8 @@ export interface RunStepRecord {
   /** A review Phase's Verdict and what it found, from its `done` result. */
   verdict?: RunPhaseVerdict;
   findings?: readonly RunPhaseFinding[];
+  /** What the CLI reported for the step, priced; absent for a step without figures. */
+  usage?: StepUsageData;
 }
 
 /**

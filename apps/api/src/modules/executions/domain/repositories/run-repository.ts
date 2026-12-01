@@ -5,6 +5,7 @@ import type { Run } from '../entities/run.js';
 import type { RunFailure } from '../value-objects/run-failure.js';
 import type { RunState } from '../value-objects/run-state.js';
 import type { RunStepKind } from '../value-objects/run-step-kind.js';
+import type { StepUsageTotals } from '../value-objects/step-usage-totals.js';
 
 export {
   RunNotHeldError,
@@ -51,6 +52,12 @@ export interface RunStepView {
 
 export interface RunRepository {
   add(run: Run): Promise<Run>;
+
+  /**
+   * What the stored Run steps of each Run add up to, in one query for all the ids. A Run without
+   * a stored step is left out of the map.
+   */
+  usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>>;
 
   findById(id: string): Promise<Run | null>;
 

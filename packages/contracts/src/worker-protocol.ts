@@ -695,6 +695,37 @@ export const runQuestionSchema = z.strictObject({
 });
 export type RunQuestion = z.infer<typeof runQuestionSchema>;
 
+/** Largest count of one kind of token a Run step may report. */
+export const TOKEN_COUNT_MAX = 1_000_000_000;
+
+/** Largest cost in USD a CLI may report for one Run step. */
+export const REPORTED_COST_USD_MAX = 10_000;
+
+/** Longest model id a Run step reports. */
+export const USAGE_MODEL_MAX_LENGTH = 128;
+
+const tokenCountSchema = z.int().min(0).max(TOKEN_COUNT_MAX);
+
+/**
+ * The Token usage of one Run step, read by the worker from the CLI's own output (never from the
+ * agent's result). The figures never change a Run's state, its limits or any decision.
+ */
+export const stepUsageSchema = z.strictObject({
+  /** The model the CLI reports for the step: printable ASCII, so it is shown as text. */
+  model: z
+    .string()
+    .min(1)
+    .max(USAGE_MODEL_MAX_LENGTH)
+    .regex(/^[ -~]+$/),
+  inputTokens: tokenCountSchema,
+  outputTokens: tokenCountSchema,
+  cacheReadTokens: tokenCountSchema,
+  cacheWriteTokens: tokenCountSchema,
+  /** The cost the CLI itself reports, in USD; absent when it reports none. */
+  reportedCostUsd: z.number().min(0).max(REPORTED_COST_USD_MAX).optional(),
+});
+export type StepUsage = z.infer<typeof stepUsageSchema>;
+
 /**
  * The structured result a Run step ends with: `done`, or `needs_input` with the question (it
  * pauses the Run) and the session reference the answer resumes. The whole result stays within
@@ -714,6 +745,8 @@ export const runStepResultSchema = z
     /** A review Phase's `done` carries the Verdict; a work Phase's result has none. */
     verdict: z.enum(PHASE_VERDICTS).optional(),
     findings: z.array(phaseFindingSchema).max(PHASE_FINDINGS_MAX).optional(),
+    /** What the step used, from the CLI's output; absent when the CLI reported none. */
+    usage: stepUsageSchema.optional(),
   })
   .refine((result) => result.verdict !== undefined || result.findings === undefined, {
     path: ['findings'],

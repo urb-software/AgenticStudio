@@ -41,6 +41,7 @@ import { NewRunDialog } from '../new-run/new-run-dialog';
 import { type FocusedFile, RunChanges } from '../run-changes/run-changes';
 import { RunLog, type RunLogHandle } from '../run-log/run-log';
 import { RunMergeReview } from '../run-merge-review/run-merge-review';
+import { RunUsageFacts } from '../../components/run-usage';
 import { AnswerQuestion, RunConversation } from './run-conversation';
 import { RunCommits, RunDelivery } from './run-delivery';
 import { RunFollowUp } from './run-follow-up';
@@ -522,6 +523,7 @@ export function RunDetail({ runId }: { runId: string }) {
               <Fact term="Run steps">
                 <span className="tabular-nums">{stepsText(run)}</span>
               </Fact>
+              <RunUsageFacts usage={run.usage} />
               <Fact term="Limits">{limitsText(run.limits)}</Fact>
             </dl>
           </CardContent>

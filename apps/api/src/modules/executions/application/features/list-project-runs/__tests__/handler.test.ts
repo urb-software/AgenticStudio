@@ -39,6 +39,53 @@ describe('ListProjectRunsHandler', () => {
     await expect(handler.execute({ projectId: PROJECT })).resolves.toHaveLength(1);
   });
 
+  it('shows each Run its own Token usage, read for all of them in one query', async () => {
+    const { executions, handler } = setUp({ status: 'no_repository' });
+    const start = (task: string) =>
+      executions.runs.start({
+        projectId: PROJECT,
+        provider: 'claude_code',
+        task,
+        startCommit: 'a'.repeat(40),
+        remoteUrl: 'https://git.example.test/a.git',
+        limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+        integrationBranch: 'dev',
+      });
+    const [first, second] = [await start('first'), await start('second')];
+    executions.runs.steps.push({
+      runId: first!.id,
+      index: 1,
+      step: {
+        kind: 'start',
+        result: {},
+        usage: {
+          model: 'claude-sonnet-5-5',
+          inputTokens: 10,
+          outputTokens: 5,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+          costMicroUsd: 70,
+          costSource: 'price_table',
+          pricesAsOf: '2026-12-01',
+        },
+      },
+    });
+    const totals = vi.spyOn(executions.runs, 'usageTotals');
+
+    const listed = await handler.execute({ projectId: PROJECT });
+
+    expect(totals).toHaveBeenCalledTimes(1);
+    expect(listed.find((run) => run.id === first!.id)!.usage).toMatchObject({
+      inputTokens: 10,
+      estimatedCostUsd: 0.00007,
+      complete: true,
+    });
+    expect(listed.find((run) => run.id === second!.id)!.usage).toMatchObject({
+      inputTokens: 0,
+      estimatedCostUsd: null,
+    });
+  });
+
   it('refuses the definitions Repository before it reads anything else', async () => {
     const { kinds, forProject, handler } = setUp({ status: 'no_repository' });
     kinds.kind = 'definitions';

@@ -14,6 +14,8 @@ import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories
 import { CLOCK, type Clock } from '../../ports/clock.js';
 import { LogRedaction } from '../../../domain/value-objects/log-redaction.js';
 import { RUN_SECRET_VALUES, type RunSecretValues } from '../../ports/run-secret-values.js';
+import { ListPrices } from '../../../domain/value-objects/list-prices.js';
+import { type ReportedStepUsage, StepUsage } from '../../../domain/value-objects/step-usage.js';
 import { WORKFLOW_PLANS, type WorkflowPlans } from '../../../contracts/index.js';
 
 export interface ReportRunStepInput {
@@ -34,6 +36,8 @@ export interface ReportRunStepInput {
     /** A review Phase's Verdict and findings; a work Phase's are ignored. */
     verdict?: RunPhaseVerdict;
     findings?: { text: string; file?: string; line?: number }[];
+    /** What the CLI reported for the step; never part of the stored result. */
+    usage?: ReportedStepUsage;
   };
   workingCopy: RunWorkingCopy;
 }
@@ -63,7 +67,12 @@ export class ReportRunStepHandler {
     const redaction = LogRedaction.of(await this.secrets.forRun(input.runId));
     // The session reference is an opaque id the resume needs exactly: not redacted, not in the
     // stored result.
-    const { sessionRef, ...shown } = input.result;
+    const { sessionRef, usage: reported, ...shown } = input.result;
+    // Priced once, now: the cost is never computed again later.
+    const usage =
+      reported === undefined
+        ? undefined
+        : StepUsage.priced(reported, ListPrices.current()).toData();
     const redacted = redaction.runStepResult(shown);
     let outcome: RunStepOutcome | undefined;
     const saved = await this.runs.change(input.runId, (run) => {
@@ -81,6 +90,7 @@ export class ReportRunStepHandler {
           ...(input.index === undefined ? {} : { index: input.index }),
           ...(question ? { question } : {}),
           ...(typeof sessionRef === 'string' ? { sessionRef } : {}),
+          ...(usage === undefined ? {} : { usage }),
           ...(phaseVerdict === undefined
             ? {}
             : { verdict: phaseVerdict, findings: findings ?? [] }),

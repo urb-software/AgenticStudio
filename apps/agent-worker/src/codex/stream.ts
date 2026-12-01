@@ -2,11 +2,13 @@ import {
   type RunnerEvent,
   type RunStepResult,
   runStepResultSchema,
+  type StepUsage,
   SESSION_REF_MAX_LENGTH,
 } from '@agentic-studio/contracts';
 import { resultSchemaFor } from '../agent-definition/index.js';
 import { AgentFailedError, UsageLimitError } from '../runner.js';
 import { withoutNulls } from './result-schema.js';
+import { checkedUsage, reportedModel, tokenCount } from '../cli-usage.js';
 
 /**
  * Reads the CLI's `codex exec --json` output of one Run step (one JSON event per line). The
@@ -64,14 +66,17 @@ export class CodexStream {
   private failures: string[] = [];
   private lastMessage: string | undefined;
   private readonly commands = new Set<string>();
+  private usage: StepUsage | undefined;
 
   /**
    * @param resumed A resumed step's session, kept when the stream reports none of its own.
    * @param phase The Phase the step belongs to: a review's result carries a Verdict.
+   * @param requestedModel The model the step was asked for: the stream names none.
    */
   constructor(
     private readonly resumed?: string,
     private readonly phase?: { kind?: 'work' | 'review' },
+    private readonly requestedModel?: string,
   ) {}
 
   /** The session id the CLI reported, else the resumed one. */
@@ -98,6 +103,7 @@ export class CodexStream {
       }
       case 'turn.completed':
         this.completed = true;
+        this.usage = this.usageOf(event);
         return [];
       case 'turn.failed':
       case 'error': {
@@ -118,6 +124,23 @@ export class CodexStream {
       default:
         return [];
     }
+  }
+
+  /**
+   * The figures of the turn that ended this step. The CLI's input count includes the cached
+   * input, which Studio keeps apart; it reports no cache writes and no cost.
+   */
+  private usageOf(event: Json): StepUsage | undefined {
+    if (!isObject(event.usage)) return undefined;
+    const input = tokenCount(event.usage.input_tokens);
+    const cached = tokenCount(event.usage.cached_input_tokens);
+    return checkedUsage({
+      model: reportedModel(text(event.model), this.requestedModel),
+      inputTokens: input === null || cached === null ? null : Math.max(0, input - cached),
+      outputTokens: tokenCount(event.usage.output_tokens),
+      cacheReadTokens: cached,
+      cacheWriteTokens: 0,
+    });
   }
 
   private item(item: Json, phase: string): RunnerEvent[] {
@@ -214,7 +237,7 @@ export class CodexStream {
       };
     }
     const raw = source.kind === 'file' ? source.text?.trim() : this.lastMessage;
-    const parsed = parseResult(raw, this.sessionRef, this.phase);
+    const parsed = parseResult(raw, this.sessionRef, this.phase, this.usage);
     if (parsed !== undefined) return { result: parsed, events: [] };
     return {
       error: new AgentFailedError(
@@ -245,6 +268,7 @@ function parseResult(
   raw: string | undefined,
   session: string | undefined,
   phase: { kind?: 'work' | 'review' } | undefined,
+  usage: StepUsage | undefined,
 ) {
   if (raw === undefined || raw === '') return undefined;
   let value: unknown;
@@ -259,6 +283,8 @@ function parseResult(
   const result = runStepResultSchema.safeParse({
     ...agent.data,
     ...(session ? { sessionRef: session } : {}),
+    // From the CLI's own turn, never from the agent's output.
+    ...(usage ? { usage } : {}),
   });
   return result.success ? result.data : undefined;
 }

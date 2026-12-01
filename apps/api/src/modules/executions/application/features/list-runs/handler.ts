@@ -19,6 +19,10 @@ export class ListRunsHandler {
   async execute(): Promise<ListRunsResult> {
     const runs = await this.runs.listNewestFirst();
     const prepared = await this.preparedFollowUps.findRunIdsAmong(runs.map((run) => run.id));
-    return runs.map((run) => runView(run, { preparedFollowUp: prepared.has(run.id) }));
+    // One query for every Run of the list.
+    const usage = await this.runs.usageTotals(runs.map((run) => run.id));
+    return runs.map((run) =>
+      runView(run, { preparedFollowUp: prepared.has(run.id), usage: usage.get(run.id) }),
+    );
   }
 }

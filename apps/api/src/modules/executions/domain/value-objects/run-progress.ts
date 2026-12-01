@@ -12,6 +12,10 @@ export interface RunProgressData {
   /** Working copy retention counts a Run with a pull request idle from here. */
   lastActivityAt: Date;
   limits: RunLimits;
+  /** Whether the Run records Token usage; left out, it does (only older Runs do not). */
+  usageTracked?: boolean;
+  /** Run steps that stopped before the CLI reported figures; 0 when left out. */
+  stepsWithoutFigures?: number;
 }
 
 export class RunProgress {
@@ -23,6 +27,8 @@ export class RunProgress {
   readonly waitingSince: Date | null;
   readonly lastActivityAt: Date;
   readonly limits: RunLimits;
+  readonly usageTracked: boolean;
+  readonly stepsWithoutFigures: number;
 
   private constructor(stored: RunProgressData) {
     this.stepCount = stored.stepCount;
@@ -33,6 +39,8 @@ export class RunProgress {
     this.waitingSince = stored.waitingSince;
     this.lastActivityAt = stored.lastActivityAt;
     this.limits = stored.limits;
+    this.usageTracked = stored.usageTracked ?? true;
+    this.stepsWithoutFigures = stored.stepsWithoutFigures ?? 0;
   }
 
   static start(limits: RunLimits, now: Date): RunProgress {
@@ -45,6 +53,8 @@ export class RunProgress {
       waitingSince: null,
       lastActivityAt: now,
       limits: { ...limits },
+      usageTracked: true,
+      stepsWithoutFigures: 0,
     });
   }
 
@@ -66,6 +76,8 @@ export class RunProgress {
       waitingSince: this.waitingSince,
       lastActivityAt: this.lastActivityAt,
       limits: this.limits,
+      usageTracked: this.usageTracked,
+      stepsWithoutFigures: this.stepsWithoutFigures,
     };
   }
 

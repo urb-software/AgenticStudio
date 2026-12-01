@@ -205,6 +205,8 @@ export function aRun(overrides: Partial<RunOutput> = {}): RunOutput {
     // No Run step and no Follow-up yet.
     steps: { used: 0, usedInPart: 0 },
     followUps: 0,
+    // Not recorded until a test says otherwise.
+    usage: null,
     // The conversation starts with the Task.
     messages: [{ role: 'operator', kind: 'task', text: task, at: createdAt }],
     ...overrides,

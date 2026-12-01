@@ -314,6 +314,14 @@ export class Run {
     });
   }
 
+  /** Whether the Run records Token usage and how many Run steps stopped without figures. */
+  get usageRecording(): { tracked: boolean; stepsWithoutFigures: number } {
+    return {
+      tracked: this.progress.usageTracked,
+      stepsWithoutFigures: this.progress.stepsWithoutFigures,
+    };
+  }
+
   /** The Phase a claim or a report is about. */
   get currentPhaseView(): RunPhaseView {
     return this.phases[this.currentPhase]!;
@@ -1124,7 +1132,12 @@ export class Run {
     // The Run creates its step: the step cannot exist without the Run, and the number and the
     // limit above are the Run's to check from `stepCount`, so no other step is loaded for them.
     const pending = CHANGES.get(this)!;
-    const created = RunStep.create({ index, kind: step.kind, result: step.result });
+    const created = RunStep.create({
+      index,
+      kind: step.kind,
+      result: step.result,
+      usage: step.usage,
+    });
     pending.steps = [...(pending.steps ?? []), created];
     if (step.question) this.append({ kind: 'question', question: step.question, at: now });
     this.apply({
@@ -1563,6 +1576,16 @@ export class Run {
    * Records the patch as what the store saves: only the fields an operation changed are written.
    */
   private apply(patch: RunPatch): void {
+    // A step that was running when the Run ended without a result never reported its figures.
+    if (
+      patch.state !== undefined &&
+      FAILED_END_STATES.includes(patch.state) &&
+      this.lifecycle.state === 'running' &&
+      this.progress.stepStartedAt !== null &&
+      patch.stepsWithoutFigures === undefined
+    ) {
+      patch = { ...patch, stepsWithoutFigures: this.progress.stepsWithoutFigures + 1 };
+    }
     Object.assign(this, {
       lifecycle: this.lifecycle.with(patch),
       delivery: this.delivery.with(patch),

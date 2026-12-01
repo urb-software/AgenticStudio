@@ -221,7 +221,7 @@ export class CodexRunner implements Runner {
       resumed === undefined
         ? { kind: 'file', text: await readFile(files.resultFile, 'utf8').catch(() => undefined) }
         : { kind: 'last-message' };
-    const stream = new CodexStream(resumed?.sessionRef, run.phase);
+    const stream = new CodexStream(resumed?.sessionRef, run.phase, run.agent.model);
     return yield* this.execute(args, env, workspace.repoDir, stdinFile, processes, signal, {
       stream,
       source,

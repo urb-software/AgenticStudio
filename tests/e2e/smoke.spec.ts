@@ -591,6 +591,12 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expect(main.getByText('Environment file supplied')).toBeVisible();
   // Issue #102: the fake agent changed nothing, so nothing was pushed.
   await expect(main.getByText('No changes.')).toBeVisible();
+  // The fake runner reports the figures of one Run step: total tokens, split, and the estimate.
+  await expect(main.getByText('2,300', { exact: true })).toBeVisible();
+  await expect(main.getByText('$0.0055', { exact: true })).toBeVisible();
+  await expect(
+    main.getByText(/Estimate at list price, prices as of \d{4}-\d{2}-\d{2}/),
+  ).toBeVisible();
   const breadcrumb = page
     .getByRole('banner', { name: 'Top bar' })
     .getByRole('navigation', { name: 'Breadcrumb' });

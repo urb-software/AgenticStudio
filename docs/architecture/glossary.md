@@ -200,6 +200,14 @@ How far a Run has come: the Run steps taken in total and before the current part
 The limits a Run gets from Studio's configuration when it starts: the longest a Run step may work, the most Run steps the Run or a Follow-up may take, the most Run steps the Run may take in total before it accepts no more Follow-ups, and the longest it may wait for the operator. A Run step over its time limit ends the Run as timed out; one more Run step than allowed ends it as failed; a Run waiting too long is cancelled by Studio.
 _Avoid_: Quota, timeout (unqualified)
 
+**Token usage**:
+What a Run step used, as the agent CLI reports it in its own output: the model, and the input, output, cache-read and cache-write tokens. Studio records it per Run step and adds the steps of a Run up; a step that stopped before the CLI reported its figures is recorded as without figures, and every sum that includes it is marked incomplete. Shown as numbers only. A Run started before Token usage was recorded is "not recorded".
+_Avoid_: Usage (unqualified; the usage limit is the subscription's), consumption, quota
+
+**Estimated cost**:
+What a Run step's Token usage costs in USD at list price: the CLI's own figure when it reports one, otherwise the tokens priced from a table of list prices per model kept in the repository with its date. Fixed when the Run step ends and never computed again. A model without a price has no cost ("no price"), never a guess; a Run's cost is the sum of the steps that have one and is marked incomplete when a step has none. It is an estimate, not an invoice.
+_Avoid_: Bill, charge, spend
+
 **Question**:
 What the agent asks the operator when it is blocked on a decision that is the operator's. It ends a Run step with a `needs_input` result (text, offered options, a recommendation); the Run then waits for the operator. Shown as plain text.
 _Avoid_: Prompt, approval request

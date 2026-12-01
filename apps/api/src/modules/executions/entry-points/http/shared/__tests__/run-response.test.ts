@@ -100,6 +100,7 @@ const run = {
   resumable: false,
   question: QUESTION as { text: string; options?: string[]; recommendation?: string } | null,
   waiting: { reason: 'question' } as Parameters<typeof toRunResponse>[0]['waiting'],
+  usage: null as Parameters<typeof toRunResponse>[0]['usage'],
   messages: [{ kind: 'question' as const, question: QUESTION, at: T1 }] as Parameters<
     typeof toRunResponse
   >[0]['messages'],
@@ -646,5 +647,32 @@ describe('Run response: pull request state', () => {
         ?.state,
     ).toBe('merged');
     expect(toRunResponse(run).pullRequest).toBeUndefined();
+  });
+});
+
+describe('Run response: Token usage', () => {
+  it('says "not recorded" with null', () => {
+    expect(runResponseSchema.parse(toRunResponse(run)).usage).toBeNull();
+  });
+
+  it('shows the totals as numbers and the price date as text', () => {
+    const usage = {
+      inputTokens: 1200,
+      outputTokens: 300,
+      cacheReadTokens: 800,
+      cacheWriteTokens: 0,
+      estimatedCostUsd: 0.0123,
+      complete: false,
+      costComplete: false,
+      pricesAsOf: '2026-12-01',
+    };
+
+    expect(runResponseSchema.parse(toRunResponse({ ...run, usage })).usage).toEqual(usage);
+  });
+
+  it('refuses a figure that is not a number', () => {
+    const usage = { ...run, usage: { inputTokens: '1' } };
+
+    expect(runResponseSchema.safeParse(toRunResponse(usage as never)).success).toBe(false);
   });
 });

@@ -47,6 +47,14 @@ describe('the Claude Code event stream', () => {
         },
         checks: [{ name: 'unit tests', result: 'passed', detail: '3 passed' }],
         sessionRef: SESSION,
+        usage: {
+          model: 'claude-model',
+          inputTokens: 120,
+          outputTokens: 80,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+          reportedCostUsd: 0.0123,
+        },
       },
     });
   });
@@ -63,6 +71,14 @@ describe('the Claude Code event stream', () => {
         recommendation: 'PostgreSQL',
       },
       sessionRef: SESSION,
+      usage: {
+        model: 'claude-model',
+        inputTokens: 120,
+        outputTokens: 80,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        reportedCostUsd: 0.0123,
+      },
     });
   });
 

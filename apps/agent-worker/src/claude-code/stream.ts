@@ -2,10 +2,12 @@ import {
   type RunnerEvent,
   type RunStepResult,
   runStepResultSchema,
+  type StepUsage,
   SESSION_REF_MAX_LENGTH,
 } from '@agentic-studio/contracts';
 import { resultSchemaFor } from '../agent-definition/index.js';
 import { AgentFailedError, UsageLimitError } from '../runner.js';
+import { checkedUsage, reportedModel, tokenCount } from '../cli-usage.js';
 
 /**
  * Reads the CLI's `--output-format stream-json --verbose` output of one Run step (one JSON object
@@ -36,6 +38,8 @@ interface ResultEvent {
   isError: boolean;
   text: string | undefined;
   structured: unknown;
+  /** The step's Token usage as the CLI's result reports it; `undefined` when invalid or absent. */
+  usage: StepUsage | undefined;
 }
 
 /** How the process ended. */
@@ -55,9 +59,16 @@ export class ClaudeStream {
   private result: ResultEvent | undefined;
   private limit: { resetsAt?: number } | undefined;
   private lastText: string | undefined;
+  private streamModel: string | undefined;
 
-  /** @param phase The Phase the step belongs to: a review's result carries a Verdict. */
-  constructor(private readonly phase?: { kind?: 'work' | 'review' }) {}
+  /**
+   * @param phase The Phase the step belongs to: a review's result carries a Verdict.
+   * @param requestedModel The model the step was asked for, reported when the stream names none.
+   */
+  constructor(
+    private readonly phase?: { kind?: 'work' | 'review' },
+    private readonly requestedModel?: string,
+  ) {}
 
   /** The session id the CLI reported, once it has. */
   get sessionRef(): string | undefined {
@@ -84,10 +95,12 @@ export class ClaudeStream {
     }
     switch (event.type) {
       case 'assistant':
+        this.noteModel(isObject(event.message) ? event.message.model : undefined);
         return this.assistant(event);
       case 'user':
         return this.toolResults(event);
       case 'system':
+        if (event.subtype === 'init') this.noteModel(event.model);
         // A permission denial is only a notice: it does not fail the step.
         return event.subtype === 'permission_denied' ? [this.denial(event)] : [];
       case 'rate_limit_event':
@@ -98,11 +111,82 @@ export class ClaudeStream {
           isError: event.is_error === true,
           text: text(event.result),
           structured: event.structured_output,
+          usage: this.usageOf(event),
         };
         return [];
       default:
         return [];
     }
+  }
+
+  private noteModel(value: unknown): void {
+    const named = text(value);
+    if (named !== undefined && named.trim() !== '') this.streamModel = named.trim();
+  }
+
+  /**
+   * The figures of this step only: the result event's own totals (the CLI's result is that of
+   * this invocation, resumed or not). Per-message usage in the stream is never added up.
+   */
+  private usageOf(event: Json): StepUsage | undefined {
+    type Counts = {
+      input: number | null;
+      output: number | null;
+      read: number | null;
+      write: number | null;
+    };
+    const models = isObject(event.modelUsage) ? Object.entries(event.modelUsage) : [];
+    const perModel = models.flatMap(([model, value]) =>
+      isObject(value)
+        ? [
+            {
+              model,
+              input: tokenCount(value.inputTokens),
+              output: tokenCount(value.outputTokens),
+              read: tokenCount(value.cacheReadInputTokens),
+              write: tokenCount(value.cacheCreationInputTokens),
+            },
+          ]
+        : [],
+    );
+    const own = isObject(event.usage) ? event.usage : undefined;
+    let counts: Counts;
+    let model: string | undefined;
+    if (perModel.length > 0) {
+      // The main model is the one that used the most tokens; the tokens of all of them add up.
+      const sum = (pick: (m: (typeof perModel)[number]) => number | null): number | null =>
+        perModel.some((m) => pick(m) === null)
+          ? null
+          : perModel.reduce((total, m) => total + (pick(m) ?? 0), 0);
+      counts = {
+        input: sum((m) => m.input),
+        output: sum((m) => m.output),
+        read: sum((m) => m.read),
+        write: sum((m) => m.write),
+      };
+      model = [...perModel].sort(
+        (a, b) => (b.input ?? 0) + (b.output ?? 0) - ((a.input ?? 0) + (a.output ?? 0)),
+      )[0]!.model;
+    } else if (own) {
+      counts = {
+        input: tokenCount(own.input_tokens),
+        output: tokenCount(own.output_tokens),
+        read: tokenCount(own.cache_read_input_tokens),
+        write: tokenCount(own.cache_creation_input_tokens),
+      };
+      model = this.streamModel;
+    } else {
+      return undefined;
+    }
+    const cost = event.total_cost_usd;
+    return checkedUsage({
+      model: reportedModel(model, this.requestedModel),
+      inputTokens: counts.input,
+      outputTokens: counts.output,
+      cacheReadTokens: counts.read,
+      cacheWriteTokens: counts.write,
+      ...(typeof cost === 'number' ? { reportedCostUsd: cost } : {}),
+    });
   }
 
   private assistant(event: Json): RunnerEvent[] {
@@ -179,6 +263,8 @@ export class ClaudeStream {
         ? runStepResultSchema.safeParse({
             ...agent.data,
             ...(this.session ? { sessionRef: this.session } : {}),
+            // From the CLI's own result, never from the agent's output.
+            ...(result.usage ? { usage: result.usage } : {}),
           })
         : agent;
       if (parsed.success) return { result: parsed.data, events: [] };

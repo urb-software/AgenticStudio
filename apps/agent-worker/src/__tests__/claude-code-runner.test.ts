@@ -462,6 +462,7 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
       outcome: 'done',
       summary: 'Added the store on PostgreSQL.',
       sessionRef: SESSION,
+      usage: expect.objectContaining({ inputTokens: expect.any(Number) }),
     });
   });
 

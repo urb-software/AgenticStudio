@@ -183,7 +183,7 @@ export class ClaudeCodeRunner implements Runner {
     child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
       stderr = (stderr + chunk).slice(-STDERR_MAX);
     });
-    const stream = new ClaudeStream(phase);
+    const stream = new ClaudeStream(phase, model);
     if (child.stdout) {
       for await (const line of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
         for (const event of stream.accept(line)) yield event;

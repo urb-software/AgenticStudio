@@ -152,6 +152,7 @@ export type {
   RunOutput,
   RunPreviewAfterMergeOutput,
   RunQuestionOutput,
+  RunUsageOutput,
   RunsSummaryOutput,
   RunStepListOutput,
   RunStepOutput,

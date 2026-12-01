@@ -63,6 +63,13 @@ describe('the Codex stream', () => {
         pullRequest: { title: 'Add a health check', body: 'Assumption: GET /health.' },
         checks: [{ name: 'npm test', result: 'passed' }],
         sessionRef: THREAD,
+        usage: {
+          model: 'unknown',
+          inputTokens: 1200,
+          outputTokens: 300,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+        },
       },
       events: [],
     });
@@ -86,7 +93,18 @@ describe('the Codex stream', () => {
     const { stream } = replay('resume');
 
     expect(stream.finish(ok, { kind: 'last-message' })).toEqual({
-      result: { outcome: 'done', summary: 'Added the store on PostgreSQL.', sessionRef: THREAD },
+      result: {
+        outcome: 'done',
+        summary: 'Added the store on PostgreSQL.',
+        sessionRef: THREAD,
+        usage: {
+          model: 'unknown',
+          inputTokens: 100,
+          outputTokens: 60,
+          cacheReadTokens: 800,
+          cacheWriteTokens: 0,
+        },
+      },
       events: [],
     });
   });

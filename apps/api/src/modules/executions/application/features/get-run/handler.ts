@@ -84,7 +84,11 @@ export class GetRunHandler {
     const preparedFollowUp = (await this.preparedFollowUps.findRunIdsAmong([run.id])).has(run.id);
     const approval = await this.mergeApprovals.findLatest(run.id);
     return {
-      run: runView(run, { workerConnected, preparedFollowUp }),
+      run: runView(run, {
+        workerConnected,
+        preparedFollowUp,
+        usage: (await this.runs.usageTotals([run.id])).get(run.id),
+      }),
       followUp: this.retention.followUpView(
         run.followUpAvailability(workers, now, this.lease.seconds),
         run.retentionFacts(),

@@ -260,6 +260,11 @@ model Run {
   /// The position of the review Phase that sent work back and has to run again, until it gives its
   /// Verdict; null outside such a round.
   sendBackReview                Int?                 @map("send_back_review")
+  /// Whether the Run records Token usage per Run step: false for a Run started before it existed
+  /// ("not recorded"), true for every later one.
+  usageTracked                  Boolean              @default(true) @map("usage_tracked")
+  /// The Run steps that stopped (cancelled, timed out, failed) before the CLI reported figures.
+  stepsWithoutFigures           Int                  @default(0) @map("steps_without_figures")
   /// A Workflow Run whose next Phase has not been claimed yet: queued, it holds its place and goes
   /// only to the worker that holds its Working copy, like an answered Run does.
   phasePending                  Boolean              @default(false) @map("phase_pending")
@@ -421,6 +426,19 @@ model RunStep {
   kind      String   @db.VarChar(16)
   /// The structured result as the worker reported it (validated by the shared contract).
   result    Json
+  /// The Token usage the CLI reported for the step; all of these are set together, or none (a step
+  /// without figures). A CHECK holds the bounds and how cost_source relates to the other columns.
+  usageModel            String? @map("usage_model") @db.VarChar(128)
+  usageInputTokens      Int?    @map("usage_input_tokens")
+  usageOutputTokens     Int?    @map("usage_output_tokens")
+  usageCacheReadTokens  Int?    @map("usage_cache_read_tokens")
+  usageCacheWriteTokens Int?    @map("usage_cache_write_tokens")
+  /// The Estimated cost in millionths of a USD, fixed when the step was stored; null for `none`.
+  costMicroUsd          BigInt? @map("cost_micro_usd")
+  /// cli | price_table | none (no price for the model).
+  costSource            String? @map("cost_source") @db.VarChar(16)
+  /// The price table's date; set exactly for price_table.
+  pricesAsOf            DateTime? @map("prices_as_of") @db.Date
   createdAt DateTime @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
 
   @@unique([runId, index], map: "run_steps_run_id_index_key")
