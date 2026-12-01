@@ -27,16 +27,21 @@ function inlineCost(usage: RunUsageOutput): string {
   return usage.complete ? `${cost} (incomplete: a step has no price)` : `${cost} (incomplete)`;
 }
 
+/** The tokens and the cost as one text, with "(incomplete)" where a figure is a lower bound. */
+export function usageSummary(usage: RunUsageOutput): string {
+  return `${COUNT.format(totalTokens(usage))} tokens${usage.complete ? '' : ' (incomplete)'} · ${inlineCost(usage)}`;
+}
+
 /** One line for a Runs list: total tokens and the Estimated cost. */
 export function RunUsageInline({ usage }: { usage: RunUsageOutput | null }) {
   if (usage === null) return <span data-slot="run-usage">Tokens not recorded</span>;
   if (isEmpty(usage)) return <span data-slot="run-usage">No tokens yet</span>;
-  return (
-    <span data-slot="run-usage">
-      {COUNT.format(totalTokens(usage))} tokens
-      {usage.complete ? '' : ' (incomplete)'} · {inlineCost(usage)}
-    </span>
-  );
+  return <span data-slot="run-usage">{usageSummary(usage)}</span>;
+}
+
+/** Every Run step of the usage ended without figures: it says so rather than "0 tokens". */
+export function reportedNothing(usage: RunUsageOutput): boolean {
+  return !usage.complete && totalTokens(usage) === 0 && usage.estimatedCostUsd === null;
 }
 
 function Fact({ term, children }: { term: string; children: ReactNode }) {

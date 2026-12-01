@@ -4,6 +4,7 @@ import {
   pullRequestClosureSchema,
   type PreviewAfterMerge,
 } from '@agentic-studio/contracts';
+import type { PhaseUsageView } from '../../../application/run-view.js';
 import type { MergeApprovalView } from '../../../application/merge-approval-view.js';
 import { mergeApprovalResponseSchema, toMergeApprovalResponse } from './merge-approval-response.js';
 import type { RunWaiting } from '../../../domain/value-objects/run-waiting.js';
@@ -184,6 +185,29 @@ export const runPhaseFindingSchema = z
   })
   .meta({ id: 'RunPhaseFinding' });
 
+/** The Token usage of a Run, a Phase, a part or a round, and its Estimated cost; numbers only. */
+export const runUsageResponseSchema = z
+  .object({
+    inputTokens: z.int().min(0).describe('Input tokens that were not read from the cache.'),
+    outputTokens: z.int().min(0),
+    cacheReadTokens: z.int().min(0),
+    cacheWriteTokens: z.int().min(0),
+    estimatedCostUsd: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        'The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has.',
+      ),
+    complete: z.boolean().describe('Every Run step of the Run reported its figures.'),
+    costComplete: z.boolean().describe('Complete, and every Run step has a cost.'),
+    pricesAsOf: z
+      .string()
+      .nullable()
+      .describe('The newest date of the price table used (YYYY-MM-DD); null when none was used.'),
+  })
+  .meta({ id: 'RunUsage' });
+
 export const runPhaseRoundResponseSchema = z
   .object({
     round: z.int().min(1).describe('1 the first time the Phase ran, then 2, 3, …'),
@@ -195,8 +219,26 @@ export const runPhaseRoundResponseSchema = z
       .nullable()
       .describe('The Verdict a review Phase gave in the round; null for a work Phase.'),
     findings: z.array(runPhaseFindingSchema).describe('What the review found in the round.'),
+    usage: runUsageResponseSchema
+      .nullable()
+      .describe(
+        'The Token usage of the round in the Phase current part; null when the round took no Run step or the Run does not record usage.',
+      ),
   })
   .meta({ id: 'RunPhaseRound' });
+
+export const runPhasePartResponseSchema = z
+  .object({
+    part: z.int().min(0).describe('0 for the first run, then 1, 2, … for each Follow-up.'),
+    kind: z
+      .enum(['first', 'follow_up', 'bring_up_to_date'])
+      .describe('What started the part: the Run itself, a Follow-up, or Bring up to date.'),
+    usage: runUsageResponseSchema,
+    rounds: z
+      .array(z.object({ round: z.int().min(1), usage: runUsageResponseSchema }))
+      .describe('The figures of each round, when the Phase ran more than one in the part.'),
+  })
+  .meta({ id: 'RunPhasePart' });
 
 export const runPhaseResponseSchema = z
   .object({
@@ -224,31 +266,16 @@ export const runPhaseResponseSchema = z
         'Each time the Phase ran, oldest first: a send-back runs it again. A Phase that ran once has one round, a Phase not reached none.',
       ),
     stepsUsed: z.int().min(0).describe('The Run steps taken in the Phase.'),
-  })
-  .meta({ id: 'RunPhase' });
-
-/** The Token usage of a Run and its Estimated cost; numbers only. */
-export const runUsageResponseSchema = z
-  .object({
-    inputTokens: z.int().min(0).describe('Input tokens that were not read from the cache.'),
-    outputTokens: z.int().min(0),
-    cacheReadTokens: z.int().min(0),
-    cacheWriteTokens: z.int().min(0),
-    estimatedCostUsd: z
-      .number()
-      .min(0)
+    usage: runUsageResponseSchema
       .nullable()
       .describe(
-        'The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has.',
+        'The Token usage of the Phase over all parts; null when it took no Run step (waiting, not reached, skipped) or the Run does not record usage.',
       ),
-    complete: z.boolean().describe('Every Run step of the Run reported its figures.'),
-    costComplete: z.boolean().describe('Complete, and every Run step has a cost.'),
-    pricesAsOf: z
-      .string()
-      .nullable()
-      .describe('The newest date of the price table used (YYYY-MM-DD); null when none was used.'),
+    parts: z
+      .array(runPhasePartResponseSchema)
+      .describe('The figures of the first run and of each Follow-up the Phase took a Run step in.'),
   })
-  .meta({ id: 'RunUsage' });
+  .meta({ id: 'RunPhase' });
 
 export const runResponseSchema = z
   .object({
@@ -508,6 +535,8 @@ export function toRunResponse(
     question: { text: string; options?: string[]; recommendation?: string } | null;
     waiting: RunWaiting | null;
     usage: z.infer<typeof runUsageResponseSchema> | null;
+    /** One per Phase, in order. */
+    phaseUsage: readonly PhaseUsageView[];
     messages: (
       | {
           kind: 'question';
@@ -565,41 +594,57 @@ export function toRunResponse(
           },
     sendBacks: run.sendBack === null ? null : { ...run.sendBack },
     reviewNotPassed: run.reviewNotPassed,
-    phases: run.phases.map((phase) => ({
-      position: phase.position,
-      itemId: phase.itemId,
-      kind: phase.kind,
-      state: phase.state,
-      verdict: phase.verdict,
-      findings: phase.findings.map((finding) => ({ ...finding })),
-      summary: phase.summary,
-      rounds: [
-        ...phase.rounds.map((round) => ({
-          ...round,
-          findings: round.findings.map((finding) => ({ ...finding })),
+    phases: run.phases.map((phase) => {
+      const used = run.phaseUsage[phase.position];
+      const current = (phase.rounds.at(-1)?.round ?? 0) + 1;
+      const roundUsage = (round: number) =>
+        used?.currentRounds.find((candidate) => candidate.round === round)?.usage ?? null;
+      return {
+        position: phase.position,
+        itemId: phase.itemId,
+        kind: phase.kind,
+        state: phase.state,
+        verdict: phase.verdict,
+        findings: phase.findings.map((finding) => ({ ...finding })),
+        summary: phase.summary,
+        rounds: [
+          ...phase.rounds.map((round) => ({
+            ...round,
+            findings: round.findings.map((finding) => ({ ...finding })),
+            usage: roundUsage(round.round),
+          })),
+          // The current round counts once the Phase has a result in it, or, after a send-back,
+          // once it has a stored Run step.
+          ...(phase.summary !== null ||
+          phase.verdict !== null ||
+          (phase.rounds.length > 0 && roundUsage(current) !== null)
+            ? [
+                {
+                  round: current,
+                  summary: phase.summary,
+                  verdict: phase.verdict,
+                  findings: phase.findings.map((finding) => ({ ...finding })),
+                  usage: roundUsage(current),
+                },
+              ]
+            : []),
+        ],
+        agent: {
+          name: phase.agent.name,
+          source: phase.agent.source,
+          commit: phase.agent.commit,
+          provider: phase.agent.provider,
+          model: phase.agent.model,
+          skills: [...phase.agent.skills],
+        },
+        stepsUsed: phase.stepsUsed,
+        usage: used?.usage ?? null,
+        parts: (used?.parts ?? []).map((part) => ({
+          ...part,
+          rounds: part.rounds.map((round) => ({ ...round })),
         })),
-        // The current round counts once the Phase has a result in it.
-        ...(phase.summary === null && phase.verdict === null
-          ? []
-          : [
-              {
-                round: (phase.rounds.at(-1)?.round ?? 0) + 1,
-                summary: phase.summary,
-                verdict: phase.verdict,
-                findings: phase.findings.map((finding) => ({ ...finding })),
-              },
-            ]),
-      ],
-      agent: {
-        name: phase.agent.name,
-        source: phase.agent.source,
-        commit: phase.agent.commit,
-        provider: phase.agent.provider,
-        model: phase.agent.model,
-        skills: [...phase.agent.skills],
-      },
-      stepsUsed: phase.stepsUsed,
-    })),
+      };
+    }),
     task: run.task,
     state: run.state,
     startCommit: run.startCommit,

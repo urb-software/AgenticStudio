@@ -58,6 +58,8 @@ function atCheckpoint(overrides: Partial<RunOutput> = {}): RunOutput {
         rounds: [],
         agent: agent('planner'),
         stepsUsed: 1,
+        usage: null,
+        parts: [],
       },
       {
         position: 1,
@@ -70,6 +72,8 @@ function atCheckpoint(overrides: Partial<RunOutput> = {}): RunOutput {
         rounds: [],
         agent: agent('builder'),
         stepsUsed: 0,
+        usage: null,
+        parts: [],
       },
     ],
     ...overrides,

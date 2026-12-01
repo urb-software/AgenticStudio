@@ -1964,6 +1964,17 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     notUsableReason: reason,
     problems: [],
   });
+  // The Phase's parts add up to the Run's total below.
+  const figures = (half: number, cost: number, complete: boolean) => ({
+    inputTokens: 12000 / half,
+    outputTokens: 3000 / half,
+    cacheReadTokens: 40000 / half,
+    cacheWriteTokens: 500 / half,
+    estimatedCostUsd: cost,
+    complete,
+    costComplete: complete,
+    pricesAsOf: '2026-12-01',
+  });
   const phase = (position: number, state: string, text: string | null) => ({
     position,
     itemId: position === 0 ? phaseId : 'polish',
@@ -1982,6 +1993,15 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
       skills: [],
     },
     stepsUsed: position === 0 ? 1 : 0,
+    // The first Phase ran twice (a Follow-up); the second has not started, so it has no figures.
+    usage: position === 0 ? figures(1, 0.1234, false) : null,
+    parts:
+      position === 0
+        ? [
+            { part: 0, kind: 'first', usage: figures(2, 0.0617, true), rounds: [] },
+            { part: 1, kind: 'follow_up', usage: figures(2, 0.0617, false), rounds: [] },
+          ]
+        : [],
   });
   const run = {
     id: runId,
@@ -2126,6 +2146,19 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     await expect(phases.getByTestId('run-phase')).toHaveCount(2);
     await expect(phases.getByTestId('run-phase').nth(1)).toHaveAttribute('aria-current', 'step');
     await expect(phases.getByTestId('run-phase-summary')).toContainText('u'.repeat(120));
+    // Each Phase shows its usage, the first run and the Follow-up apart, and a Phase that did not
+    // start shows no figures; the Workflow total sits with them.
+    await expect(phases.getByTestId('run-phase-usage').first()).toContainText(
+      '55,500 tokens (incomplete) · est. $0.1234 (incomplete)',
+    );
+    await expect(phases.getByTestId('run-phase-usage').nth(1)).toContainText('No figures');
+    await expect(phases.getByTestId('run-phase-part')).toHaveText([
+      'First run 27,750 tokens · est. $0.0617',
+      'Follow-up 1 27,750 tokens (incomplete) · est. $0.0617 (incomplete)',
+    ]);
+    await expect(phases.getByTestId('run-workflow-usage')).toContainText(
+      'Workflow total: 55,500 tokens (incomplete)',
+    );
     // The Run page splits the tokens, labels the estimate and says what is incomplete.
     await expect(main.getByText('Cache read')).toBeVisible();
     await expect(main.getByText('55,500', { exact: true })).toBeVisible();
@@ -2190,6 +2223,8 @@ test('a Run waiting at a Checkpoint: the card, the Stop confirmation and the Run
         rounds: [],
         agent: agent('planner'),
         stepsUsed: 1,
+        usage: null,
+        parts: [],
       },
       {
         position: 1,
@@ -2202,6 +2237,8 @@ test('a Run waiting at a Checkpoint: the card, the Stop confirmation and the Run
         rounds: [],
         agent: agent('builder'),
         stepsUsed: 0,
+        usage: null,
+        parts: [],
       },
     ],
     waiting: { reason: 'checkpoint', checkpoint: { id: checkpointId, text } },
@@ -2350,6 +2387,8 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
         rounds: [],
         agent: agent('helper', 'codex'),
         stepsUsed: 1,
+        usage: null,
+        parts: [],
       },
       {
         position: 1,
@@ -2362,6 +2401,8 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
         rounds: [],
         agent: agent('reviewer', 'claude_code'),
         stepsUsed: 1,
+        usage: null,
+        parts: [],
       },
     ],
     task: 'Add a health check',
@@ -2488,6 +2529,16 @@ test('a Run whose review sent work back: the send-backs used and every round, in
     model: 'default',
     skills: [],
   });
+  const used = (inputTokens: number) => ({
+    inputTokens,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCostUsd: inputTokens / 10000,
+    complete: true,
+    costComplete: true,
+    pricesAsOf: '2026-12-01',
+  });
   const first = [
     { text: longText, file: 'src/handler.ts', line: 12 },
     { text: '<img src=x onerror=alert(1)> and **not bold**, [not a link](https://example.test).' },
@@ -2520,12 +2571,33 @@ test('a Run whose review sent work back: the send-backs used and every round, in
         findings: [],
         summary: 'Tried once more.',
         rounds: [
-          { round: 1, summary: 'Added the handler.', verdict: null, findings: [] },
-          { round: 2, summary: 'Fixed the loop.', verdict: null, findings: [] },
-          { round: 3, summary: 'Tried once more.', verdict: null, findings: [] },
+          {
+            round: 1,
+            summary: 'Added the handler.',
+            verdict: null,
+            findings: [],
+            usage: used(1000),
+          },
+          { round: 2, summary: 'Fixed the loop.', verdict: null, findings: [], usage: used(2000) },
+          {
+            round: 3,
+            summary: 'Tried once more.',
+            verdict: null,
+            findings: [],
+            usage: { ...used(3000), complete: false, costComplete: false },
+          },
         ],
         agent: agent('helper', 'codex'),
         stepsUsed: 3,
+        usage: { ...used(6000), complete: false, costComplete: false },
+        parts: [
+          {
+            part: 0,
+            kind: 'first',
+            usage: { ...used(6000), complete: false, costComplete: false },
+            rounds: [],
+          },
+        ],
       },
       {
         position: 1,
@@ -2541,22 +2613,27 @@ test('a Run whose review sent work back: the send-backs used and every round, in
             summary: 'The handler needs work.',
             verdict: 'changes_requested',
             findings: first,
+            usage: used(100),
           },
           {
             round: 2,
             summary: 'Better, not there.',
             verdict: 'changes_requested',
             findings: first,
+            usage: used(200),
           },
           {
             round: 3,
             summary: 'It is still wrong.',
             verdict: 'changes_requested',
             findings: second,
+            usage: used(300),
           },
         ],
         agent: agent('reviewer', 'claude_code'),
         stepsUsed: 3,
+        usage: used(600),
+        parts: [{ part: 0, kind: 'first', usage: used(600), rounds: [] }],
       },
     ],
     task: 'Add a health check',
@@ -2567,7 +2644,7 @@ test('a Run whose review sent work back: the send-backs used and every round, in
     limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
     steps: { used: 6, usedInPart: 6 },
     followUps: 0,
-    usage: null,
+    usage: { ...used(6600), complete: false, costComplete: false },
     messages: [
       {
         role: 'operator',
@@ -2614,6 +2691,18 @@ test('a Run whose review sent work back: the send-backs used and every round, in
       phases.getByTestId('run-phase').nth(1),
     ];
     await expect(work.getByTestId('run-phase-round')).toHaveCount(3);
+    // Each round shows its figures, then their sum; the Workflow total sits with the Phases.
+    await expect(work.getByTestId('run-round-usage')).toHaveText([
+      '1,000 tokens · est. $0.1000',
+      '2,000 tokens · est. $0.2000',
+      '3,000 tokens (incomplete) · est. $0.3000 (incomplete)',
+    ]);
+    await expect(work.getByTestId('run-rounds-sum')).toContainText(
+      'All rounds: 6,000 tokens (incomplete)',
+    );
+    await expect(phases.getByTestId('run-workflow-usage')).toContainText(
+      'Workflow total: 6,600 tokens (incomplete)',
+    );
     await expect(work.getByTestId('run-round-summary')).toHaveText([
       'Added the handler.',
       'Fixed the loop.',

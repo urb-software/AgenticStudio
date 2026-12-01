@@ -25,6 +25,7 @@ import { type RunDeliveryOutcome } from '../../value-objects/run-delivery.js';
 import { type RunFailure } from '../../value-objects/run-failure.js';
 import { type Provider } from '../../value-objects/provider.js';
 import { type RunWorkingCopy } from '../../value-objects/run-working-copy.js';
+import { UsageTotals } from '../../value-objects/usage-totals.js';
 import { HandOutRule } from '../../value-objects/hand-out-rule.js';
 import { EnvironmentFileSnapshotRule } from '../../value-objects/environment-file-snapshot-rule.js';
 import { PullRequestRefreshRule } from '../../value-objects/pull-request-refresh-rule.js';
@@ -43,6 +44,7 @@ import type {
   PreviousSessionTotals,
   RunStateView,
   StepUsageTotals,
+  UsageCell,
 } from '../run-repository.js';
 
 type StoredRun = Omit<RestoreData<typeof Run>, 'messages'> & {
@@ -115,6 +117,8 @@ export class InMemoryRunRepository implements RunRepository {
   readonly steps: { runId: string; index: number; step: RunStepRecord }[] = [];
   /** The position of the Phase each stored step was taken in, by step. */
   private readonly stepPhases = new WeakMap<object, number>();
+  /** The part and the round each stored step was taken in, by step. */
+  private readonly stepParts = new WeakMap<object, { part: number; round: number }>();
   private sequence = 0;
 
   add(run: Run): Promise<Run> {
@@ -367,6 +371,9 @@ export class InMemoryRunRepository implements RunRepository {
         }),
       };
       this.stepPhases.set(entry, phaseBefore);
+      if (step.part !== undefined && step.round !== undefined) {
+        this.stepParts.set(entry, { part: step.part, round: step.round });
+      }
       this.steps.push(entry);
     }
     if (changes.environmentFileSecretRef !== undefined) {
@@ -637,6 +644,35 @@ export class InMemoryRunRepository implements RunRepository {
       });
     }
     return Promise.resolve(totals);
+  }
+
+  usageCells(runId: string): Promise<UsageCell[]> {
+    const cells = new Map<string, StepUsageTotals[]>();
+    const keys = new Map<string, Pick<UsageCell, 'position' | 'part' | 'round'>>();
+    for (const stored of this.steps.filter((candidate) => candidate.runId === runId)) {
+      const position = this.stepPhases.get(stored) ?? 0;
+      const { part = null, round = null } = this.stepParts.get(stored) ?? {};
+      const key = `${position}/${part}/${round}`;
+      keys.set(key, { position, part, round });
+      const usage = stored.step.usage;
+      cells.set(key, [
+        ...(cells.get(key) ?? []),
+        {
+          steps: 1,
+          stepsWithFigures: usage ? 1 : 0,
+          stepsWithCost: usage?.costMicroUsd != null ? 1 : 0,
+          inputTokens: usage?.inputTokens ?? 0,
+          outputTokens: usage?.outputTokens ?? 0,
+          cacheReadTokens: usage?.cacheReadTokens ?? 0,
+          cacheWriteTokens: usage?.cacheWriteTokens ?? 0,
+          costMicroUsd: usage?.costMicroUsd ?? 0,
+          pricesAsOf: usage?.pricesAsOf ?? null,
+        },
+      ]);
+    }
+    return Promise.resolve(
+      [...cells].map(([key, parts]) => ({ ...keys.get(key)!, ...UsageTotals.of(parts).totals })),
+    );
   }
 
   listSteps(runId: string): ReturnType<RunRepository['listSteps']> {

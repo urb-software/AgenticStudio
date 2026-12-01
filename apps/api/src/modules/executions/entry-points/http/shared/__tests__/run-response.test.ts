@@ -101,6 +101,9 @@ const run = {
   question: QUESTION as { text: string; options?: string[]; recommendation?: string } | null,
   waiting: { reason: 'question' } as Parameters<typeof toRunResponse>[0]['waiting'],
   usage: null as Parameters<typeof toRunResponse>[0]['usage'],
+  phaseUsage: [{ usage: null, parts: [], currentRounds: [] }] as Parameters<
+    typeof toRunResponse
+  >[0]['phaseUsage'],
   messages: [{ kind: 'question' as const, question: QUESTION, at: T1 }] as Parameters<
     typeof toRunResponse
   >[0]['messages'],
@@ -262,6 +265,8 @@ describe('Run response: Phases', () => {
           skills: ['notes', 'lint'],
         },
         stepsUsed: 3,
+        usage: null,
+        parts: [],
       },
     ]);
   });
@@ -300,8 +305,14 @@ describe('Run response: Phases', () => {
     const { phases } = runResponseSchema.parse(toRunResponse({ ...run, phases: [reviewed] }));
 
     expect(phases![0]!.rounds).toEqual([
-      { round: 1, summary: 'Not yet.', verdict: 'changes_requested', findings: [finding] },
-      { round: 2, summary: 'Looks right now.', verdict: 'approved', findings: [] },
+      {
+        round: 1,
+        summary: 'Not yet.',
+        verdict: 'changes_requested',
+        findings: [finding],
+        usage: null,
+      },
+      { round: 2, summary: 'Looks right now.', verdict: 'approved', findings: [], usage: null },
     ]);
   });
 
@@ -315,7 +326,7 @@ describe('Run response: Phases', () => {
     const { phases } = runResponseSchema.parse(toRunResponse({ ...run, phases: [waiting] }));
 
     expect(phases![0]!.rounds).toEqual([
-      { round: 1, summary: 'Built.', verdict: null, findings: [] },
+      { round: 1, summary: 'Built.', verdict: null, findings: [], usage: null },
     ]);
   });
 
@@ -674,5 +685,111 @@ describe('Run response: Token usage', () => {
     const usage = { ...run, usage: { inputTokens: '1' } };
 
     expect(runResponseSchema.safeParse(toRunResponse(usage as never)).success).toBe(false);
+  });
+});
+
+describe('Run response: Token usage per Phase', () => {
+  const figures = (inputTokens: number) => ({
+    inputTokens,
+    outputTokens: 10,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCostUsd: 0.5,
+    complete: true,
+    costComplete: true,
+    pricesAsOf: '2026-12-01',
+  });
+  const twoRounds = {
+    ...run,
+    phases: [
+      {
+        ...run.phases[0]!,
+        rounds: [{ round: 1, summary: 'Built.', verdict: null, findings: [] }],
+        summary: 'Built again.',
+      },
+    ],
+    phaseUsage: [
+      {
+        usage: figures(300),
+        parts: [
+          {
+            part: 0,
+            kind: 'first' as const,
+            usage: figures(300),
+            rounds: [
+              { round: 1, usage: figures(100) },
+              { round: 2, usage: figures(200) },
+            ],
+          },
+        ],
+        currentRounds: [
+          { round: 1, usage: figures(100) },
+          { round: 2, usage: figures(200) },
+        ],
+      },
+    ],
+  };
+
+  it('gives a Phase its total, its parts, and each of its rounds its figures', () => {
+    const [phase] = runResponseSchema.parse(toRunResponse(twoRounds)).phases!;
+
+    expect(phase!.usage).toEqual(figures(300));
+    expect(phase!.parts).toEqual(twoRounds.phaseUsage[0]!.parts);
+    expect(phase!.rounds.map((round) => [round.round, round.usage?.inputTokens])).toEqual([
+      [1, 100],
+      [2, 200],
+    ]);
+  });
+
+  it('says a Phase without figures has none: null, and no parts, not zeros', () => {
+    const [phase] = runResponseSchema.parse(toRunResponse(run)).phases!;
+
+    expect(phase).toMatchObject({ usage: null, parts: [] });
+  });
+
+  it('has no figures for a round the Run took no step in', () => {
+    const noRoundFigures = {
+      ...twoRounds,
+      phaseUsage: [{ ...twoRounds.phaseUsage[0]!, currentRounds: [] }],
+    };
+
+    const [phase] = runResponseSchema.parse(toRunResponse(noRoundFigures)).phases!;
+
+    expect(phase!.rounds.map((round) => round.usage)).toEqual([null, null]);
+  });
+
+  it('keeps the Phases of a list of Runs out, with their figures', () => {
+    expect(toRunListItem(twoRounds)).not.toHaveProperty('phases');
+  });
+
+  it('lists the round that is under way once it has a stored step, with its figures', () => {
+    const running = {
+      ...twoRounds,
+      phases: [
+        {
+          ...run.phases[0]!,
+          state: 'running' as const,
+          summary: null,
+          rounds: [{ round: 1, summary: 'Built.', verdict: null, findings: [] }],
+        },
+      ],
+    };
+
+    const [phase] = runResponseSchema.parse(toRunResponse(running)).phases!;
+
+    expect(
+      phase!.rounds.map((round) => [round.round, round.usage?.inputTokens, round.summary]),
+    ).toEqual([
+      [1, 100, 'Built.'],
+      [2, 200, null],
+    ]);
+  });
+
+  it('lists no round under way for a Phase that has not been sent back', () => {
+    const first = { ...twoRounds, phases: [{ ...run.phases[0]!, summary: null, rounds: [] }] };
+
+    const [phase] = runResponseSchema.parse(toRunResponse(first)).phases!;
+
+    expect(phase!.rounds).toEqual([]);
   });
 });

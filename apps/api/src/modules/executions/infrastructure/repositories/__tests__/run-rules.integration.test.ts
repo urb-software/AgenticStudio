@@ -398,6 +398,7 @@ describe('the store follows the rules of the domain (PostgreSQL + Redis via Test
       const withoutFigures = new Map(
         before.map((run) => [run.id, rule.leavesStepWithoutFigures(run.sweepFacts()) ? 1 : 0]),
       );
+      expect([...withoutFigures.values()].reduce((sum, n) => sum + n, 0)).toBeGreaterThan(0);
 
       const count = await runs().timeOutOverdueSteps(rule.now, rule.graceMinutes);
 

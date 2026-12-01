@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import { StatusPill } from '@/shared/components/status-pill';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
 import type { RunOutput } from '../../../../platform/api';
+import { PhaseUsageLine } from '../../components/phase-usage';
 import { PROVIDER_LABEL } from '../../components/run-presentation';
 import { FindingItem } from './finding-item';
 
@@ -22,6 +23,20 @@ function showsRounds(phase: Phase): boolean {
     phase.rounds.length > 1 ||
     (phase.rounds.length === 1 && phase.summary === null && phase.verdict === null)
   );
+}
+
+type Part = Phase['parts'][number];
+
+/** The first run and each Follow-up of a Phase are listed apart once there is more than one. */
+function showsParts(phase: Phase): boolean {
+  return (
+    phase.parts.length > 1 || (phase.parts[0] !== undefined && phase.parts[0].kind !== 'first')
+  );
+}
+
+function partLabel(part: Part): string {
+  if (part.kind === 'first') return 'First run';
+  return `Follow-up ${part.part}${part.kind === 'bring_up_to_date' ? ' (bring up to date)' : ''}`;
 }
 
 /** Each Phase state as a pill: the word is always shown, so colour is never the only signal. */
@@ -53,6 +68,7 @@ export function RunPhases({
   onShowFile?: (path: string) => void;
 }) {
   const { phases, workflow, sendBacks } = run;
+  const recorded = run.usage !== null;
   if (!workflow || !phases || phases.length === 0) return null;
   // The Checkpoints sit between the Phases, in the order of the Workflow.
   const checkpointsBefore = (position: number) => {
@@ -133,8 +149,48 @@ export function RunPhases({
                       {phase.stepsUsed} {phase.stepsUsed === 1 ? 'run step' : 'run steps'}
                     </span>
                   </div>
+                  <div data-testid="run-phase-usage" className="text-small text-text-muted">
+                    <span className="font-medium text-text-dim">Tokens and cost: </span>
+                    <PhaseUsageLine usage={phase.usage} recorded={recorded} />
+                  </div>
+                  {showsParts(phase) ? (
+                    <ul
+                      aria-label={`Usage of ${phase.itemId} by part`}
+                      className="m-0 flex list-none flex-col gap-1 p-0 text-small text-text-muted"
+                    >
+                      {phase.parts.map((part) => (
+                        <li
+                          key={part.part}
+                          data-testid="run-phase-part"
+                          className="flex min-w-0 flex-col gap-0.5 border-l-2 border-border pl-3"
+                        >
+                          <span>
+                            <span className="font-medium text-text-dim">{partLabel(part)}</span>{' '}
+                            <PhaseUsageLine usage={part.usage} recorded={recorded} />
+                          </span>
+                          {part.part !== run.followUps && part.rounds.length > 0 ? (
+                            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 pl-3">
+                              {part.rounds.map((round) => (
+                                <li key={round.round} data-testid="run-part-round">
+                                  <span className="font-medium text-text-dim">
+                                    Round {round.round}
+                                  </span>{' '}
+                                  <PhaseUsageLine usage={round.usage} recorded={recorded} />
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   {showsRounds(phase) ? (
-                    <PhaseRounds phase={phase} onShowFile={onShowFile} />
+                    <PhaseRounds
+                      phase={phase}
+                      recorded={recorded}
+                      sum={phase.parts.find((part) => part.part === run.followUps)?.usage ?? null}
+                      onShowFile={onShowFile}
+                    />
                   ) : null}
                   {!showsRounds(phase) && phase.summary ? (
                     <p
@@ -166,6 +222,17 @@ export function RunPhases({
             );
           })}
         </ol>
+        <p data-testid="run-workflow-usage" className="m-0 mt-3 text-small text-text-muted">
+          <span className="font-medium text-text-dim">Workflow total:</span>{' '}
+          <PhaseUsageLine usage={run.usage} recorded={recorded} />
+        </p>
+        {run.usage !== null &&
+        !run.usage.complete &&
+        phases.every((phase) => phase.usage === null || phase.usage.complete) ? (
+          <p data-testid="run-workflow-usage-note" className="m-0 mt-1 text-small text-text-muted">
+            A step ended before it was recorded; it belongs to no Phase.
+          </p>
+        ) : null}
         {run.reviewNotPassed ? (
           <p
             data-testid="review-not-passed"

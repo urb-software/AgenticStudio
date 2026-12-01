@@ -169,6 +169,8 @@ describe('Run page: the Phases of a Workflow Run', () => {
       skills: [] as string[],
     },
     stepsUsed: 0,
+    usage: null,
+    parts: [],
     ...more,
   });
 
@@ -279,6 +281,8 @@ describe('Run page: the Verdict and findings of a review Phase', () => {
             skills: [],
           },
           stepsUsed: 1,
+          usage: null,
+          parts: [],
         },
         {
           position: 1,
@@ -298,6 +302,8 @@ describe('Run page: the Verdict and findings of a review Phase', () => {
             skills: [],
           },
           stepsUsed: 1,
+          usage: null,
+          parts: [],
         },
       ],
     });
@@ -515,9 +521,11 @@ describe('Run page: the rounds of a Run whose review sent work back', () => {
           verdict: null,
           findings: [],
           summary: work.summary,
-          rounds: work.rounds,
+          rounds: work.rounds.map((round) => ({ ...round, usage: null })),
           agent: agent('builder', 'codex'),
           stepsUsed: 2,
+          usage: null,
+          parts: [],
         },
         {
           position: 1,
@@ -527,9 +535,11 @@ describe('Run page: the rounds of a Run whose review sent work back', () => {
           verdict: review.verdict,
           findings: review.findings,
           summary: review.summary,
-          rounds: review.rounds,
+          rounds: review.rounds.map((round) => ({ ...round, usage: null })),
           agent: agent('reviewer', 'claude_code'),
           stepsUsed: 2,
+          usage: null,
+          parts: [],
         },
       ],
     });
@@ -585,8 +595,8 @@ describe('Run page: the rounds of a Run whose review sent work back', () => {
     const [work, review] = within(card).getAllByTestId('run-phase');
     const workRounds = await within(work!).findAllByTestId('run-phase-round');
     expect(workRounds.map((item) => item.textContent)).toEqual([
-      'Round 1Built the endpoint.',
-      'Round 2Fixed the loop.',
+      'Round 1Tokens not recordedBuilt the endpoint.',
+      'Round 2Tokens not recordedFixed the loop.',
     ]);
     const reviewRounds = await within(review!).findAllByTestId('run-phase-round');
     expect(reviewRounds).toHaveLength(2);
@@ -646,13 +656,13 @@ describe('Run page: the rounds of a Run whose review sent work back', () => {
     const [work, review] = within(card).getAllByTestId('run-phase');
     const workRounds = await within(work!).findAllByTestId('run-phase-round');
     expect(workRounds.map((item) => item.textContent)).toEqual([
-      'Round 1Built the endpoint.',
-      'Round 2Working now',
+      'Round 1Tokens not recordedBuilt the endpoint.',
+      'Round 2Working nowTokens not recorded',
     ]);
     const reviewRounds = await within(review!).findAllByTestId('run-phase-round');
     expect(reviewRounds[0]!.textContent).toContain('Changes requested');
     expect(within(reviewRounds[0]!).getAllByTestId('run-finding')).toHaveLength(3);
-    expect(reviewRounds[1]!.textContent).toBe('Round 2Waiting for its turn');
+    expect(reviewRounds[1]!.textContent).toBe('Round 2Waiting for its turnTokens not recorded');
     await expect(document.body).toHaveNoAxeViolations();
   });
 

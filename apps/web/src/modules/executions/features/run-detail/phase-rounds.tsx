@@ -1,5 +1,6 @@
 import { StatusPill } from '@/shared/components/status-pill';
-import type { RunOutput } from '../../../../platform/api';
+import type { RunOutput, RunUsageOutput } from '../../../../platform/api';
+import { PhaseUsageLine } from '../../components/phase-usage';
 import { FindingItem } from './finding-item';
 
 type Phase = NonNullable<RunOutput['phases']>[number];
@@ -16,12 +17,26 @@ const VERDICT_VIEW = {
  */
 export default function PhaseRounds({
   phase,
+  recorded,
+  sum,
   onShowFile,
 }: {
   phase: Phase;
+  recorded: boolean;
+  /** The figures of all the rounds of the current part, when it has any. */
+  sum: RunUsageOutput | null;
   onShowFile: ((path: string) => void) | undefined;
 }) {
-  const waiting = phase.summary === null && phase.verdict === null;
+  const underWay = phase.summary === null && phase.verdict === null;
+  // A round without a result that the answer already lists has its own row.
+  const open = phase.rounds.at(-1)?.summary === null && phase.rounds.at(-1)?.verdict === null;
+  const waiting = underWay && !open;
+  const status =
+    phase.state === 'running'
+      ? 'Working now'
+      : phase.state === 'failed'
+        ? 'Did not finish'
+        : 'Waiting for its turn';
   const next = (phase.rounds.at(-1)?.round ?? 0) + 1;
   return (
     <section aria-label={`Rounds of ${phase.itemId}`} className="flex flex-col gap-2">
@@ -46,7 +61,17 @@ export default function PhaseRounds({
                     {verdict.label}
                   </StatusPill>
                 ) : null}
+                <span className="text-small text-text-muted">
+                  <PhaseUsageLine
+                    usage={round.usage}
+                    recorded={recorded}
+                    testId="run-round-usage"
+                  />
+                </span>
               </div>
+              {round.summary === null && round.verdict === null ? (
+                <span className="text-small text-text-muted">{status}</span>
+              ) : null}
               {round.summary ? (
                 <p
                   data-testid="run-round-summary"
@@ -71,16 +96,17 @@ export default function PhaseRounds({
             className="flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-border pl-3"
           >
             <span className="font-medium">Round {next}</span>
+            <span className="text-small text-text-muted">{status}</span>
             <span className="text-small text-text-muted">
-              {phase.state === 'running'
-                ? 'Working now'
-                : phase.state === 'failed'
-                  ? 'Did not finish'
-                  : 'Waiting for its turn'}
+              <PhaseUsageLine usage={null} recorded={recorded} testId="run-round-usage" />
             </span>
           </li>
         ) : null}
       </ol>
+      <p data-testid="run-rounds-sum" className="m-0 text-small text-text-muted">
+        <span className="font-medium text-text-dim">All rounds:</span>{' '}
+        <PhaseUsageLine usage={sum} recorded={recorded} />
+      </p>
     </section>
   );
 }

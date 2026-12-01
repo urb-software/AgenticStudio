@@ -445,6 +445,11 @@ model RunStep {
   sessionCacheWriteTokens Int?      @map("session_cache_write_tokens")
   /// The price table's date; set exactly for price_table.
   pricesAsOf              DateTime? @map("prices_as_of") @db.Date
+  /// 0 for the Run's first run, then 1, 2, ... for each Follow-up; set with `round`, or both null for
+  /// a step stored before they were recorded. A CHECK holds the bounds.
+  part                    Int?
+  /// The Phase's own round: 1, then one more each time a send-back runs the Phase again.
+  round                   Int?
   createdAt               DateTime  @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
 
   @@unique([runId, index], map: "run_steps_run_id_index_key")

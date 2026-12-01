@@ -95,6 +95,28 @@ export async function runSendBackPhase({ call, projectId }) {
     `the work Phase's rounds are ${JSON.stringify(work.rounds)}`,
   );
   assert(once.reviewNotPassed === false, 'the Run says its review did not pass');
+  // The fake runner reports the same figures for every step: each round of each Phase used one
+  // step's worth, each Phase two, and the Phases add up to the Run.
+  for (const phase of once.phases) {
+    assert(
+      phase.rounds.every((round) => round.usage?.inputTokens === 1200) &&
+        phase.usage?.inputTokens === 2400 &&
+        phase.usage.outputTokens === 600 &&
+        phase.usage.complete === true &&
+        phase.parts.length === 1 &&
+        phase.parts[0].kind === 'first' &&
+        phase.parts[0].rounds.map((round) => round.usage.inputTokens).join() === '1200,1200',
+      `the usage of the ${phase.itemId} Phase is ${JSON.stringify([phase.usage, phase.parts, phase.rounds.map((round) => round.usage)])}`,
+    );
+  }
+  assert(
+    once.usage?.inputTokens ===
+      once.phases.reduce((sum, phase) => sum + phase.usage.inputTokens, 0) &&
+      once.usage.cacheReadTokens ===
+        once.phases.reduce((sum, phase) => sum + phase.usage.cacheReadTokens, 0) &&
+      once.usage.estimatedCostUsd !== null,
+    `the Run's usage ${JSON.stringify(once.usage)} is not the sum of its Phases`,
+  );
   assert(
     once.delivery === 'delivered' && once.pullRequest?.number >= 1,
     `the send-back Run delivered ${once.delivery} with ${JSON.stringify(once.pullRequest)}`,

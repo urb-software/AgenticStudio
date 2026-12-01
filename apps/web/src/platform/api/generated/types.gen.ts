@@ -879,6 +879,14 @@ export type RunPhaseOutput = {
      * The Run steps taken in the Phase.
      */
     stepsUsed: number;
+    /**
+     * The Token usage of the Phase over all parts; null when it took no Run step (waiting, not reached, skipped) or the Run does not record usage.
+     */
+    usage: RunUsageOutput | null;
+    /**
+     * The figures of the first run and of each Follow-up the Phase took a Run step in.
+     */
+    parts: Array<RunPhasePartOutput>;
 };
 
 export type RunPhaseFindingOutput = {
@@ -910,6 +918,55 @@ export type RunPhaseRoundOutput = {
      * What the review found in the round.
      */
     findings: Array<RunPhaseFindingOutput>;
+    /**
+     * The Token usage of the round in the Phase current part; null when the round took no Run step or the Run does not record usage.
+     */
+    usage: RunUsageOutput | null;
+};
+
+export type RunUsageOutput = {
+    /**
+     * Input tokens that were not read from the cache.
+     */
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    /**
+     * The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has.
+     */
+    estimatedCostUsd: number | null;
+    /**
+     * Every Run step of the Run reported its figures.
+     */
+    complete: boolean;
+    /**
+     * Complete, and every Run step has a cost.
+     */
+    costComplete: boolean;
+    /**
+     * The newest date of the price table used (YYYY-MM-DD); null when none was used.
+     */
+    pricesAsOf: string | null;
+};
+
+export type RunPhasePartOutput = {
+    /**
+     * 0 for the first run, then 1, 2, … for each Follow-up.
+     */
+    part: number;
+    /**
+     * What started the part: the Run itself, a Follow-up, or Bring up to date.
+     */
+    kind: 'first' | 'follow_up' | 'bring_up_to_date';
+    usage: RunUsageOutput;
+    /**
+     * The figures of each round, when the Phase ran more than one in the part.
+     */
+    rounds: Array<{
+        round: number;
+        usage: RunUsageOutput;
+    }>;
 };
 
 export type RunWorkflowOutput = {
@@ -1065,32 +1122,6 @@ export type RunPartEndOutput = {
     state: 'succeeded' | 'failed' | 'cancelled' | 'timed_out';
     failureCode?: 'provider_disabled' | 'preparation_failed' | 'agent_failed' | 'usage_limit' | 'worker_lost' | 'delivery_failed' | 'step_limit' | 'agent_folder_unavailable' | 'agent_folder_invalid' | 'model_not_allowed' | 'model_refused' | 'skills_unusable' | 'unknown';
     delivery?: 'none' | 'delivered' | 'failed';
-};
-
-export type RunUsageOutput = {
-    /**
-     * Input tokens that were not read from the cache.
-     */
-    inputTokens: number;
-    outputTokens: number;
-    cacheReadTokens: number;
-    cacheWriteTokens: number;
-    /**
-     * The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has.
-     */
-    estimatedCostUsd: number | null;
-    /**
-     * Every Run step of the Run reported its figures.
-     */
-    complete: boolean;
-    /**
-     * Complete, and every Run step has a cost.
-     */
-    costComplete: boolean;
-    /**
-     * The newest date of the price table used (YYYY-MM-DD); null when none was used.
-     */
-    pricesAsOf: string | null;
 };
 
 export type RunListOutput = Array<RunOutput>;

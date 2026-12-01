@@ -51,6 +51,7 @@ import type {
   PreviousSessionTotals,
   RunStateView,
   StepUsageTotals,
+  UsageCell,
 } from '../../domain/repositories/run-repository.js';
 
 /** A list of Runs never reads the agent's instructions. */
@@ -795,6 +796,54 @@ export class PrismaRunRepository implements RunRepository {
     return totals;
   }
 
+  async usageCells(runId: string): Promise<UsageCell[]> {
+    const rows = await this.db.$queryRaw<
+      {
+        position: number;
+        part: number | null;
+        round: number | null;
+        steps: number;
+        steps_with_figures: number;
+        steps_with_cost: number;
+        input_tokens: number;
+        output_tokens: number;
+        cache_read_tokens: number;
+        cache_write_tokens: number;
+        cost_micro_usd: number;
+        prices_as_of: string | null;
+      }[]
+    >`
+      SELECT p.position AS position, s.part AS part, s.round AS round,
+        COUNT(*)::float8 AS steps,
+        COUNT(s.usage_model)::float8 AS steps_with_figures,
+        COUNT(s.cost_micro_usd)::float8 AS steps_with_cost,
+        COALESCE(SUM(s.usage_input_tokens), 0)::float8 AS input_tokens,
+        COALESCE(SUM(s.usage_output_tokens), 0)::float8 AS output_tokens,
+        COALESCE(SUM(s.usage_cache_read_tokens), 0)::float8 AS cache_read_tokens,
+        COALESCE(SUM(s.usage_cache_write_tokens), 0)::float8 AS cache_write_tokens,
+        COALESCE(SUM(s.cost_micro_usd), 0)::float8 AS cost_micro_usd,
+        to_char(MAX(s.prices_as_of), 'YYYY-MM-DD') AS prices_as_of
+      FROM run_steps s
+      JOIN run_phases p ON p.id = s.phase_id
+      WHERE s.run_id = ${runId}::uuid
+      GROUP BY p.position, s.part, s.round
+      ORDER BY p.position, s.part NULLS FIRST, s.round NULLS FIRST`;
+    return rows.map((row) => ({
+      position: row.position,
+      part: row.part,
+      round: row.round,
+      steps: row.steps,
+      stepsWithFigures: row.steps_with_figures,
+      stepsWithCost: row.steps_with_cost,
+      inputTokens: row.input_tokens,
+      outputTokens: row.output_tokens,
+      cacheReadTokens: row.cache_read_tokens,
+      cacheWriteTokens: row.cache_write_tokens,
+      costMicroUsd: row.cost_micro_usd,
+      pricesAsOf: row.prices_as_of,
+    }));
+  }
+
   async previousSessionTotals(runId: string): Promise<PreviousSessionTotals> {
     const run = await this.db.run.findUnique({
       where: { id: runId },
@@ -1086,6 +1135,8 @@ export class PrismaRunRepository implements RunRepository {
           kind: step.kind,
           result: step.result as Prisma.InputJsonValue,
           ...sessionColumns(step.usage?.sessionTotals ?? step.sessionTotals),
+          part: step.part ?? null,
+          round: step.round ?? null,
           ...(step.usage === undefined
             ? {}
             : {

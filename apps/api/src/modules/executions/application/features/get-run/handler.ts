@@ -88,6 +88,7 @@ export class GetRunHandler {
         workerConnected,
         preparedFollowUp,
         usage: (await this.runs.usageTotals([run.id])).get(run.id),
+        usageCells: await this.runs.usageCells(run.id),
       }),
       followUp: this.retention.followUpView(
         run.followUpAvailability(workers, now, this.lease.seconds),

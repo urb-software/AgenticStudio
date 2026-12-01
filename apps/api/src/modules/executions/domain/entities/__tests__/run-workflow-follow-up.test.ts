@@ -223,3 +223,106 @@ describe('a Follow-up to a finished Workflow Run', () => {
     });
   });
 });
+
+describe('the part and the round of a Run step after a Follow-up', () => {
+  const lastStep = (run: Run) => run.pendingChanges().steps!.at(-1);
+
+  it('stamps a step of Bring up to date with the next part, in the last Phase', () => {
+    const run = finished();
+    run.followUp('', AT, AVAILABLE, 'bring_up_to_date');
+    run.claimBy(WORKER, AT);
+    run.reportState(WORKER, { state: 'running', failure: null }, AT);
+
+    run.reportStep(
+      WORKER,
+      { kind: 'resume', index: 4, result: { outcome: 'done', summary: 'Up to date.' } },
+      WORKING_COPY,
+      [],
+      AT,
+      { kind: 'end' },
+    );
+
+    expect(lastStep(run)).toMatchObject({ index: 4, part: 1, round: 1 });
+    expect(run.partKind(1)).toBe('bring_up_to_date');
+    expect(run.partKind(0)).toBe('first');
+    expect(run.currentPart).toBe(1);
+  });
+
+  it('keeps the part and the round of the steps after an Answer', () => {
+    const run = finishedWithAnswer();
+
+    expect(run.pendingChanges().steps!.slice(-2)).toMatchObject([
+      { index: 4, part: 1, round: 1 },
+      { index: 5, part: 1, round: 1 },
+    ]);
+    expect(run.partKind(1)).toBe('follow_up');
+  });
+
+  it('keeps the part and the round of the step after a usage-limit resume', () => {
+    const run = finished();
+    run.followUp('Again.', AT, AVAILABLE);
+    run.claimBy(WORKER, AT);
+    run.reportState(WORKER, { state: 'running', failure: null }, AT);
+    run.reportState(
+      WORKER,
+      {
+        state: 'failed',
+        failure: { code: 'usage_limit', detail: 'limit' },
+        sessionRef: 'session-1',
+      },
+      AT,
+    );
+    run.resumeAfterUsageLimit(AT, {
+      projectPlaceTaken: false,
+      serverPlacesTaken: 0,
+      environmentFileSnapshotKept: true,
+    });
+    run.claimBy(WORKER, AT);
+    run.reportState(WORKER, { state: 'running', failure: null }, AT);
+
+    run.reportStep(
+      WORKER,
+      { kind: 'resume', index: 4, result: { outcome: 'done', summary: 'done' } },
+      WORKING_COPY,
+      [],
+      AT,
+      { kind: 'phase', position: 1 },
+    );
+
+    expect(lastStep(run)).toMatchObject({ index: 4, part: 1, round: 1 });
+  });
+});
+
+/** A Follow-up whose first Phase asked a Question, was answered, and finished. */
+function finishedWithAnswer(): Run {
+  const run = finished();
+  run.followUp('Again.', AT, AVAILABLE);
+  run.claimBy(WORKER, AT);
+  run.reportState(WORKER, { state: 'running', failure: null }, AT);
+  run.reportStep(
+    WORKER,
+    {
+      kind: 'resume',
+      index: 4,
+      result: { outcome: 'needs_input', summary: 'q' },
+      question: { text: 'Which one?' },
+      sessionRef: 'session-1',
+    },
+    WORKING_COPY,
+    [],
+    AT,
+  );
+  run.reportState(WORKER, { state: 'waiting_for_operator', failure: null }, AT);
+  run.answer('Take B.', AT);
+  run.claimBy(WORKER, AT);
+  run.reportState(WORKER, { state: 'running', failure: null }, AT);
+  run.reportStep(
+    WORKER,
+    { kind: 'resume', index: 5, result: { outcome: 'done', summary: 'done' } },
+    WORKING_COPY,
+    [],
+    AT,
+    { kind: 'phase', position: 1 },
+  );
+  return run;
+}
