@@ -122,6 +122,7 @@ describe('a Run that sends work back', () => {
       limit: 2,
       returning: false,
       findings: [{ text: 'Wrong.' }],
+      report: 'Reviewed.',
     });
   });
 

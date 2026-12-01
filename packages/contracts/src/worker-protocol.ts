@@ -339,14 +339,16 @@ export const runPhasePayloadSchema = z.strictObject({
     })
     .optional(),
   /**
-   * A Phase of a send-back round. The work Phase is told `findings`, the review's text: untrusted,
-   * like the Task. The review that runs again carries none.
+   * A Phase of a send-back round. The work Phase is told `findings` and `report` (the review's
+   * summary of the round that sent the work back), the review's text: untrusted, like the Task.
+   * The review that runs again carries neither.
    */
   sendBack: z
     .strictObject({
       round: z.int().min(1).max(SEND_BACKS_MAX),
       limit: z.int().min(1).max(SEND_BACKS_MAX),
       findings: z.array(phaseFindingSchema).max(PHASE_FINDINGS_MAX),
+      report: z.string().min(1).max(20_000).optional(),
     })
     .optional(),
   /** The Workflow item's own instructions for this Phase, after the agent's. */

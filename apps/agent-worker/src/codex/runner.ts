@@ -13,7 +13,7 @@ import {
   type RepositoryFiles,
 } from '../claude-code/instructions.js';
 import { errorReason } from '../cli-output.js';
-import { FINDINGS_CUT_NOTICE, findingsOfTurn, sendBackMessage } from '../send-back-message.js';
+import { findingsOfTurn, sendBackMessage } from '../send-back-message.js';
 import { GIT_TIMEOUTS, GitCommandError, type GitRunner } from '../git.js';
 import {
   ManagedGuardrails,
@@ -203,7 +203,7 @@ export class CodexRunner implements Runner {
       if (asked !== undefined) {
         const built = sendBackMessage({ sentence: resumed.answer, asked, marker });
         message = `${built.text}\n`;
-        if (built.cut) yield { type: 'notice', text: FINDINGS_CUT_NOTICE };
+        if (built.notice !== undefined) yield { type: 'notice', text: built.notice };
       }
       await writeFile(files.answerFile, message + handOver, { mode: 0o600 });
       args = codexResumeArguments({

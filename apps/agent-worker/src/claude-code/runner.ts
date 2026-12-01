@@ -45,7 +45,7 @@ import {
   PROJECT_INSTRUCTION_FILES,
   type RepositoryFiles,
 } from './instructions.js';
-import { FINDINGS_CUT_NOTICE, findingsOfTurn, sendBackMessage } from '../send-back-message.js';
+import { findingsOfTurn, sendBackMessage } from '../send-back-message.js';
 import {
   parseTreeListing,
   prepareRepoPlugin,
@@ -106,7 +106,7 @@ export class ClaudeCodeRunner implements Runner {
 
   private async *step(
     input: StartRunStepInput,
-    message: string | ((marker: string) => { text: string; cut: boolean }),
+    message: string | ((marker: string) => { text: string; notice?: string }),
     sessionRef?: string,
     findingsInMessage = false,
   ): RunStep {
@@ -133,10 +133,10 @@ export class ClaudeCodeRunner implements Runner {
       PROJECT_INSTRUCTION_FILES,
       { findingsInBlock: !findingsInMessage },
     );
-    const sent = typeof message === 'string' ? undefined : message(marker);
+    const sent = typeof message === 'string' ? { text: message } : message(marker);
     await writeFile(files.instructionsFile, instructions.text, { mode: 0o600 });
     for (const notice of instructions.notices) yield { type: 'notice', text: notice };
-    if (sent?.cut) yield { type: 'notice', text: FINDINGS_CUT_NOTICE };
+    if (sent.notice !== undefined) yield { type: 'notice', text: sent.notice };
     const plugin = await prepareRepoPlugin(
       files.pluginDir,
       this.repositoryTree(workspace, run.startCommit, signal),
@@ -148,7 +148,7 @@ export class ClaudeCodeRunner implements Runner {
     const guardrails = await prepareRunSettings(files.settingsFile, this.options.guardrails?.dir);
     signal.throwIfAborted();
     const args = claudeArguments({
-      prompt: typeof message === 'string' ? message : sent!.text,
+      prompt: sent.text,
       allowedTools: guardrails.allowedTools,
       settingsFile: guardrails.settingsFile,
       instructionsFile: files.instructionsFile,
