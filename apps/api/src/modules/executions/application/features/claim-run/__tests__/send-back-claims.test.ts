@@ -45,7 +45,11 @@ describe('the claims of a Workflow Run that sends work back', () => {
       integrationBranch: 'dev',
     });
 
-  const done = (index: number, next: Parameters<typeof SEQUENTIAL_PLANS.next>[2] | 'rework') =>
+  const done = (
+    index: number,
+    next: Parameters<typeof SEQUENTIAL_PLANS.next>[2] | 'rework',
+    reviewSummary = 'Reviewed.',
+  ) =>
     runs.change(runId, (run) => {
       run.reportState(WORKER, { state: 'running', failure: null }, T0);
       const review = run.currentPhaseView.kind === 'review';
@@ -54,7 +58,7 @@ describe('the claims of a Workflow Run that sends work back', () => {
         {
           kind: 'start',
           index,
-          result: { outcome: 'done', summary: review ? 'Reviewed.' : 'Built.' },
+          result: { outcome: 'done', summary: review ? reviewSummary : 'Built.' },
           sessionRef: `s-${run.currentPhase}`,
           ...(review && next === 'changes_requested'
             ? {
@@ -233,6 +237,27 @@ describe('the claims of a Workflow Run that sends work back', () => {
     const claimed = await claimAfterReview('');
 
     expect(claimed?.phase?.sendBack).not.toHaveProperty('report');
+  });
+
+  it('carries no report when the review reported only white space', async () => {
+    const claimed = await claimAfterReview('  \t ');
+
+    expect(claimed?.phase?.sendBack).not.toHaveProperty('report');
+  });
+
+  it("hands the work Phase the report of the second round, not the first round's", async () => {
+    await sendBack();
+    await handler.execute({ workerId: WORKER });
+    await done(3, 'rework');
+    await handler.execute({ workerId: WORKER });
+    await done(4, 'changes_requested', 'Second round: still wrong.');
+
+    const claimed = await handler.execute({ workerId: WORKER });
+
+    expect(claimed?.phase?.sendBack).toMatchObject({
+      round: 2,
+      report: 'Second round: still wrong.',
+    });
   });
 
   it('bounds the report to the result-summary limit', async () => {

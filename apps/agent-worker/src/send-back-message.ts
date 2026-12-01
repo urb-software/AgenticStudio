@@ -12,8 +12,6 @@ import {
   type SendBackAsked,
 } from './hand-over-text.js';
 
-export type { SendBackAsked };
-
 export interface SendBackMessageInput {
   /** Studio's own sentence for the resumed turn; never a finding or the report. */
   sentence: string;
@@ -38,7 +36,7 @@ export function findingsOfTurn(
 /**
  * The message a work Phase resumes with after a review asked for changes, the same for both
  * Providers: Studio's sentence, then the report and the findings in one untrusted block bounded
- * to 8 KiB; `notice` is the Run-log line for a cut.
+ * to {@link PHASE_HAND_OVER_MAX_BYTES}; `notice` is the Run-log line for a cut.
  */
 export function sendBackMessage(input: SendBackMessageInput): { text: string; notice?: string } {
   const { marker, asked } = input;

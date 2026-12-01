@@ -218,6 +218,15 @@ describe('the message of a send-back', () => {
       expect(notice).toBe('The findings and the report of the review were cut at 8 KiB.');
     });
 
+    it('splits the room exactly two thirds to one, one third to the other, when both are over', () => {
+      const { text } = message('f'.repeat(9000), 'r'.repeat(9000));
+
+      const { report, findings } = parts(text);
+      expect(bytes(findings!)).toBe(TWO_THIRDS);
+      // `parts` keeps the line break that ends the report's section.
+      expect(bytes(report!) - 1).toBe(8 * 1024 - TWO_THIRDS);
+    });
+
     it('gives the room a small report leaves to the findings', () => {
       const { text, notice } = message(big('F', 200), 'Short.');
 

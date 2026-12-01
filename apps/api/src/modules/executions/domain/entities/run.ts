@@ -269,9 +269,9 @@ export class Run {
   }
 
   /**
-   * What the claim of a send-back round carries: the round (the send-back's number, from 1), the
-   * limit, the findings and the report the work Phase is told (untrusted text; the report is
-   * `null` when the review reported none), and whether the claim is the review's re-run. `null` outside such a round.
+   * What the claim of a send-back round carries: the round, the limit, the findings and the
+   * report (`null` when none) the work Phase is told, and whether it is the review's re-run.
+   * `null` outside such a round.
    */
   get sendBackClaim(): {
     round: number;

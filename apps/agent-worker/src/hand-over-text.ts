@@ -5,7 +5,6 @@ export type SendBackAsked = NonNullable<NonNullable<RunPayload['phase']>['sendBa
 
 const encoder = new TextEncoder();
 
-/** The size of a text in UTF-8 bytes. */
 export function bytesOf(text: string): number {
   return encoder.encode(text).length;
 }
@@ -20,14 +19,18 @@ export function untrustedSentence(what: string, marker: string): string {
   );
 }
 
-/** One line: the separators and the spaces around them become one space. */
+const CRLF = String.fromCharCode(13, 10);
+
 function flat(text: string): string {
-  return text.replace(/\s*[\r\n\u0085\u2028\u2029]+\s*/g, ' ').trim();
+  return text.replace(/\s*[\p{Cc}\p{Zl}\p{Zp}]+\s*/gu, ' ').trim();
 }
 
-/** The lines of a text with every separator read as a line break. */
+/** Every control character but a tab, and the Unicode line and paragraph separators, breaks. */
 function linesOf(text: string): string[] {
-  return text.replace(/(?:\r\n|[\r\u0085\u2028\u2029])/g, '\n').split('\n');
+  return text
+    .replaceAll(CRLF, '\n')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, (char) => (char === '\t' ? char : '\n'))
+    .split('\n');
 }
 
 /**
@@ -51,24 +54,25 @@ export function reportText(report: string): string {
     .join('\n');
 }
 
+/** The report when the review wrote one that is not blank. */
+function reportOf(asked: SendBackAsked): string | undefined {
+  return asked.report === undefined || asked.report.trim() === '' ? undefined : asked.report;
+}
+
 /** What the review said in a send-back: the findings as lines, the report as indented lines. */
 export function reviewParts(asked: SendBackAsked): { findings?: string; report?: string } {
+  const report = reportOf(asked);
   return {
     ...(asked.findings.length === 0
       ? {}
       : { findings: asked.findings.map(findingText).join('\n') }),
-    ...(asked.report === undefined || asked.report.trim() === ''
-      ? {}
-      : { report: reportText(asked.report) }),
+    ...(report === undefined ? {} : { report: reportText(report) }),
   };
 }
 
 /** Whether a send-back has anything to tell the work Phase. */
 export function hasReview(asked: SendBackAsked | undefined): asked is SendBackAsked {
-  return (
-    asked !== undefined &&
-    (asked.findings.length > 0 || (asked.report !== undefined && asked.report.trim() !== ''))
-  );
+  return asked !== undefined && (asked.findings.length > 0 || reportOf(asked) !== undefined);
 }
 
 const LIMIT_KIB = PHASE_HAND_OVER_MAX_BYTES / 1024;
