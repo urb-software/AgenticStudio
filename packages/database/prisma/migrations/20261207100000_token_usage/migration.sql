@@ -33,7 +33,13 @@ ALTER TABLE "run_steps" ADD CONSTRAINT "run_steps_usage_check" CHECK (
         AND "prices_as_of" IS NULL
     )
     OR (
-        char_length("usage_model") BETWEEN 1 AND 128
+        "usage_model" IS NOT NULL
+        AND "cost_source" IS NOT NULL
+        AND "usage_input_tokens" IS NOT NULL
+        AND "usage_output_tokens" IS NOT NULL
+        AND "usage_cache_read_tokens" IS NOT NULL
+        AND "usage_cache_write_tokens" IS NOT NULL
+        AND char_length("usage_model") BETWEEN 1 AND 128
         AND "usage_input_tokens" BETWEEN 0 AND 1000000000
         AND "usage_output_tokens" BETWEEN 0 AND 1000000000
         AND "usage_cache_read_tokens" BETWEEN 0 AND 1000000000

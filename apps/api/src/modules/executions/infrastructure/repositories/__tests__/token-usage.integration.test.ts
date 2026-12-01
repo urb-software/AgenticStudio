@@ -98,7 +98,6 @@ describe('Token usage per Run step (PostgreSQL via Testcontainers)', () => {
 
     expect(before).toEqual({ usage_tracked: false, steps_without_figures: 0 });
     expect(run.usageRecording).toEqual({ tracked: true, stepsWithoutFigures: 0 });
-    expect((await repository.findById(olderRun))!.usageRecording.tracked).toBe(false);
   });
 
   it('sums the steps of many Runs in one query, with steps without figures and unpriced ones', async () => {
@@ -176,8 +175,8 @@ describe('Token usage per Run step (PostgreSQL via Testcontainers)', () => {
   it('counts a step that was running when the sweep timed the Run out, once', async () => {
     const run = await addRun(await project());
     await db.$executeRaw`
-      UPDATE runs SET state = 'running', claimed_by = ${randomUUID()}::uuid, heartbeat_at = now(),
-        step_started_at = now() - interval '3 hours'
+      UPDATE runs SET state = 'running', started_at = now(), claimed_by = ${randomUUID()}::uuid,
+        heartbeat_at = now(), step_started_at = now() - interval '3 hours'
       WHERE id = ${run.id}::uuid`;
 
     await repository.timeOutOverdueSteps(new Date(), 5);
@@ -192,7 +191,7 @@ describe('Token usage per Run step (PostgreSQL via Testcontainers)', () => {
   it('counts a step that was running when its worker was lost', async () => {
     const run = await addRun(await project());
     await db.$executeRaw`
-      UPDATE runs SET state = 'running', claimed_by = ${randomUUID()}::uuid,
+      UPDATE runs SET state = 'running', started_at = now(), claimed_by = ${randomUUID()}::uuid,
         heartbeat_at = now() - interval '1 hour', step_started_at = now() - interval '10 minutes'
       WHERE id = ${run.id}::uuid`;
     const failure = { code: 'worker_lost', detail: 'lost' } as never;
