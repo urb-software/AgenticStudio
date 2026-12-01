@@ -13,6 +13,7 @@ import {
   type RepositoryFiles,
 } from '../claude-code/instructions.js';
 import { errorReason } from '../cli-output.js';
+import { hasFindings, sendBackMessage } from '../send-back-message.js';
 import { GIT_TIMEOUTS, GitCommandError, type GitRunner } from '../git.js';
 import {
   ManagedGuardrails,
@@ -191,15 +192,18 @@ export class CodexRunner implements Runner {
     } else {
       // A Phase resumed in an earlier round is told what the Phase before reported, as an untrusted
       // block, since its first prompt is long past.
-      const handOver = handOverSection(
-        run.phase,
-        run.task,
-        this.options.marker?.() ?? randomBytes(6).toString('hex'),
-        [],
-      );
-      await writeFile(files.answerFile, codexAnswer(resumed.answer, resumed.reason) + handOver, {
-        mode: 0o600,
+      const marker = this.options.marker?.() ?? randomBytes(6).toString('hex');
+      const asked = run.phase?.sendBack;
+      // A send-back carries what the review found in the message itself, as the other Provider
+      // does, so the hand-over block does not repeat it.
+      const findingsInMessage = resumed.reason === 'send_back' && hasFindings(asked);
+      const handOver = handOverSection(run.phase, run.task, marker, [], {
+        findings: !findingsInMessage,
       });
+      const message = findingsInMessage
+        ? `${sendBackMessage({ sentence: resumed.answer, asked, marker }).text}\n`
+        : codexAnswer(resumed.answer, resumed.reason);
+      await writeFile(files.answerFile, message + handOver, { mode: 0o600 });
       args = codexResumeArguments({
         workingCopy: workspace.repoDir,
         sandbox: this.options.sandbox,

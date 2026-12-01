@@ -44,6 +44,7 @@ import {
   buildInstructions,
   type RepositoryFiles,
 } from './instructions.js';
+import { hasFindings, sendBackMessage } from '../send-back-message.js';
 import {
   parseTreeListing,
   prepareRepoPlugin,
@@ -92,10 +93,22 @@ export class ClaudeCodeRunner implements Runner {
   }
 
   resume(input: ResumeRunStepInput): RunStep {
-    return this.step(input, claudePrompt(input.reason, input.answer), input.sessionRef);
+    const asked = input.run.phase?.sendBack;
+    // A send-back gives the agent what the review found in the message itself, as the other
+    // Provider does; the instructions file does not repeat it.
+    const sendBack = input.reason === 'send_back' && hasFindings(asked);
+    const prompt = sendBack
+      ? (marker: string) => sendBackMessage({ sentence: input.answer, asked, marker }).text
+      : claudePrompt(input.reason, input.answer);
+    return this.step(input, prompt, input.sessionRef, sendBack);
   }
 
-  private async *step(input: StartRunStepInput, prompt: string, sessionRef?: string): RunStep {
+  private async *step(
+    input: StartRunStepInput,
+    message: string | ((marker: string) => string),
+    sessionRef?: string,
+    findingsInMessage = false,
+  ): RunStep {
     const { run, workspace, signal, processes } = input;
     // The dispatcher checked already; nothing is written for a provider that is off.
     this.options.cli.gate.assertEnabled(PROVIDER);
@@ -116,6 +129,8 @@ export class ClaudeCodeRunner implements Runner {
       { ...run, agentFolder: workspace.agentFolder ?? null, placedSkills: workspace.skills ?? [] },
       this.repositoryFiles(workspace, run.startCommit, signal),
       marker,
+      undefined,
+      { findings: !findingsInMessage },
     );
     await writeFile(files.instructionsFile, instructions.text, { mode: 0o600 });
     for (const notice of instructions.notices) yield { type: 'notice', text: notice };
@@ -130,7 +145,7 @@ export class ClaudeCodeRunner implements Runner {
     const guardrails = await prepareRunSettings(files.settingsFile, this.options.guardrails?.dir);
     signal.throwIfAborted();
     const args = claudeArguments({
-      prompt,
+      prompt: typeof message === 'string' ? message : message(marker),
       allowedTools: guardrails.allowedTools,
       settingsFile: guardrails.settingsFile,
       instructionsFile: files.instructionsFile,
