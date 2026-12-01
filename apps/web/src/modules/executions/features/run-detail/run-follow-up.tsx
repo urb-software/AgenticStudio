@@ -90,6 +90,17 @@ function OpenUntil({ followUp }: { followUp: NonNullable<RunOutput['followUp']> 
   );
 }
 
+/**
+ * The findings of the review that did not pass, as the Run page has them: those of the last review
+ * Phase that asked for changes. `null` for a Run whose review passed, and for one started with an
+ * agent.
+ */
+function openFindings(run: RunOutput): number | null {
+  if (!run.reviewNotPassed) return null;
+  const review = run.phases?.findLast((phase) => phase.verdict === 'changes_requested');
+  return review === undefined ? null : review.findings.length;
+}
+
 /** Server field errors (422 `errors[]`) for the text. */
 function fieldError(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 422) return undefined;
@@ -137,6 +148,9 @@ function FollowUpForm({
   followUp: NonNullable<RunOutput['followUp']>;
 }) {
   const [text, setText] = useState('');
+  // Ticked by default: the findings are what a Follow-up to such a Run is most often about.
+  const [withFindings, setWithFindings] = useState(true);
+  const findings = openFindings(run);
   const [localError, setLocalError] = useState<string | undefined>();
   const send = useFollowUpRun(run.id);
   // Another Run's page reuses this form: nothing typed or refused for one Run carries over.
@@ -144,6 +158,7 @@ function FollowUpForm({
   if (formRun !== run.id) {
     setFormRun(run.id);
     setText('');
+    setWithFindings(true);
     setLocalError(undefined);
   }
   const { reset } = send;
@@ -155,7 +170,8 @@ function FollowUpForm({
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = text.trim();
-    if (trimmed === '') {
+    const carries = findings !== null && withFindings;
+    if (trimmed === '' && !carries) {
       setLocalError('Enter a Follow-up.');
       return;
     }
@@ -164,7 +180,9 @@ function FollowUpForm({
       return;
     }
     setLocalError(undefined);
-    send.mutate({ text: trimmed });
+    send.mutate(
+      findings === null ? { text: trimmed } : { text: trimmed, includeOpenFindings: carries },
+    );
   }
 
   return (
@@ -201,6 +219,28 @@ function FollowUpForm({
           disabled={send.isPending}
           rows={3}
         />
+        {findings === null ? null : (
+          <label className="flex min-h-9 min-w-0 cursor-pointer items-start gap-2.5 py-1 text-small">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0 accent-brand"
+              checked={withFindings}
+              disabled={send.isPending}
+              onChange={(event) => {
+                setWithFindings(event.target.checked);
+                setLocalError(undefined);
+              }}
+            />
+            <span className="min-w-0">
+              <span className="font-medium text-text">Include the open findings of the review</span>
+              <span className="block text-text-muted">
+                {findings} open {findings === 1 ? 'finding' : 'findings'}, with the review’s report.
+                They go to the work Phase as text from the reviewer, beside your text; the text may
+                stay empty.
+              </span>
+            </span>
+          </label>
+        )}
         <div>
           <Button
             type="submit"

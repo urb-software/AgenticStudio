@@ -409,3 +409,178 @@ describe('Runs lists: Follow-ups (Issue #141)', () => {
     expect(rows[2]?.textContent).not.toContain('Follow-up');
   });
 });
+
+describe('Run page: Follow-up to a Run whose review did not pass', () => {
+  const FINDINGS = [
+    { text: 'The loop never ends.', file: 'src/loop.ts', line: 12 },
+    { text: 'Missing test.' },
+  ];
+  const agent = (name: string, provider: 'codex' | 'claude_code') => ({
+    name,
+    source: 'definitions' as const,
+    commit: 'c'.repeat(40),
+    provider,
+    model: 'default',
+    skills: [],
+  });
+
+  /** A delivered Workflow Run: a work Phase, then a review that asked for changes (or approved). */
+  function reviewed(verdict: 'changes_requested' | 'approved' = 'changes_requested'): RunOutput {
+    return delivered({
+      workflowName: 'ship',
+      reviewNotPassed: verdict === 'changes_requested',
+      phases: [
+        {
+          position: 0,
+          itemId: 'build',
+          kind: 'work',
+          state: 'done',
+          verdict: null,
+          findings: [],
+          summary: 'Built it.',
+          rounds: [],
+          agent: agent('builder', 'codex'),
+          stepsUsed: 1,
+          usage: null,
+          parts: [],
+        },
+        {
+          position: 1,
+          itemId: 'check',
+          kind: 'review',
+          state: 'done',
+          verdict,
+          findings: verdict === 'changes_requested' ? FINDINGS : [],
+          summary: 'Looked at it.',
+          rounds: [],
+          agent: agent('reviewer', 'claude_code'),
+          stepsUsed: 1,
+          usage: null,
+          parts: [],
+        },
+      ],
+    });
+  }
+
+  const section = () => screen.getByRole('region', { name: 'Send a Follow-up' });
+  const box = () =>
+    within(section()).getByRole('checkbox', { name: /Include the open findings of the review/ });
+
+  it('offers the open findings with their number, ticked, and passes without a text of its own', async () => {
+    const run = reviewed();
+    const api = fakeRunsApi([run]);
+    const { container } = renderRun(run.id);
+    await heading();
+
+    expect((box() as HTMLInputElement).checked).toBe(true);
+    expect(section().textContent).toContain('2 open findings');
+    await expect(container).toHaveNoAxeViolations();
+    await userEvent.click(within(section()).getByRole('button', { name: 'Send Follow-up' }));
+
+    expect(await screen.findByText('Follow-up sent.')).toBeTruthy();
+    expect(api.calls('followUp')[0]?.body).toEqual({ text: '', includeOpenFindings: true });
+  });
+
+  it('sends the text beside the findings when the box stays ticked', async () => {
+    const run = reviewed();
+    const api = fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+    await userEvent.type(within(section()).getByLabelText('Follow-up'), 'Mind the edges.');
+    await userEvent.click(within(section()).getByRole('button', { name: 'Send Follow-up' }));
+    expect(await screen.findByText('Follow-up sent.')).toBeTruthy();
+    expect(api.calls('followUp')[0]?.body).toEqual({
+      text: 'Mind the edges.',
+      includeOpenFindings: true,
+    });
+  });
+
+  it('needs a text again once the box is cleared, and then sends without the findings', async () => {
+    const run = reviewed();
+    const api = fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+    await userEvent.click(box());
+
+    await userEvent.click(within(section()).getByRole('button', { name: 'Send Follow-up' }));
+    expect(within(section()).getByRole('alert')?.textContent).toContain('Enter a Follow-up.');
+    expect(api.calls('followUp')).toHaveLength(0);
+
+    await userEvent.type(within(section()).getByLabelText('Follow-up'), 'Do it differently.');
+    await userEvent.click(within(section()).getByRole('button', { name: 'Send Follow-up' }));
+    expect(await screen.findByText('Follow-up sent.')).toBeTruthy();
+    expect(api.calls('followUp')[0]?.body).toEqual({
+      text: 'Do it differently.',
+      includeOpenFindings: false,
+    });
+  });
+
+  it('is reached and toggled with the keyboard alone', async () => {
+    const run = reviewed();
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    box().focus();
+    expect(document.activeElement).toBe(box());
+    await userEvent.keyboard(' ');
+
+    expect((box() as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('shows nothing of it for a Run whose review passed, or one started with an agent', async () => {
+    const passed = reviewed('approved');
+    const plain = delivered();
+    fakeRunsApi([passed, plain]);
+
+    renderRun(passed.id);
+    await heading();
+    expect(within(section()).queryByRole('checkbox')).toBeNull();
+    cleanup();
+    renderRun(plain.id);
+    await heading();
+    expect(within(section()).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('marks the Follow-up that carried the findings in the conversation, with or without a text', async () => {
+    const run = {
+      ...reviewed(),
+      state: 'queued' as const,
+      followUp: undefined,
+      followUps: 2,
+      messages: [
+        ...(aRun({ task: 'Add a health check' }).messages ?? []),
+        {
+          role: 'operator' as const,
+          kind: 'follow_up' as const,
+          text: 'Mind the edges.',
+          findingsHanded: 2,
+          at: '2026-11-15T11:00:00.000Z',
+        },
+        {
+          role: 'operator' as const,
+          kind: 'follow_up' as const,
+          text: '',
+          findingsHanded: 1,
+          at: '2026-11-15T12:00:00.000Z',
+        },
+        {
+          role: 'operator' as const,
+          kind: 'follow_up' as const,
+          text: 'Without them.',
+          at: '2026-11-15T13:00:00.000Z',
+        },
+      ],
+    };
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    const conversation = screen.getByRole('list', { name: 'Conversation' });
+    const items = within(conversation).getAllByRole('listitem');
+    const followUps = items.filter((item) => item.dataset.slot === 'run-message').slice(1);
+    expect(followUps[0]!.textContent).toContain('Carried the 2 open findings of the review.');
+    expect(followUps[1]!.textContent).toContain('Carried the 1 open finding of the review.');
+    expect(followUps[2]!.textContent).not.toContain('open finding');
+  });
+});

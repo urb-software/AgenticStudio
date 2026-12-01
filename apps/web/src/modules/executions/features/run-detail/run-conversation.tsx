@@ -269,6 +269,12 @@ export function RunConversation({
                   : ''
           }`}
         >
+          {message.findingsHanded === undefined ? null : (
+            <p className="m-0 text-small text-text-muted">
+              Carried the {message.findingsHanded} open{' '}
+              {message.findingsHanded === 1 ? 'finding' : 'findings'} of the review.
+            </p>
+          )}
           {bringUp ? (
             <>
               {message.text === '' ? (
