@@ -30,6 +30,8 @@ import { EnvironmentFileSnapshotRule } from '../../value-objects/environment-fil
 import { PullRequestRefreshRule } from '../../value-objects/pull-request-refresh-rule.js';
 import { RetentionPolicy } from '../../value-objects/retention-policy.js';
 import type { RunAgentData } from '../../value-objects/run-agent.js';
+import { OverdueStepRule } from '../../value-objects/overdue-step-rule.js';
+import { StepInProgress } from '../../value-objects/step-in-progress.js';
 import type { RunWorkflowData } from '../../value-objects/run-workflow.js';
 import { Task } from '../../value-objects/task.js';
 import type { PreparedFollowUp } from '../../entities/prepared-follow-up.js';
@@ -38,7 +40,9 @@ import type {
   LimitedRunView,
   RunRepository,
   RunsSummary,
+  PreviousSessionTotals,
   RunStateView,
+  StepUsageTotals,
 } from '../run-repository.js';
 
 type StoredRun = Omit<RestoreData<typeof Run>, 'messages'> & {
@@ -109,6 +113,8 @@ const queuedToResume = (run: RestoreData<typeof Run>) =>
 export class InMemoryRunRepository implements RunRepository {
   readonly runs: StoredRun[] = [];
   readonly steps: { runId: string; index: number; step: RunStepRecord }[] = [];
+  /** The position of the Phase each stored step was taken in, by step. */
+  private readonly stepPhases = new WeakMap<object, number>();
   private sequence = 0;
 
   add(run: Run): Promise<Run> {
@@ -245,8 +251,11 @@ export class InMemoryRunRepository implements RunRepository {
         now.getTime() - run.stepStartedAt.getTime() >
           (run.limits.stepMinutes + graceMinutes) * 60_000,
     );
+    const rule = OverdueStepRule.at(now, graceMinutes);
     for (const run of overdue) {
       Object.assign(run, {
+        stepsWithoutFigures:
+          (run.stepsWithoutFigures ?? 0) + (rule.leavesStepWithoutFigures(run) ? 1 : 0),
         state: 'timed_out',
         claimedBy: null,
         heartbeatAt: null,
@@ -323,6 +332,8 @@ export class InMemoryRunRepository implements RunRepository {
 
   private apply(stored: StoredRun, run: Run): void {
     const runId = stored.id;
+    // The Run may leave this Phase in the same change that stores its step.
+    const phaseBefore = stored.currentPhase ?? 0;
     const changes = run.pendingChanges();
     const { phaseUpdates, ...fields } = structuredClone(changes.fields);
     Object.assign(stored, fields);
@@ -344,8 +355,19 @@ export class InMemoryRunRepository implements RunRepository {
       Object.assign(entry, structuredClone(changes.followUpEntry));
     }
     for (const step of changes.steps ?? []) {
-      const { kind, result } = step;
-      this.steps.push({ runId, index: step.index, step: structuredClone({ kind, result }) });
+      const { kind, result, usage, sessionTotals } = step;
+      const entry = {
+        runId,
+        index: step.index,
+        step: structuredClone({
+          kind,
+          result,
+          ...(usage === undefined ? {} : { usage }),
+          ...(sessionTotals === undefined ? {} : { sessionTotals }),
+        }),
+      };
+      this.stepPhases.set(entry, phaseBefore);
+      this.steps.push(entry);
     }
     if (changes.environmentFileSecretRef !== undefined) {
       stored.environmentFileSecret = changes.environmentFileSecretRef;
@@ -585,6 +607,38 @@ export class InMemoryRunRepository implements RunRepository {
     );
   }
 
+  previousSessionTotals(runId: string): Promise<PreviousSessionTotals> {
+    const phase = this.runs.find((run) => run.id === runId)?.currentPhase ?? 0;
+    const last = this.steps
+      .filter((stored) => stored.runId === runId && (this.stepPhases.get(stored) ?? 0) === phase)
+      .at(-1);
+    return Promise.resolve({
+      found: last !== undefined,
+      totals: last?.step.usage?.sessionTotals ?? last?.step.sessionTotals ?? null,
+    });
+  }
+
+  usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>> {
+    const totals = new Map<string, StepUsageTotals>();
+    for (const stored of this.steps.filter((candidate) => runIds.includes(candidate.runId))) {
+      const before = totals.get(stored.runId);
+      const usage = stored.step.usage;
+      const dates = [before?.pricesAsOf, usage?.pricesAsOf].filter((date) => date != null);
+      totals.set(stored.runId, {
+        steps: (before?.steps ?? 0) + 1,
+        stepsWithFigures: (before?.stepsWithFigures ?? 0) + (usage ? 1 : 0),
+        stepsWithCost: (before?.stepsWithCost ?? 0) + (usage?.costMicroUsd != null ? 1 : 0),
+        inputTokens: (before?.inputTokens ?? 0) + (usage?.inputTokens ?? 0),
+        outputTokens: (before?.outputTokens ?? 0) + (usage?.outputTokens ?? 0),
+        cacheReadTokens: (before?.cacheReadTokens ?? 0) + (usage?.cacheReadTokens ?? 0),
+        cacheWriteTokens: (before?.cacheWriteTokens ?? 0) + (usage?.cacheWriteTokens ?? 0),
+        costMicroUsd: (before?.costMicroUsd ?? 0) + (usage?.costMicroUsd ?? 0),
+        pricesAsOf: dates.length === 0 ? null : dates.sort().at(-1)!,
+      });
+    }
+    return Promise.resolve(totals);
+  }
+
   listSteps(runId: string): ReturnType<RunRepository['listSteps']> {
     return Promise.resolve(
       this.steps
@@ -608,6 +662,9 @@ export class InMemoryRunRepository implements RunRepository {
     );
     for (const run of stale) {
       Object.assign(run, {
+        ...(StepInProgress.of(run).isUnderWay
+          ? { stepsWithoutFigures: (run.stepsWithoutFigures ?? 0) + 1 }
+          : {}),
         claimedBy: null,
         heartbeatAt: null,
         finishedAt: now,

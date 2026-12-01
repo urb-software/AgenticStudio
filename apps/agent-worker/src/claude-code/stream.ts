@@ -2,10 +2,12 @@ import {
   type RunnerEvent,
   type RunStepResult,
   runStepResultSchema,
+  type StepUsage,
   SESSION_REF_MAX_LENGTH,
 } from '@agentic-studio/contracts';
 import { resultSchemaFor } from '../agent-definition/index.js';
 import { AgentFailedError, UsageLimitError } from '../runner.js';
+import { checkedUsage, reportedModel, tokenCount } from '../cli-usage.js';
 
 /**
  * Reads the CLI's `--output-format stream-json --verbose` output of one Run step (one JSON object
@@ -36,6 +38,8 @@ interface ResultEvent {
   isError: boolean;
   text: string | undefined;
   structured: unknown;
+  /** The step's Token usage as the CLI's result reports it; `undefined` when invalid or absent. */
+  usage: StepUsage | undefined;
 }
 
 /** How the process ended. */
@@ -55,9 +59,18 @@ export class ClaudeStream {
   private result: ResultEvent | undefined;
   private limit: { resetsAt?: number } | undefined;
   private lastText: string | undefined;
+  private streamModel: string | undefined;
 
-  /** @param phase The Phase the step belongs to: a review's result carries a Verdict. */
-  constructor(private readonly phase?: { kind?: 'work' | 'review' }) {}
+  /**
+   * @param phase The Phase the step belongs to: a review's result carries a Verdict.
+   * @param requestedModel The model the step was asked for, reported when the stream names none.
+   * @param resumed The step resumed a session: the CLI's cost is not taken for it.
+   */
+  constructor(
+    private readonly phase?: { kind?: 'work' | 'review' },
+    private readonly requestedModel?: string,
+    private readonly resumed = false,
+  ) {}
 
   /** The session id the CLI reported, once it has. */
   get sessionRef(): string | undefined {
@@ -84,10 +97,12 @@ export class ClaudeStream {
     }
     switch (event.type) {
       case 'assistant':
+        this.noteModel(isObject(event.message) ? event.message.model : undefined);
         return this.assistant(event);
       case 'user':
         return this.toolResults(event);
       case 'system':
+        if (event.subtype === 'init') this.noteModel(event.model);
         // A permission denial is only a notice: it does not fail the step.
         return event.subtype === 'permission_denied' ? [this.denial(event)] : [];
       case 'rate_limit_event':
@@ -98,11 +113,42 @@ export class ClaudeStream {
           isError: event.is_error === true,
           text: text(event.result),
           structured: event.structured_output,
+          usage: this.usageOf(event),
         };
         return [];
       default:
         return [];
     }
+  }
+
+  private noteModel(value: unknown): void {
+    const named = text(value);
+    if (named !== undefined && named.trim() !== '') this.streamModel = named.trim();
+  }
+
+  /**
+   * The tokens are the result's own `usage` (that invocation's loop). The CLI's cost is kept only
+   * for a step that started its session: on a resume it may carry the session's earlier cost.
+   */
+  private usageOf(event: Json): StepUsage | undefined {
+    const own = isObject(event.usage) ? event.usage : undefined;
+    if (!own) return undefined;
+    const models = isObject(event.modelUsage) ? Object.entries(event.modelUsage) : [];
+    // The main model is the one that wrote the most output.
+    const main = models
+      .flatMap(([model, value]) =>
+        isObject(value) ? [{ model, output: tokenCount(value.outputTokens) ?? 0 }] : [],
+      )
+      .sort((a, b) => b.output - a.output)[0]?.model;
+    const cost = event.total_cost_usd;
+    return checkedUsage({
+      model: reportedModel(main ?? this.streamModel, this.requestedModel),
+      inputTokens: tokenCount(own.input_tokens),
+      outputTokens: tokenCount(own.output_tokens),
+      cacheReadTokens: tokenCount(own.cache_read_input_tokens),
+      cacheWriteTokens: tokenCount(own.cache_creation_input_tokens),
+      ...(!this.resumed && typeof cost === 'number' ? { reportedCostUsd: cost } : {}),
+    });
   }
 
   private assistant(event: Json): RunnerEvent[] {
@@ -179,6 +225,8 @@ export class ClaudeStream {
         ? runStepResultSchema.safeParse({
             ...agent.data,
             ...(this.session ? { sessionRef: this.session } : {}),
+            // From the CLI's own result, never from the agent's output.
+            ...(result.usage ? { usage: result.usage } : {}),
           })
         : agent;
       if (parsed.success) return { result: parsed.data, events: [] };

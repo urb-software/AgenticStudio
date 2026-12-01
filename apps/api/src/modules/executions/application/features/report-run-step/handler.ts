@@ -14,6 +14,8 @@ import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories
 import { CLOCK, type Clock } from '../../ports/clock.js';
 import { LogRedaction } from '../../../domain/value-objects/log-redaction.js';
 import { RUN_SECRET_VALUES, type RunSecretValues } from '../../ports/run-secret-values.js';
+import { ListPrices } from '../../../domain/value-objects/list-prices.js';
+import { type StepUsageBaseline, StepUsage } from '../../../domain/value-objects/step-usage.js';
 import { WORKFLOW_PLANS, type WorkflowPlans } from '../../../contracts/index.js';
 
 export interface ReportRunStepInput {
@@ -34,6 +36,16 @@ export interface ReportRunStepInput {
     /** A review Phase's Verdict and findings; a work Phase's are ignored. */
     verdict?: RunPhaseVerdict;
     findings?: { text: string; file?: string; line?: number }[];
+    /** What the CLI reported for the step; never part of the stored result. */
+    usage?: {
+      model: string;
+      inputTokens: number;
+      outputTokens: number;
+      cacheReadTokens: number;
+      cacheWriteTokens: number;
+      reportedCostUsd?: number | undefined;
+      scope?: 'step' | 'session' | undefined;
+    };
   };
   workingCopy: RunWorkingCopy;
 }
@@ -56,6 +68,16 @@ export class ReportRunStepHandler {
     @Inject(WORKFLOW_PLANS) private readonly plans: WorkflowPlans,
   ) {}
 
+  /** A step that starts its session begins a new total; a resumed one follows the step before.
+   * Read outside the row lock: one worker holds a Run, so its steps are sequential. */
+  private async baselineOf(input: ReportRunStepInput): Promise<StepUsageBaseline> {
+    if (input.kind === 'start' || input.result.usage?.scope !== 'session') {
+      return { kind: 'new_session' };
+    }
+    const before = await this.runs.previousSessionTotals(input.runId);
+    return before.found ? { kind: 'previous', totals: before.totals } : { kind: 'new_session' };
+  }
+
   async execute(input: ReportRunStepInput): Promise<ReportRunStepResult> {
     if (!isRunId(input.runId) || !(await this.runs.exists(input.runId))) {
       throw new RunNotFoundError();
@@ -63,7 +85,12 @@ export class ReportRunStepHandler {
     const redaction = LogRedaction.of(await this.secrets.forRun(input.runId));
     // The session reference is an opaque id the resume needs exactly: not redacted, not in the
     // stored result.
-    const { sessionRef, ...shown } = input.result;
+    const { sessionRef, usage: reported, ...shown } = input.result;
+    // Priced once, now: the cost is never computed again later. `null`: a step without figures.
+    const usage =
+      reported === undefined
+        ? undefined
+        : StepUsage.priced(reported, ListPrices.current(), await this.baselineOf(input))?.toData();
     const redacted = redaction.runStepResult(shown);
     let outcome: RunStepOutcome | undefined;
     const saved = await this.runs.change(input.runId, (run) => {
@@ -81,6 +108,10 @@ export class ReportRunStepHandler {
           ...(input.index === undefined ? {} : { index: input.index }),
           ...(question ? { question } : {}),
           ...(typeof sessionRef === 'string' ? { sessionRef } : {}),
+          ...(usage === undefined ? {} : { usage }),
+          ...(usage === undefined && reported?.scope === 'session'
+            ? { sessionTotals: sessionTotalsOf(reported) }
+            : {}),
           ...(phaseVerdict === undefined
             ? {}
             : { verdict: phaseVerdict, findings: findings ?? [] }),
@@ -121,4 +152,18 @@ function failingChecks(result: unknown): string[] {
   return checks
     .filter((check: { result?: unknown }) => check?.result === 'failed')
     .map((check: { name?: unknown }) => String(check.name));
+}
+
+function sessionTotalsOf(reported: {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}) {
+  return {
+    inputTokens: reported.inputTokens,
+    outputTokens: reported.outputTokens,
+    cacheReadTokens: reported.cacheReadTokens,
+    cacheWriteTokens: reported.cacheWriteTokens,
+  };
 }

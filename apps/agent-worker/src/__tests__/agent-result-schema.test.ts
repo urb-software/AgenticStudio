@@ -87,7 +87,7 @@ describe('the structured result JSON Schema (--json-schema)', () => {
   it('describes only results the worker protocol accepts, a work step without the Verdict', () => {
     expect(Object.keys(schema.properties as object).sort()).toEqual(
       Object.keys(runStepResultSchema.shape)
-        .filter((key) => !['sessionRef', 'verdict', 'findings'].includes(key))
+        .filter((key) => !['sessionRef', 'usage', 'verdict', 'findings'].includes(key))
         .sort(),
     );
   });
@@ -96,7 +96,7 @@ describe('the structured result JSON Schema (--json-schema)', () => {
     const review = JSON.parse(REVIEW_RESULT_JSON_SCHEMA) as { properties: object };
     expect(Object.keys(review.properties).sort()).toEqual(
       Object.keys(runStepResultSchema.shape)
-        .filter((key) => key !== 'sessionRef')
+        .filter((key) => key !== 'sessionRef' && key !== 'usage')
         .sort(),
     );
   });

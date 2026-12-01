@@ -575,13 +575,23 @@ export class FakeRunner implements Runner {
   }
 }
 
-/** The result with the fake agent's session reference. */
+/** The figures every fake step reports, for a model that has a list price. */
+export const FAKE_USAGE = {
+  model: 'claude-sonnet-5-5',
+  inputTokens: 1200,
+  outputTokens: 300,
+  cacheReadTokens: 800,
+  cacheWriteTokens: 0,
+} as const;
+
+/** The result with the fake agent's session reference and the fake step's Token usage. */
 function withSession(run: StartRunStepInput['run'], result: RunStepResult): RunStepResult {
   const sessionRef = fakeSessionRef(run.runId, run.phase?.position);
+  const usage = { ...FAKE_USAGE };
   // A Phase's result says which Phase it is, so the next Phase can be seen to be told it.
   return run.phase !== undefined && result.outcome === 'done'
-    ? { ...result, summary: `${result.summary} (Phase ${run.phase.itemId})`, sessionRef }
-    : { ...result, sessionRef };
+    ? { ...result, summary: `${result.summary} (Phase ${run.phase.itemId})`, sessionRef, usage }
+    : { ...result, sessionRef, usage };
 }
 
 function done(): RunStepResult {

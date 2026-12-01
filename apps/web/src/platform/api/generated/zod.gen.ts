@@ -844,6 +844,17 @@ export const zRunMessageOutput = z.object({
     at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/)
 });
 
+export const zRunUsageOutput = z.object({
+    inputTokens: z.int().gte(0).lte(9007199254740991),
+    outputTokens: z.int().gte(0).lte(9007199254740991),
+    cacheReadTokens: z.int().gte(0).lte(9007199254740991),
+    cacheWriteTokens: z.int().gte(0).lte(9007199254740991),
+    estimatedCostUsd: z.number().gte(0).nullable(),
+    complete: z.boolean(),
+    costComplete: z.boolean(),
+    pricesAsOf: z.string().nullable()
+});
+
 export const zRunOutput = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
     projectId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -922,7 +933,8 @@ export const zRunOutput = z.object({
     failingChecks: z.array(z.string()).optional(),
     question: zRunQuestionOutput.optional(),
     waiting: zRunWaitingOutput.optional(),
-    messages: z.array(zRunMessageOutput).optional()
+    messages: z.array(zRunMessageOutput).optional(),
+    usage: zRunUsageOutput.nullable()
 });
 
 export const zRunListOutput = z.array(zRunOutput);

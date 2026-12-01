@@ -18,6 +18,7 @@ import {
   summarizeChecks,
   taskSummary,
 } from './run-presentation';
+import { RunUsageInline } from './run-usage';
 
 /**
  * The pass or fail marker next to a pull request's state, from the stored summary of its Pull
@@ -134,6 +135,7 @@ export function RunRows({ runs, now, label, projectNames }: RunRowsProps) {
                   <ChecksMarker pullRequest={run.pullRequest} />
                 </span>
               ) : null}
+              <RunUsageInline usage={run.usage} />
               {run.followUps > 0 ? (
                 // The Run has had Follow-ups.
                 <span>

@@ -56,6 +56,43 @@ describe('the overdue-step rule', () => {
   });
 });
 
+describe('the steps without figures a sweep leaves', () => {
+  const limits = { stepMinutes: 60, maxSteps: 5, waitingDays: 14, maxTotalSteps: 20 };
+
+  it('counts the step under way of a Run the overdue sweep times out, and nothing else', () => {
+    const rule = OverdueStepRule.at(NOW, 5);
+    const run = (state: 'running' | 'preparing', minutes: number | null) => ({
+      state,
+      stepStartedAt: minutes === null ? null : ago(minutes * 60),
+      limits,
+    });
+    expect(rule.leavesStepWithoutFigures(run('running', 66))).toBe(true);
+    expect(rule.leavesStepWithoutFigures(run('running', 10))).toBe(false);
+    expect(rule.leavesStepWithoutFigures(run('running', null))).toBe(false);
+    expect(rule.leavesStepWithoutFigures(run('preparing', 9999))).toBe(false);
+  });
+
+  it('counts the step under way of a Run the lost-worker sweep fails, and nothing else', () => {
+    const rule = LostWorkerRule.at(NOW, 60);
+    const run = (
+      state: 'running' | 'preparing' | 'failed',
+      stepMinutes: number | null,
+      heartbeat = 61,
+    ) => ({
+      state,
+      claimedBy: 'w',
+      heartbeatAt: ago(heartbeat),
+      stepStartedAt: stepMinutes === null ? null : ago(stepMinutes * 60),
+    });
+    expect(rule.leavesStepWithoutFigures(run('running', 5))).toBe(true);
+    expect(rule.leavesStepWithoutFigures(run('running', 5, 10))).toBe(false);
+    expect(rule.leavesStepWithoutFigures(run('running', null))).toBe(false);
+    expect(rule.leavesStepWithoutFigures(run('preparing', null))).toBe(false);
+    // A failed delivery retry has no step under way.
+    expect(rule.leavesStepWithoutFigures(run('failed', 5))).toBe(false);
+  });
+});
+
 describe('the long-wait rule', () => {
   const limits = { stepMinutes: 60, maxSteps: 5, waitingDays: 14, maxTotalSteps: 20 };
   const waiting = (days: number) => ({

@@ -304,6 +304,7 @@ describe.skipIf(process.platform !== 'linux')('CodexRunner with the stub CLI (Li
       outcome: 'done',
       summary: 'Added the store on PostgreSQL.',
       sessionRef: 'session-77',
+      usage: expect.objectContaining({ inputTokens: expect.any(Number) }),
     });
     const second = calls()[1]!;
     expect(second.argv.slice(-3)).toEqual(['resume', 'session-77', '-']);

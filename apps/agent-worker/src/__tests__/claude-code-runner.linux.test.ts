@@ -292,6 +292,7 @@ describe.skipIf(process.platform !== 'linux')('ClaudeCodeRunner with the stub CL
       outcome: 'done',
       summary: 'Added the store on PostgreSQL.',
       sessionRef: 'session-77',
+      usage: expect.objectContaining({ inputTokens: expect.any(Number) }),
     });
     const second = calls()[1]!.argv;
     expect(second.slice(0, 4)).toEqual([

@@ -52,6 +52,8 @@ import {
   runStatesRequestSchema,
   runStatesResponseSchema,
   runStepResultSchema,
+  REPORTED_COST_USD_MAX,
+  TOKEN_COUNT_MAX,
   PROVIDER_NAMES,
   PROVIDERS,
   providerSwitchesSchema,
@@ -845,6 +847,61 @@ describe('structured result of a Run step', () => {
         checks: [{ name: 'x', result: 'green' }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('the Token usage of a Run step', () => {
+  const usage = {
+    model: 'claude-sonnet-4-5',
+    inputTokens: 1200,
+    outputTokens: 300,
+    cacheReadTokens: 800,
+    cacheWriteTokens: 0,
+  };
+  const valid = (value: unknown) =>
+    runStepResultSchema.safeParse({ outcome: 'done', summary: 'Done.', usage: value }).success;
+
+  it('is optional, and a report without it stays valid', () => {
+    expect(runStepResultSchema.safeParse({ outcome: 'done', summary: 'Done.' }).success).toBe(true);
+    expect(valid(usage)).toBe(true);
+    expect(valid({ ...usage, reportedCostUsd: 0.0123 })).toBe(true);
+  });
+
+  it('refuses a negative, fractional, non-numeric or oversized count', () => {
+    expect(valid({ ...usage, inputTokens: -1 })).toBe(false);
+    expect(valid({ ...usage, outputTokens: 1.5 })).toBe(false);
+    expect(valid({ ...usage, cacheReadTokens: '12' })).toBe(false);
+    expect(valid({ ...usage, cacheWriteTokens: null })).toBe(false);
+    expect(valid({ ...usage, inputTokens: TOKEN_COUNT_MAX })).toBe(true);
+    expect(valid({ ...usage, inputTokens: TOKEN_COUNT_MAX + 1 })).toBe(false);
+    expect(valid({ ...usage, outputTokens: Number.POSITIVE_INFINITY })).toBe(false);
+  });
+
+  it('bounds the CLI cost as a non-negative decimal', () => {
+    expect(valid({ ...usage, reportedCostUsd: -0.01 })).toBe(false);
+    expect(valid({ ...usage, reportedCostUsd: '0.1' })).toBe(false);
+    expect(valid({ ...usage, reportedCostUsd: Number.NaN })).toBe(false);
+    expect(valid({ ...usage, reportedCostUsd: REPORTED_COST_USD_MAX })).toBe(true);
+    expect(valid({ ...usage, reportedCostUsd: REPORTED_COST_USD_MAX + 0.01 })).toBe(false);
+  });
+
+  it('says whether the counts are the step own or the session running total', () => {
+    expect(valid({ ...usage, scope: 'step' })).toBe(true);
+    expect(valid({ ...usage, scope: 'session' })).toBe(true);
+    expect(valid({ ...usage, scope: 'thread' })).toBe(false);
+    expect(valid(usage)).toBe(true);
+  });
+
+  it('needs a short printable model and every count', () => {
+    expect(valid({ ...usage, model: '' })).toBe(false);
+    expect(valid({ ...usage, model: 'm'.repeat(128) })).toBe(true);
+    expect(valid({ ...usage, model: 'm'.repeat(129) })).toBe(false);
+    expect(valid({ ...usage, model: 'two' + String.fromCharCode(10) + 'lines' })).toBe(false);
+    expect(valid({ ...usage, model: 'tab' + String.fromCharCode(9) + 'here' })).toBe(false);
+    const { cacheWriteTokens: _missing, ...partial } = usage;
+    void _missing;
+    expect(valid(partial)).toBe(false);
+    expect(valid({ ...usage, extra: 1 })).toBe(false);
   });
 });
 

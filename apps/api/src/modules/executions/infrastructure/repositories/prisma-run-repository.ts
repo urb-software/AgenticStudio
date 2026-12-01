@@ -19,6 +19,7 @@ import type {
   RunPhaseState,
   RunPhaseVerdict,
 } from '../../domain/value-objects/run-phase.js';
+import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
   RUN_CANCELLED_BY,
@@ -47,7 +48,9 @@ import type {
   RunRepository,
   RunStepView,
   RunsSummary,
+  PreviousSessionTotals,
   RunStateView,
+  StepUsageTotals,
 } from '../../domain/repositories/run-repository.js';
 
 /** A list of Runs never reads the agent's instructions. */
@@ -80,6 +83,8 @@ const LIST_FIELDS = {
   workflowSendBacks: true,
   sendBacksUsed: true,
   sendBackReview: true,
+  usageTracked: true,
+  stepsWithoutFigures: true,
   phasePending: true,
   checkpointItem: true,
   workflowEnded: true,
@@ -214,6 +219,8 @@ interface RunRow {
   workflowSendBacks: number | null;
   sendBacksUsed: number;
   sendBackReview: number | null;
+  usageTracked: boolean;
+  stepsWithoutFigures: number;
   phasePending: boolean;
   checkpointItem: number | null;
   workflowEnded: boolean;
@@ -341,6 +348,17 @@ const HOLDS_PLACE = Prisma.sql`(a.state IN (${PLACE_STATES})
   OR (a.state = 'failed' AND a.claimed_by IS NOT NULL)
   OR (a.state = 'queued' AND (a.has_session OR a.phase_pending) AND NOT a.follow_up_queued))`;
 
+function sessionColumns(totals: StepUsageCounts | undefined) {
+  return totals === undefined
+    ? {}
+    : {
+        sessionInputTokens: totals.inputTokens,
+        sessionOutputTokens: totals.outputTokens,
+        sessionCacheReadTokens: totals.cacheReadTokens,
+        sessionCacheWriteTokens: totals.cacheWriteTokens,
+      };
+}
+
 function workingCopyColumns(workingCopy: RunWorkingCopy | null | undefined) {
   return workingCopy
     ? {
@@ -436,6 +454,8 @@ function toRun(row: RunRow): Run {
     workflowEnded: row.workflowEnded,
     sendBacksUsed: row.sendBacksUsed,
     sendBackReview: row.sendBackReview,
+    usageTracked: row.usageTracked,
+    stepsWithoutFigures: row.stepsWithoutFigures,
     task: row.task,
     state: row.state as RunState,
     startCommit: row.startCommit,
@@ -628,6 +648,9 @@ const CHANGED_COLUMNS: {
   workflowEnded: (workflowEnded) => ({ workflowEnded: workflowEnded! }),
   sendBacksUsed: (sendBacksUsed) => ({ sendBacksUsed: sendBacksUsed! }),
   sendBackReview: (sendBackReview) => ({ sendBackReview: sendBackReview! }),
+  // Set once when the Run is added.
+  usageTracked: () => ({}),
+  stepsWithoutFigures: (count) => ({ stepsWithoutFigures: count! }),
   // Saved on the Phases.
   phaseUpdates: () => ({}),
 };
@@ -724,6 +747,84 @@ export class PrismaRunRepository implements RunRepository {
       select: RUN_FIELDS,
     });
     return toRun(row);
+  }
+
+  async usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>> {
+    const totals = new Map<string, StepUsageTotals>();
+    if (runIds.length === 0) return totals;
+    const rows = await this.db.$queryRaw<
+      {
+        run_id: string;
+        steps: number;
+        steps_with_figures: number;
+        steps_with_cost: number;
+        input_tokens: number;
+        output_tokens: number;
+        cache_read_tokens: number;
+        cache_write_tokens: number;
+        cost_micro_usd: number;
+        prices_as_of: string | null;
+      }[]
+    >`
+      SELECT run_id,
+        COUNT(*)::float8 AS steps,
+        COUNT(usage_model)::float8 AS steps_with_figures,
+        COUNT(cost_micro_usd)::float8 AS steps_with_cost,
+        COALESCE(SUM(usage_input_tokens), 0)::float8 AS input_tokens,
+        COALESCE(SUM(usage_output_tokens), 0)::float8 AS output_tokens,
+        COALESCE(SUM(usage_cache_read_tokens), 0)::float8 AS cache_read_tokens,
+        COALESCE(SUM(usage_cache_write_tokens), 0)::float8 AS cache_write_tokens,
+        COALESCE(SUM(cost_micro_usd), 0)::float8 AS cost_micro_usd,
+        to_char(MAX(prices_as_of), 'YYYY-MM-DD') AS prices_as_of
+      FROM run_steps
+      WHERE run_id = ANY(${[...runIds]}::uuid[])
+      GROUP BY run_id`;
+    for (const row of rows) {
+      totals.set(row.run_id, {
+        steps: row.steps,
+        stepsWithFigures: row.steps_with_figures,
+        stepsWithCost: row.steps_with_cost,
+        inputTokens: row.input_tokens,
+        outputTokens: row.output_tokens,
+        cacheReadTokens: row.cache_read_tokens,
+        cacheWriteTokens: row.cache_write_tokens,
+        costMicroUsd: row.cost_micro_usd,
+        pricesAsOf: row.prices_as_of,
+      });
+    }
+    return totals;
+  }
+
+  async previousSessionTotals(runId: string): Promise<PreviousSessionTotals> {
+    const run = await this.db.run.findUnique({
+      where: { id: runId },
+      select: { currentPhase: true },
+    });
+    if (!run) return { found: false, totals: null };
+    const step = await this.db.runStep.findFirst({
+      where: { runId, phase: { position: run.currentPhase } },
+      orderBy: { index: 'desc' },
+      select: {
+        sessionInputTokens: true,
+        sessionOutputTokens: true,
+        sessionCacheReadTokens: true,
+        sessionCacheWriteTokens: true,
+      },
+    });
+    if (!step) return { found: false, totals: null };
+    // A CHECK keeps the four set together.
+    const set = step.sessionInputTokens !== null;
+    return {
+      found: true,
+      totals: set
+        ? {
+            inputTokens: step.sessionInputTokens!,
+            outputTokens: step.sessionOutputTokens!,
+            cacheReadTokens: step.sessionCacheReadTokens!,
+            cacheWriteTokens: step.sessionCacheWriteTokens!,
+          }
+        : null,
+    };
   }
 
   async findById(id: string): Promise<Run | null> {
@@ -844,7 +945,8 @@ export class PrismaRunRepository implements RunRepository {
   async timeOutOverdueSteps(now: Date, graceMinutes: number): Promise<number> {
     return this.db.$executeRaw`
       UPDATE runs
-      SET state = 'timed_out', claimed_by = NULL, heartbeat_at = NULL, finished_at = ${now}
+      SET state = 'timed_out', claimed_by = NULL, heartbeat_at = NULL, finished_at = ${now},
+        steps_without_figures = steps_without_figures + 1
       WHERE state = 'running'
         AND step_started_at + make_interval(mins => limit_step_minutes + ${graceMinutes}::int)
             < ${now}::timestamptz`;
@@ -983,6 +1085,20 @@ export class PrismaRunRepository implements RunRepository {
           index: step.index,
           kind: step.kind,
           result: step.result as Prisma.InputJsonValue,
+          ...sessionColumns(step.usage?.sessionTotals ?? step.sessionTotals),
+          ...(step.usage === undefined
+            ? {}
+            : {
+                usageModel: step.usage.model,
+                usageInputTokens: step.usage.inputTokens,
+                usageOutputTokens: step.usage.outputTokens,
+                usageCacheReadTokens: step.usage.cacheReadTokens,
+                usageCacheWriteTokens: step.usage.cacheWriteTokens,
+                costMicroUsd:
+                  step.usage.costMicroUsd === null ? null : BigInt(step.usage.costMicroUsd),
+                costSource: step.usage.costSource,
+                pricesAsOf: step.usage.pricesAsOf === null ? null : new Date(step.usage.pricesAsOf),
+              }),
         },
       });
     }
@@ -1099,6 +1215,11 @@ export class PrismaRunRepository implements RunRepository {
     now: Date,
   ): Promise<number> {
     return inTransaction(this.db, async (tx) => {
+      // A step that was running when its worker was lost never reported its figures.
+      await tx.$executeRaw`
+        UPDATE runs SET steps_without_figures = steps_without_figures + 1
+        WHERE state = 'running' AND step_started_at IS NOT NULL
+          AND heartbeat_at < ${staleBefore}::timestamptz`;
       const held = await tx.run.updateMany({
         where: { state: { in: [...CLAIMED_RUN_STATES] }, heartbeatAt: { lt: staleBefore } },
         data: {

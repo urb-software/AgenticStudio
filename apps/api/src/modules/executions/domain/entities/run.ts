@@ -62,6 +62,8 @@ import type { RunPhaseState, RunPhaseVerdict } from '../value-objects/run-phase.
 import type { RunPhaseView } from '../value-objects/run-phase-view.js';
 import type { RunWaiting } from '../value-objects/run-waiting.js';
 import { RunWorkflow } from '../value-objects/run-workflow.js';
+import type { RunUsageRecording } from '../value-objects/run-usage-recording.js';
+import { StepInProgress } from '../value-objects/step-in-progress.js';
 import { RunStep } from './run-step.js';
 
 type RunPatch = Partial<
@@ -312,6 +314,14 @@ export class Run {
         state: ended ? (this.lifecycle.state === 'succeeded' ? 'done' : 'failed') : phase.state,
       };
     });
+  }
+
+  /** Whether the Run records Token usage and how many Run steps stopped without figures. */
+  get usageRecording(): RunUsageRecording {
+    return {
+      tracked: this.progress.usageTracked,
+      stepsWithoutFigures: this.progress.stepsWithoutFigures,
+    };
   }
 
   /** The Phase a claim or a report is about. */
@@ -1124,7 +1134,13 @@ export class Run {
     // The Run creates its step: the step cannot exist without the Run, and the number and the
     // limit above are the Run's to check from `stepCount`, so no other step is loaded for them.
     const pending = CHANGES.get(this)!;
-    const created = RunStep.create({ index, kind: step.kind, result: step.result });
+    const created = RunStep.create({
+      index,
+      kind: step.kind,
+      result: step.result,
+      usage: step.usage,
+      sessionTotals: step.sessionTotals,
+    });
     pending.steps = [...(pending.steps ?? []), created];
     if (step.question) this.append({ kind: 'question', question: step.question, at: now });
     this.apply({
@@ -1563,6 +1579,18 @@ export class Run {
    * Records the patch as what the store saves: only the fields an operation changed are written.
    */
   private apply(patch: RunPatch): void {
+    // A step that was running when the Run ended without a result never reported its figures.
+    if (
+      patch.state !== undefined &&
+      FAILED_END_STATES.includes(patch.state) &&
+      StepInProgress.of({
+        state: this.lifecycle.state,
+        stepStartedAt: this.progress.stepStartedAt,
+      }).isUnderWay &&
+      patch.stepsWithoutFigures === undefined
+    ) {
+      patch = { ...patch, stepsWithoutFigures: this.progress.stepsWithoutFigures + 1 };
+    }
     Object.assign(this, {
       lifecycle: this.lifecycle.with(patch),
       delivery: this.delivery.with(patch),

@@ -240,6 +240,17 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         // No Run step and no Follow-up yet.
         steps: { used: 0, usedInPart: 0 },
         followUps: 0,
+        // Recorded from the start: nothing used yet, nothing missing.
+        usage: {
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+          estimatedCostUsd: null,
+          complete: true,
+          costComplete: true,
+          pricesAsOf: null,
+        },
         // The conversation starts with the Task.
         messages: [
           {

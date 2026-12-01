@@ -227,6 +227,29 @@ export const runPhaseResponseSchema = z
   })
   .meta({ id: 'RunPhase' });
 
+/** The Token usage of a Run and its Estimated cost; numbers only. */
+export const runUsageResponseSchema = z
+  .object({
+    inputTokens: z.int().min(0).describe('Input tokens that were not read from the cache.'),
+    outputTokens: z.int().min(0),
+    cacheReadTokens: z.int().min(0),
+    cacheWriteTokens: z.int().min(0),
+    estimatedCostUsd: z
+      .number()
+      .min(0)
+      .nullable()
+      .describe(
+        'The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has.',
+      ),
+    complete: z.boolean().describe('Every Run step of the Run reported its figures.'),
+    costComplete: z.boolean().describe('Complete, and every Run step has a cost.'),
+    pricesAsOf: z
+      .string()
+      .nullable()
+      .describe('The newest date of the price table used (YYYY-MM-DD); null when none was used.'),
+  })
+  .meta({ id: 'RunUsage' });
+
 export const runResponseSchema = z
   .object({
     id: z.uuid(),
@@ -363,6 +386,9 @@ export const runResponseSchema = z
      * `question` out.
      */
     messages: z.array(runMessageResponseSchema).optional(),
+    usage: runUsageResponseSchema
+      .nullable()
+      .describe('The Run steps added up; null for a Run started before Token usage was recorded.'),
   })
   .meta({ id: 'Run' });
 
@@ -481,6 +507,7 @@ export function toRunResponse(
     resumable: boolean;
     question: { text: string; options?: string[]; recommendation?: string } | null;
     waiting: RunWaiting | null;
+    usage: z.infer<typeof runUsageResponseSchema> | null;
     messages: (
       | {
           kind: 'question';
@@ -653,6 +680,7 @@ export function toRunResponse(
           },
         }
       : {}),
+    usage: run.usage === null ? null : { ...run.usage },
     messages: [
       { role: 'operator', kind: 'task', text: run.task, at: run.createdAt.toISOString() },
       ...run.messages.map((message) =>

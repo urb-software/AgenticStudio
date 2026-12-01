@@ -226,6 +226,7 @@ describe('CodexRunner at the spawn boundary', () => {
       pullRequest: { title: 'Add a health check', body: 'Assumption: GET /health.' },
       checks: [{ name: 'npm test', result: 'passed' }],
       sessionRef: THREAD,
+      usage: expect.objectContaining({ inputTokens: expect.any(Number) }),
     });
   });
 
@@ -587,6 +588,7 @@ describe('CodexRunner at the spawn boundary', () => {
       outcome: 'done',
       summary: 'Added the store on PostgreSQL.',
       sessionRef: THREAD,
+      usage: expect.objectContaining({ inputTokens: expect.any(Number) }),
     });
   });
 

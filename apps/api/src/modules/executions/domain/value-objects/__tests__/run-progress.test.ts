@@ -17,6 +17,8 @@ describe('RunProgress', () => {
       waitingSince: null,
       lastActivityAt: NOW,
       limits: LIMITS,
+      usageTracked: true,
+      stepsWithoutFigures: 0,
     });
     expect(progress.limits).not.toBe(LIMITS);
   });

@@ -791,6 +791,10 @@ export type RunOutput = {
      */
     waiting?: RunWaitingOutput;
     messages?: Array<RunMessageOutput>;
+    /**
+     * The Run steps added up; null for a Run started before Token usage was recorded.
+     */
+    usage: RunUsageOutput | null;
 };
 
 export type RunAgentOutput = {
@@ -1061,6 +1065,32 @@ export type RunPartEndOutput = {
     state: 'succeeded' | 'failed' | 'cancelled' | 'timed_out';
     failureCode?: 'provider_disabled' | 'preparation_failed' | 'agent_failed' | 'usage_limit' | 'worker_lost' | 'delivery_failed' | 'step_limit' | 'agent_folder_unavailable' | 'agent_folder_invalid' | 'model_not_allowed' | 'model_refused' | 'skills_unusable' | 'unknown';
     delivery?: 'none' | 'delivered' | 'failed';
+};
+
+export type RunUsageOutput = {
+    /**
+     * Input tokens that were not read from the cache.
+     */
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    /**
+     * The estimate in USD at the Provider list price, or the CLI own figure; the sum of the Run steps that have a cost; null when none has.
+     */
+    estimatedCostUsd: number | null;
+    /**
+     * Every Run step of the Run reported its figures.
+     */
+    complete: boolean;
+    /**
+     * Complete, and every Run step has a cost.
+     */
+    costComplete: boolean;
+    /**
+     * The newest date of the price table used (YYYY-MM-DD); null when none was used.
+     */
+    pricesAsOf: string | null;
 };
 
 export type RunListOutput = Array<RunOutput>;

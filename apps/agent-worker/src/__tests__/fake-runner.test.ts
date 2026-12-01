@@ -77,6 +77,22 @@ describe('fakeScenarioOf', () => {
 });
 
 describe('FakeRunner', () => {
+  it('reports the same Token usage of a model with a list price for every step', async () => {
+    const first = await start('Add a feature');
+    const asked = await start('[fake:question]');
+
+    for (const { result } of [first, asked]) {
+      expect(result.usage).toEqual({
+        model: 'claude-sonnet-5-5',
+        inputTokens: 1200,
+        outputTokens: 300,
+        cacheReadTokens: 800,
+        cacheWriteTokens: 0,
+      });
+      expect(runStepResultSchema.safeParse(result).success).toBe(true);
+    }
+  });
+
   it('succeeds with a valid done result after streaming a message, a command and output', async () => {
     const { events, result } = await start('Add a feature');
 

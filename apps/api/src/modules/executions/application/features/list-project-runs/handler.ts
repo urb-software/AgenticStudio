@@ -44,6 +44,9 @@ export class ListProjectRunsHandler {
     if (startPoint.status === 'project_not_found') throw new RunProjectNotFoundError();
     const runs = await this.runs.listByProjectNewestFirst(input.projectId);
     const prepared = await this.preparedFollowUps.findRunIdsAmong(runs.map((run) => run.id));
-    return runs.map((run) => runView(run, { preparedFollowUp: prepared.has(run.id) }));
+    const usage = await this.runs.usageTotals(runs.map((run) => run.id));
+    return runs.map((run) =>
+      runView(run, { preparedFollowUp: prepared.has(run.id), usage: usage.get(run.id) }),
+    );
   }
 }

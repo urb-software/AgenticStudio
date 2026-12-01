@@ -16,6 +16,20 @@ import type { RunState } from '../domain/value-objects/run-state.js';
 import type { RunWaiting } from '../domain/value-objects/run-waiting.js';
 import type { PullRequestState } from '../domain/value-objects/pull-request-state.js';
 import type { RunWorkingCopy } from '../domain/value-objects/run-working-copy.js';
+import { RunUsage } from '../domain/value-objects/run-usage.js';
+import type { StepUsageTotals } from '../domain/repositories/run-repository.js';
+
+/** A Run's Token usage as the operator sees it. */
+export interface RunUsageView {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  estimatedCostUsd: number | null;
+  complete: boolean;
+  costComplete: boolean;
+  pricesAsOf: string | null;
+}
 
 /** A Run as the queries and commands that show it report it: what the operator may see of it. */
 export interface RunView {
@@ -76,12 +90,16 @@ export interface RunView {
   waiting: RunWaiting | null;
   /** Empty in a list of Runs. */
   messages: RunMessage[];
+  /** Token usage and Estimated cost of every Run step; `null` for a Run that never recorded it. */
+  usage: RunUsageView | null;
 }
 
 export interface RunViewFacts {
   /** Unknown (`undefined`) in a list: the worker is then not treated as disconnected. */
   workerConnected?: boolean;
   preparedFollowUp: boolean;
+  /** What the Run's stored steps add up to; `undefined` for a Run without a stored step. */
+  usage?: StepUsageTotals | undefined;
 }
 
 export function runView(run: Run, facts: RunViewFacts): RunView {
@@ -140,5 +158,22 @@ export function runView(run: Run, facts: RunViewFacts): RunView {
     question: run.openQuestion,
     waiting: run.waiting,
     messages: [...run.conversation.messages],
+    usage: runUsageView(RunUsage.of(run.usageRecording, facts.usage)),
+  };
+}
+
+/** `null` for a Run that never recorded Token usage. */
+function runUsageView(usage: RunUsage): RunUsageView | null {
+  if (!usage.isRecorded) return null;
+  const { totals } = usage;
+  return {
+    inputTokens: totals.inputTokens,
+    outputTokens: totals.outputTokens,
+    cacheReadTokens: totals.cacheReadTokens,
+    cacheWriteTokens: totals.cacheWriteTokens,
+    estimatedCostUsd: usage.estimatedCostUsd,
+    complete: usage.isComplete,
+    costComplete: usage.isCostComplete,
+    pricesAsOf: totals.pricesAsOf,
   };
 }

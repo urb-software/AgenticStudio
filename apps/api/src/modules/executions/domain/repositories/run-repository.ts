@@ -49,8 +49,44 @@ export interface RunStepView {
   reportedAt: Date;
 }
 
+/** What the stored Run steps of one Run add up to. */
+export interface StepUsageTotals {
+  steps: number;
+  stepsWithFigures: number;
+  stepsWithCost: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costMicroUsd: number;
+  /** The newest price table date among the steps priced by a table; `null` for none. */
+  pricesAsOf: string | null;
+}
+
+/** The session total the latest step of a Run's current Phase left behind. */
+export interface PreviousSessionTotals {
+  /** Whether the Phase has a stored step. */
+  found: boolean;
+  /** `null` when that step has no session total (it reported none, or no figures). */
+  totals: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+  } | null;
+}
+
 export interface RunRepository {
   add(run: Run): Promise<Run>;
+
+  /**
+   * What the stored Run steps of each Run add up to, in one query for all the ids. A Run without
+   * a stored step is left out of the map.
+   */
+  usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>>;
+
+  /** For a step that resumes the session of the Run's current Phase: what the step before left. */
+  previousSessionTotals(runId: string): Promise<PreviousSessionTotals>;
 
   findById(id: string): Promise<Run | null>;
 
