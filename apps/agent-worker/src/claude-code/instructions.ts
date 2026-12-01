@@ -190,7 +190,7 @@ export function untrustedSentence(what: string, marker: string): string {
 
 /** A finding as one plain line: where it says it is, then its text, with no line breaks. */
 export function findingLine(finding: { text: string; file?: string; line?: number }): string {
-  const flat = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  const flat = (text: string) => text.replace(/\s*[\r\n\u0085\u2028\u2029]+\s*/g, ' ').trim();
   const where =
     finding.file === undefined
       ? ''
@@ -208,7 +208,7 @@ export function handOverSection(
   task: string,
   marker: string,
   notices: string[],
-  options: { findings?: boolean } = {},
+  options: { findingsInBlock?: boolean } = {},
 ): string {
   const previous = phase?.previous;
   const comment = phase?.checkpointComment;
@@ -216,7 +216,9 @@ export function handOverSection(
   const sentBack = asked !== undefined && asked.findings.length > 0;
   // The findings leave the block when the resumed turn's message carries them.
   const found =
-    sentBack && options.findings !== false ? asked.findings.map(findingLine).join('\n') : undefined;
+    sentBack && options.findingsInBlock !== false
+      ? asked.findings.map(findingLine).join('\n')
+      : undefined;
   if (
     phase === undefined ||
     (previous === undefined && comment === undefined && found === undefined && !sentBack)
@@ -447,7 +449,7 @@ export async function buildInstructions(
   files: RepositoryFiles,
   marker: string,
   roots: readonly string[] = PROJECT_INSTRUCTION_FILES,
-  options: { findings?: boolean } = {},
+  options: { findingsInBlock?: boolean } = {},
 ): Promise<Instructions> {
   const notices: string[] = [];
   const collected = await collect(files, notices, roots);

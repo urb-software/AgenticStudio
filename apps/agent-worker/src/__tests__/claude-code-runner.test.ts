@@ -16,7 +16,7 @@ import { join, posix } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AGENT_RESULT_JSON_SCHEMA, REVIEW_RESULT_JSON_SCHEMA } from '../agent-definition/index.js';
-import { CLAUDE_CODE_PASSED_VARIABLES } from '../claude-code/cli-options.js';
+import { CLAUDE_CODE_PASSED_VARIABLES, claudePrompt } from '../claude-code/cli-options.js';
 import { readGuardrailSettings } from '../claude-code/guardrails.js';
 import { ClaudeCodeRunner, probeClaudeCode } from '../claude-code/runner.js';
 import { DEFAULT_PROVIDER_BINARIES } from '../config.js';
@@ -426,7 +426,7 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
       text: `${index}: ${'y'.repeat(1900)}`,
     }));
 
-    await drain(
+    const { events } = await drain(
       runner().resume({
         ...base,
         run: {
@@ -450,6 +450,51 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
     const message = args[args.indexOf('-p') + 1]!;
     expect(new TextEncoder().encode(message).length).toBeLessThanOrEqual(8 * 1024 + 1500);
     expect(message).toContain('[... cut: the findings reached Studio');
+    const found = message.slice(
+      message.indexOf('(send-back 1 of 2):\n'),
+      message.indexOf('===== END feedc0de review findings'),
+    );
+    expect(
+      new TextEncoder().encode(found.slice(found.indexOf('\n') + 1).trimEnd()).length,
+    ).toBeLessThanOrEqual(8 * 1024);
+    expect(events).toContainEqual({
+      type: 'notice',
+      text: 'The findings of the review were cut at 8 KiB.',
+    });
+  });
+
+  it('keeps the findings in the instructions of a usage-limit or Answer resume inside a send-back round', async () => {
+    const base = input('Add a store');
+    const run = {
+      ...base.run,
+      kind: 'next_phase' as const,
+      phase: {
+        position: 0,
+        itemId: 'build',
+        count: 2,
+        final: false,
+        sendBack: {
+          round: 1,
+          limit: 2,
+          findings: [{ text: 'Add a test.', file: 'src/a.ts', line: 3 }],
+        },
+      },
+    };
+    for (const [reason, answer] of [
+      ['usage_limit', 'Continue.'],
+      ['answer', 'PostgreSQL'],
+    ] as const) {
+      spawn.mockImplementation(() => fakeChild(recording('resume')));
+
+      await drain(runner().resume({ ...base, run, answer, reason, sessionRef: SESSION }));
+
+      const args = spawn.mock.calls.at(-1)![1] as string[];
+      expect(args[args.indexOf('-p') + 1]).toBe(claudePrompt(reason, answer));
+      expect(args.join('\n')).not.toContain('Add a test.');
+      expect(readFileSync(join(runDir, 'instructions.md'), 'utf8')).toContain(
+        '- src/a.ts:3: Add a test.',
+      );
+    }
   });
 
   it('resumes a Follow-up with exactly the options of an answer, only the prompt worded for it', async () => {

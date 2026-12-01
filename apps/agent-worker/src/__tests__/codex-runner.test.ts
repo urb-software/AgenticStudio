@@ -451,6 +451,39 @@ describe('CodexRunner at the spawn boundary', () => {
     expect(answer.split('- src/a.ts:3: Add a test.')).toHaveLength(2);
   });
 
+  it('notes in the Run log that the findings of a send-back were cut at 8 KiB', async () => {
+    replaying('resume');
+    const base = input('Add a health check');
+    const many = Array.from({ length: 50 }, (_, index) => ({
+      text: `${index}: ${'y'.repeat(1900)}`,
+    }));
+
+    const { events } = await drain(
+      runner().resume({
+        ...base,
+        run: {
+          ...base.run,
+          kind: 'next_phase' as const,
+          phase: {
+            position: 0,
+            itemId: 'build',
+            count: 2,
+            final: false,
+            sendBack: { round: 1, limit: 2, findings: many },
+          },
+        },
+        answer: 'The review asked for changes.',
+        reason: 'send_back',
+        sessionRef: THREAD,
+      }),
+    );
+
+    expect(events).toContainEqual({
+      type: 'notice',
+      text: 'The findings of the review were cut at 8 KiB.',
+    });
+  });
+
   it('names the agent folder in the prompt and hands it to no option of the CLI', async () => {
     replaying('success');
     const agentDir = '/var/lib/studio-agent/runs/0b8e5c2d-1f3a-4d6e-9a7b-2c4d6e8f0a1b/agent';

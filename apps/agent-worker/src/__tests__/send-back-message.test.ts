@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handOverSection } from '../claude-code/instructions.js';
-import { hasFindings, sendBackMessage } from '../send-back-message.js';
+import { findingsOfTurn, sendBackMessage } from '../send-back-message.js';
 
 const MARKER = 'c0ffee12';
 const SENTENCE = 'The review asked for changes. Address each finding below, or say why not.';
@@ -72,10 +72,41 @@ describe('the message of a send-back', () => {
     expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(8 * 1024 + 1024);
   });
 
-  it('is for a round with findings only', () => {
-    expect(hasFindings(undefined)).toBe(false);
-    expect(hasFindings(asked([]))).toBe(false);
-    expect(hasFindings(asked([{ text: 'x' }]))).toBe(true);
+  it('collapses Unicode line separators in a finding to one line', () => {
+    const { text } = sendBackMessage({
+      sentence: SENTENCE,
+      asked: asked([{ text: 'one\u2028two\u2029three\u0085four' }]),
+      marker: MARKER,
+    });
+
+    expect(text).toContain('- one two three four\n');
+  });
+
+  it('pins the findings part at the 8 KiB bound exactly', () => {
+    const many = Array.from({ length: 50 }, (_, index) => ({
+      text: `${index}: ${'y'.repeat(1900)}`,
+    }));
+
+    const { text } = sendBackMessage({ sentence: SENTENCE, asked: asked(many), marker: MARKER });
+
+    const header = '(send-back 1 of 2):\n';
+    const part = text.slice(
+      text.indexOf(header) + header.length,
+      text.indexOf(`\n===== END ${MARKER} review findings`),
+    );
+    expect(new TextEncoder().encode(part).length).toBeLessThanOrEqual(8 * 1024);
+  });
+
+  it('is for the work Phase of a send-back round with findings only', () => {
+    const phase = { position: 0, itemId: 'build', count: 2, final: false };
+    const sent = { ...phase, sendBack: asked([{ text: 'x' }]) };
+
+    expect(findingsOfTurn('send_back', sent)).toEqual(sent.sendBack);
+    expect(findingsOfTurn('usage_limit', sent)).toBeUndefined();
+    expect(findingsOfTurn('answer', sent)).toBeUndefined();
+    expect(findingsOfTurn('send_back', phase)).toBeUndefined();
+    expect(findingsOfTurn('send_back', { ...phase, sendBack: asked([]) })).toBeUndefined();
+    expect(findingsOfTurn('send_back', undefined)).toBeUndefined();
   });
 
   it('leaves the findings out of the hand-over block when the message carries them', () => {
@@ -87,7 +118,9 @@ describe('the message of a send-back', () => {
       sendBack: asked([{ text: 'The endpoint has no test.' }]),
     };
 
-    const block = handOverSection(phase, 'Add a health check.', MARKER, [], { findings: false });
+    const block = handOverSection(phase, 'Add a health check.', MARKER, [], {
+      findingsInBlock: false,
+    });
 
     expect(block).toContain('Add a health check.');
     expect(block).toContain('What it found is in the message you resumed with.');

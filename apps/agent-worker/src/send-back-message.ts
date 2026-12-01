@@ -1,4 +1,9 @@
-import { cutToBytes, PHASE_HAND_OVER_MAX_BYTES, type RunPayload } from '@agentic-studio/contracts';
+import {
+  cutToBytes,
+  PHASE_HAND_OVER_MAX_BYTES,
+  type ResumeReason,
+  type RunPayload,
+} from '@agentic-studio/contracts';
 import { findingLine, untrustedSentence } from './claude-code/instructions.js';
 
 /** What the review found for the work Phase it sent back, as the claim carries it. */
@@ -13,9 +18,21 @@ export interface SendBackMessageInput {
   marker: string;
 }
 
-/** Whether a resumed turn of a send-back carries findings (a review that runs again does not). */
-export function hasFindings(asked: SendBackAsked | undefined): asked is SendBackAsked {
-  return asked !== undefined && asked.findings.length > 0;
+/** The Run-log notice when the findings did not fit. */
+export const FINDINGS_CUT_NOTICE = `The findings of the review were cut at ${PHASE_HAND_OVER_MAX_BYTES / 1024} KiB.`;
+
+/**
+ * What the review found, when this resumed turn is the work Phase of a send-back and so carries
+ * it in its message; `undefined` for any other turn (a usage-limit or Answer resume, a review).
+ */
+export function findingsOfTurn(
+  reason: ResumeReason,
+  phase: RunPayload['phase'],
+): SendBackAsked | undefined {
+  const asked = phase?.sendBack;
+  return reason === 'send_back' && asked !== undefined && asked.findings.length > 0
+    ? asked
+    : undefined;
 }
 
 /**
