@@ -230,7 +230,7 @@ export async function runSendBackPhase({ call, projectId }) {
   const followLog = await logOf(refused);
   for (const expected of [
     'fake runner: told by the review: FAKE_CHANGE.md:1: The fake review found a problem here.',
-    'fake runner: told by the review report: The fake review asks for changes.',
+    'fake runner: told by the review report: The fake review asks for changes. (Phase review)',
   ]) {
     assert(
       followLog.includes(expected),
