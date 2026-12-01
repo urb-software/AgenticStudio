@@ -3,6 +3,16 @@ import { cutToBytes, PHASE_HAND_OVER_MAX_BYTES, type RunPayload } from '@agentic
 /** What a send-back hands to the work Phase, as the claim carries it. */
 export type SendBackAsked = NonNullable<NonNullable<RunPayload['phase']>['sendBack']>;
 
+/**
+ * What a Follow-up hands to the work Phase: the same text as a send-back's, but no round, so a
+ * message can tell the two apart by whether it has one.
+ */
+export type FollowUpAsked = NonNullable<NonNullable<RunPayload['phase']>['followUp']>;
+
+/** What a review said, handed over by a send-back or by a Follow-up. */
+export type ReviewAsked =
+  SendBackAsked | (FollowUpAsked & { round?: undefined; limit?: undefined });
+
 const encoder = new TextEncoder();
 
 export function bytesOf(text: string): number {
@@ -55,12 +65,12 @@ export function reportText(report: string): string {
 }
 
 /** The report when the review wrote one that is not blank. */
-function reportOf(asked: SendBackAsked): string | undefined {
+function reportOf(asked: ReviewAsked): string | undefined {
   return asked.report === undefined || asked.report.trim() === '' ? undefined : asked.report;
 }
 
-/** What the review said in a send-back: the findings as lines, the report as indented lines. */
-export function reviewParts(asked: SendBackAsked): { findings?: string; report?: string } {
+/** What the review said in a send-back or a Follow-up: the findings as lines, the report as indented lines. */
+export function reviewParts(asked: ReviewAsked): { findings?: string; report?: string } {
   const report = reportOf(asked);
   return {
     ...(asked.findings.length === 0
@@ -70,9 +80,16 @@ export function reviewParts(asked: SendBackAsked): { findings?: string; report?:
   };
 }
 
-/** Whether a send-back has anything to tell the work Phase. */
-export function hasReview(asked: SendBackAsked | undefined): asked is SendBackAsked {
+/** Whether a send-back or a Follow-up has anything to tell the work Phase. */
+export function hasReview(asked: ReviewAsked | undefined): asked is ReviewAsked {
   return asked !== undefined && (asked.findings.length > 0 || reportOf(asked) !== undefined);
+}
+
+/** The label of the findings: a send-back says its round, a Follow-up what they are. */
+export function foundLabel(asked: ReviewAsked): string {
+  return asked.round === undefined
+    ? 'What the review found (open findings):'
+    : `What the review found (send-back ${asked.round} of ${asked.limit}):`;
 }
 
 const LIMIT_KIB = PHASE_HAND_OVER_MAX_BYTES / 1024;

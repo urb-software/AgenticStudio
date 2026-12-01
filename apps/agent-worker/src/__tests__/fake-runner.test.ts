@@ -635,6 +635,28 @@ describe('the fake runner in a send-back round', () => {
     );
   });
 
+  it('logs the findings and the report a Follow-up carries, without a round', () => {
+    const phase = { position: 0, itemId: 'build', count: 2, final: false };
+    const followUp = { findings: sendBack.findings, report: 'It is\nclose.' };
+
+    expect(fakePhaseLines({ phase: { ...phase, followUp } })).toEqual([
+      'fake runner: phase build (1/2)',
+      'fake runner: told by the review report: It is close.',
+      'fake runner: told by the review: src/a.ts:3: Add a test.',
+      'fake runner: told by the review: Rename it.',
+    ]);
+  });
+
+  it.each([
+    ['[fake-review:changes-once]', 'approved'],
+    ['[fake-review:approved]', 'approved'],
+    ['[fake-review:changes]', 'changes_requested'],
+  ])('lets the review run again in a Follow-up: %s gives %s', async (task, verdict) => {
+    const { result } = await resumed(task, reviewPhase, 'follow_up');
+
+    expect(result).toMatchObject({ outcome: 'done', verdict });
+  });
+
   it.each([
     ['[fake-review:changes-once]', 'changes-once'],
     ['[fake-review:changes]', 'changes'],

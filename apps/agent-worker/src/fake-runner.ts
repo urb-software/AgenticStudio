@@ -161,14 +161,15 @@ export function fakePhaseLines(run: Pick<StartRunStepInput['run'], 'phase'>): st
   if (phase.checkpointComment !== undefined) {
     lines.push(`fake runner: told by the operator: ${phase.checkpointComment}`);
   }
+  const asked = phase.sendBack ?? phase.followUp;
   if (phase.sendBack !== undefined) {
     lines.push(`fake runner: send-back round ${phase.sendBack.round} of ${phase.sendBack.limit}`);
-    if (phase.sendBack.report !== undefined) {
-      lines.push(
-        `fake runner: told by the review report: ${phase.sendBack.report.replace(/\s+/g, ' ')}`,
-      );
+  }
+  if (asked !== undefined) {
+    if (asked.report !== undefined) {
+      lines.push(`fake runner: told by the review report: ${asked.report.replace(/\s+/g, ' ')}`);
     }
-    for (const finding of phase.sendBack.findings) {
+    for (const finding of asked.findings) {
       const where =
         finding.file === undefined
           ? ''
@@ -536,6 +537,12 @@ export class FakeRunner implements Runner {
       );
     }
     if (answer.trim() === '') throw new AgentFailedError('The fake agent got no answer.');
+    if (run.phase?.kind === 'review' && reason === 'follow_up') {
+      // The review runs again in the Follow-up: `changes-once` is satisfied by now, `changes` never is.
+      return fakeReviewScenarioOf(run.task) === 'changes'
+        ? this.changesRequested()
+        : { outcome: 'done', summary: 'The fake review approved it.', verdict: 'approved' };
+    }
     if (reason === 'send_back') {
       if (run.phase?.kind === 'review') {
         // The review runs again: `changes-once` is satisfied by now, `changes` never is.
