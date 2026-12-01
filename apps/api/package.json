@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@agentic-studio/testing": "workspace:*",
-    "@nestjs/cli": "12.0.12",
+    "@nestjs/cli": "12.0.15",
     "@swc/core": "1.16.22",
     "@types/node": "24.19.2",
     "@types/supertest": "7.2.1",
