@@ -344,7 +344,7 @@ describe.each(PROVIDERS)(
       expect(handOverSection({ ...WORK, sendBack: undefined }, TASK, MARKER, [])).toBe('');
     });
 
-    it("follows Studio's own words in a resumed session, then the block", () => {
+    it("follows Studio's own words in a resumed session, then the block (no send-back findings)", () => {
       const block = handOverSection(WORK, TASK, MARKER, []);
 
       const text = codexAnswer('The review asked for changes.', 'send_back') + block;

@@ -109,7 +109,8 @@ describe('a Run that sends work back', () => {
       session: { sessionRef: 'session-0', reason: 'send_back' },
     });
     const { answer } = (handOut as { session: { answer: string } }).session;
-    expect(answer).toContain('review');
+    expect(answer).toContain('The review asked for changes.');
+    expect(answer).toContain('Address each finding below, or say in your result why you did not.');
     expect(answer).not.toContain('Wrong.');
   });
 

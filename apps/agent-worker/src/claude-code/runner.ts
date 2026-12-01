@@ -42,8 +42,10 @@ import {
   agentNotice,
   skillsNotice,
   buildInstructions,
+  PROJECT_INSTRUCTION_FILES,
   type RepositoryFiles,
 } from './instructions.js';
+import { FINDINGS_CUT_NOTICE, findingsOfTurn, sendBackMessage } from '../send-back-message.js';
 import {
   parseTreeListing,
   prepareRepoPlugin,
@@ -92,10 +94,22 @@ export class ClaudeCodeRunner implements Runner {
   }
 
   resume(input: ResumeRunStepInput): RunStep {
-    return this.step(input, claudePrompt(input.reason, input.answer), input.sessionRef);
+    // A send-back gives the agent what the review found in the message itself, as the other
+    // Provider does; the instructions file does not repeat it.
+    const asked = findingsOfTurn(input.reason, input.run.phase);
+    const message =
+      asked === undefined
+        ? claudePrompt(input.reason, input.answer)
+        : (marker: string) => sendBackMessage({ sentence: input.answer, asked, marker });
+    return this.step(input, message, input.sessionRef, asked !== undefined);
   }
 
-  private async *step(input: StartRunStepInput, prompt: string, sessionRef?: string): RunStep {
+  private async *step(
+    input: StartRunStepInput,
+    message: string | ((marker: string) => { text: string; cut: boolean }),
+    sessionRef?: string,
+    findingsInMessage = false,
+  ): RunStep {
     const { run, workspace, signal, processes } = input;
     // The dispatcher checked already; nothing is written for a provider that is off.
     this.options.cli.gate.assertEnabled(PROVIDER);
@@ -116,9 +130,13 @@ export class ClaudeCodeRunner implements Runner {
       { ...run, agentFolder: workspace.agentFolder ?? null, placedSkills: workspace.skills ?? [] },
       this.repositoryFiles(workspace, run.startCommit, signal),
       marker,
+      PROJECT_INSTRUCTION_FILES,
+      { findingsInBlock: !findingsInMessage },
     );
+    const sent = typeof message === 'string' ? undefined : message(marker);
     await writeFile(files.instructionsFile, instructions.text, { mode: 0o600 });
     for (const notice of instructions.notices) yield { type: 'notice', text: notice };
+    if (sent?.cut) yield { type: 'notice', text: FINDINGS_CUT_NOTICE };
     const plugin = await prepareRepoPlugin(
       files.pluginDir,
       this.repositoryTree(workspace, run.startCommit, signal),
@@ -130,7 +148,7 @@ export class ClaudeCodeRunner implements Runner {
     const guardrails = await prepareRunSettings(files.settingsFile, this.options.guardrails?.dir);
     signal.throwIfAborted();
     const args = claudeArguments({
-      prompt,
+      prompt: typeof message === 'string' ? message : sent!.text,
       allowedTools: guardrails.allowedTools,
       settingsFile: guardrails.settingsFile,
       instructionsFile: files.instructionsFile,
