@@ -80,10 +80,6 @@ export interface ClaimedPhase {
    * (untrusted text of the review before it), the review that runs again has neither.
    */
   sendBack?: { round: number; limit: number; findings: RunPhaseFinding[]; report?: string };
-  /**
-   * The Phase a Follow-up handed the open findings of the review that did not pass to, on its
-   * first turn of the part: the same untrusted text as a send-back's, without a round.
-   */
   followUp?: { findings: RunPhaseFinding[]; report?: string };
   instructions?: string;
   /** What the Phase before reported; only for a Phase after the first. */

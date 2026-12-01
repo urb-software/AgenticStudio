@@ -1,3 +1,4 @@
+// The resumed turn's message for a send-back and for a Follow-up that carries the open findings.
 import {
   PHASE_HAND_OVER_MAX_BYTES,
   type ResumeReason,

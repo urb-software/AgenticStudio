@@ -1159,13 +1159,13 @@ function failureOf(error: unknown): RunFailure {
 /** The log's notice where a Phase starts. */
 function phaseStartNotice(run: RunPayload, phase: NonNullable<RunPayload['phase']>): string {
   const handed = phase.followUp?.findings.length ?? 0;
-  const round =
+  const suffix =
     phase.sendBack !== undefined
       ? `, send-back round ${phase.sendBack.round} of ${phase.sendBack.limit}`
       : phase.followUp === undefined
         ? ''
         : `, carrying ${handed} open ${handed === 1 ? 'finding' : 'findings'}`;
-  return `Phase ${phase.itemId} (${phase.position + 1}/${phase.count}): agent ${run.agent.name}, ${PROVIDER_NAMES[run.provider]}${round}`;
+  return `Phase ${phase.itemId} (${phase.position + 1}/${phase.count}): agent ${run.agent.name}, ${PROVIDER_NAMES[run.provider]}${suffix}`;
 }
 
 /** The log's notice where a Phase ends, with its outcome. */

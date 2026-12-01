@@ -32,6 +32,10 @@ export const followUpRunRequestSchema = z
     path: ['reviewCommentIds'],
     error: 'Name the selected review comments with the source review_comments, and only then.',
   })
+  .refine((body) => body.source !== 'bring_up_to_date' || body.text !== '', {
+    path: ['text'],
+    error: 'Enter a Follow-up.',
+  })
   .meta({ id: 'FollowUpRunRequest' });
 
 export class FollowUpRunRequestDto extends createZodDto(followUpRunRequestSchema) {}

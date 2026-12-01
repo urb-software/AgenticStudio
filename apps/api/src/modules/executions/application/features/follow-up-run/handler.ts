@@ -11,11 +11,7 @@ import { RUN_TRANSACTIONS, type RunTransactions } from '../../ports/run-transact
 import { RunLookupRequests } from '../../run-lookup-requests.js';
 import { WORKER_LEASE, type WorkerLease } from '../../ports/worker-lease.js';
 import { WORKER_STATUS_STORE, type WorkerStatusStore } from '../../ports/worker-status-store.js';
-import {
-  EmptyFollowUpError,
-  NoOpenFindingsError,
-  RunNotFoundError,
-} from '../../../domain/errors/run-errors.js';
+import { RunNotFoundError } from '../../../domain/errors/run-errors.js';
 
 export interface FollowUpRunInput {
   runId: string;
@@ -79,11 +75,10 @@ export class FollowUpRunHandler {
                 null,
             }
           : source;
-      const findingsTo = this.findingsTarget(locked, source, includeOpenFindings);
-      if (text === '' && findingsTo === undefined && source !== 'bring_up_to_date') {
-        throw new EmptyFollowUpError();
-      }
-      const consumed = locked.followUp(text, now, facts, origin, findingsTo);
+      const consumed = locked.followUp(text, now, facts, origin, {
+        ...(includeOpenFindings === undefined ? {} : { include: includeOpenFindings }),
+        target: this.findingsTarget(locked),
+      });
       await repositories.runs.save(locked);
       if (consumed === 'review_comments') await repositories.reviewComments.discard(run.id);
       else if (consumed !== undefined)
@@ -101,23 +96,10 @@ export class FollowUpRunHandler {
       });
   }
 
-  /**
-   * The work Phase the open findings go to, from the Run as locked: the one its review would send
-   * work back to. `undefined` when none go along. Throws `NoOpenFindingsError`.
-   */
-  private findingsTarget(
-    run: Run,
-    source: FollowUpSource | undefined,
-    include: boolean | undefined,
-  ): number | undefined {
+  /** The work Phase the open findings would go to, or `null` when there are none or none can take them. */
+  private findingsTarget(run: Run): number | null {
     const open = run.openReview;
-    const wanted = include ?? (open !== null && source !== 'bring_up_to_date');
-    if (!wanted) return undefined;
-    const target =
-      open === null || run.workflow === null
-        ? null
-        : this.plans.workPhaseBefore(run.workflow.toData(), open.position);
-    if (target === null) throw new NoOpenFindingsError();
-    return target;
+    if (open === null || run.workflow === null) return null;
+    return this.plans.workPhaseBefore(run.workflow.toData(), open.position);
   }
 }

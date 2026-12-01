@@ -90,7 +90,10 @@ describe('the claims of a Follow-up that carries the open findings', () => {
 
   const followUp = (text: string, findingsTo: number | undefined) =>
     runs.change(runId, (run) => {
-      run.followUp(text, T0, AVAILABLE, undefined, findingsTo);
+      run.followUp(text, T0, AVAILABLE, undefined, {
+        include: findingsTo !== undefined,
+        target: findingsTo ?? null,
+      });
     });
 
   beforeEach(() => {

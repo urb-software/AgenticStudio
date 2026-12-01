@@ -20,6 +20,8 @@ import { ReviewCommentsNotLoadedError } from '../../../../domain/errors/run-erro
 import { FollowUpRunHandler } from '../../../../application/features/follow-up-run/handler.js';
 import { followUpRunRequestSchema, FollowUpRunRequestDto } from './schema.js';
 
+const NO_OPEN_FINDINGS = 'The run has no open findings of a review that did not pass.';
+
 @ApiTags('runs')
 @Controller('runs')
 export class FollowUpRunEndpoint {
@@ -67,16 +69,9 @@ export class FollowUpRunEndpoint {
         );
       }
       if (error instanceof NoOpenFindingsError) {
-        throw new FieldProblemException(
-          HttpStatus.UNPROCESSABLE_ENTITY,
-          'The run has no open findings of a review that did not pass.',
-          [
-            {
-              path: 'includeOpenFindings',
-              message: 'The run has no open findings of a review that did not pass.',
-            },
-          ],
-        );
+        throw new FieldProblemException(HttpStatus.UNPROCESSABLE_ENTITY, NO_OPEN_FINDINGS, [
+          { path: 'includeOpenFindings', message: NO_OPEN_FINDINGS },
+        ]);
       }
       if (error instanceof ReviewCommentsNotLoadedError) {
         throw new FieldProblemException(

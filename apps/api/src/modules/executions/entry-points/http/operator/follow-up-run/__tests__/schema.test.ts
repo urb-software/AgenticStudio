@@ -27,6 +27,14 @@ describe('the Follow-up request', () => {
     expect(followUpRunRequestSchema.safeParse({ text: '   ' }).success).toBe(true);
   });
 
+  it('refuses an empty text from a bring-up source: its note has its own endpoint', () => {
+    const empty = followUpRunRequestSchema.safeParse({ text: '', source: 'bring_up_to_date' });
+    expect(empty.success).toBe(false);
+    expect(
+      followUpRunRequestSchema.safeParse({ text: 'Mind it.', source: 'bring_up_to_date' }).success,
+    ).toBe(true);
+  });
+
   it('still bounds the text', () => {
     expect(followUpRunRequestSchema.safeParse({ text: 'a'.repeat(10_001) }).success).toBe(false);
   });

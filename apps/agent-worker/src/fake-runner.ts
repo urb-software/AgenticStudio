@@ -537,21 +537,14 @@ export class FakeRunner implements Runner {
       );
     }
     if (answer.trim() === '') throw new AgentFailedError('The fake agent got no answer.');
-    if (run.phase?.kind === 'review' && reason === 'follow_up') {
-      // The review runs again in the Follow-up: `changes-once` is satisfied by now, `changes` never is.
+    const rerun = reason === 'send_back' || reason === 'follow_up';
+    if (run.phase?.kind === 'review' && rerun) {
+      // The review runs again: `changes-once` is satisfied by now, `changes` never is.
       return fakeReviewScenarioOf(run.task) === 'changes'
         ? this.changesRequested()
         : { outcome: 'done', summary: 'The fake review approved it.', verdict: 'approved' };
     }
-    if (reason === 'send_back') {
-      if (run.phase?.kind === 'review') {
-        // The review runs again: `changes-once` is satisfied by now, `changes` never is.
-        return fakeReviewScenarioOf(run.task) === 'changes'
-          ? this.changesRequested()
-          : { outcome: 'done', summary: 'The fake review approved it.', verdict: 'approved' };
-      }
-      return yield* this.play(scenario, run, workspace, signal, true);
-    }
+    if (reason === 'send_back') return yield* this.play(scenario, run, workspace, signal, true);
     if (run.phase?.kind === 'review' && reason === 'answer') {
       yield { type: 'output', text: `answer received: ${answer}` };
       return { outcome: 'done', summary: 'The fake review approved it.', verdict: 'approved' };

@@ -425,7 +425,11 @@ describe('Run page: Follow-up to a Run whose review did not pass', () => {
   });
 
   /** A delivered Workflow Run: a work Phase, then a review that asked for changes (or approved). */
-  function reviewed(verdict: 'changes_requested' | 'approved' = 'changes_requested'): RunOutput {
+  function reviewed(
+    verdict: 'changes_requested' | 'approved' = 'changes_requested',
+    found = FINDINGS,
+    report = 'Looked at it.',
+  ): RunOutput {
     return delivered({
       workflowName: 'ship',
       reviewNotPassed: verdict === 'changes_requested',
@@ -450,8 +454,8 @@ describe('Run page: Follow-up to a Run whose review did not pass', () => {
           kind: 'review',
           state: 'done',
           verdict,
-          findings: verdict === 'changes_requested' ? FINDINGS : [],
-          summary: 'Looked at it.',
+          findings: verdict === 'changes_requested' ? found : [],
+          summary: report,
           rounds: [],
           agent: agent('reviewer', 'claude_code'),
           stepsUsed: 1,
@@ -513,6 +517,49 @@ describe('Run page: Follow-up to a Run whose review did not pass', () => {
       text: 'Do it differently.',
       includeOpenFindings: false,
     });
+  });
+
+  it('says it is the report that goes along when the review found nothing in particular', async () => {
+    const run = reviewed('changes_requested', [], 'It is not right yet.');
+    const api = fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    expect(
+      within(section()).getByRole('checkbox', { name: /Include the review’s report/ }),
+    ).toBeTruthy();
+    expect(section().textContent).not.toContain('0 open findings');
+    await userEvent.click(within(section()).getByRole('button', { name: 'Send Follow-up' }));
+    expect(await screen.findByText('Follow-up sent.')).toBeTruthy();
+    expect(api.calls('followUp')[0]?.body).toEqual({ text: '', includeOpenFindings: true });
+  });
+
+  it('offers nothing when the review said nothing at all', async () => {
+    const run = reviewed('changes_requested', [], '  ');
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    expect(within(section()).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('shows a refusal of the findings next to the tick box, not under the text', async () => {
+    const run = reviewed();
+    const api = fakeRunsApi([run]);
+    api.respondNext(
+      'followUp',
+      422,
+      problem(422, 'Unprocessable Entity', 'The request is invalid.', [
+        { path: 'includeOpenFindings', message: 'The run has no open findings of a review.' },
+      ]),
+    );
+    renderRun(run.id);
+    await heading();
+    await userEvent.click(within(section()).getByRole('button', { name: 'Send Follow-up' }));
+
+    const note = await within(section()).findByText('The run has no open findings of a review.');
+    expect(note.closest('label')).toBe(box().closest('label'));
+    expect(box().getAttribute('aria-describedby')).toBe(note.id);
   });
 
   it('is reached and toggled with the keyboard alone', async () => {

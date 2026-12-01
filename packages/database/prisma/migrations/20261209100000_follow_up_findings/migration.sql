@@ -1,7 +1,5 @@
--- A Follow-up to a Run whose review did not pass may carry the open findings of that review to
--- the work Phase. The Follow-up message keeps what it carried, taken when it was requested, so a
--- later change cannot alter what was handed over. Additive: nothing is dropped, so it can be
--- rolled back by dropping the constraint and the column.
+-- A Follow-up to a Run whose review did not pass may carry the open findings to the work Phase;
+-- the Follow-up message keeps what it carried, taken when requested. Additive.
 
 -- AlterTable
 ALTER TABLE "run_messages" ADD COLUMN     "handed_findings" JSONB;

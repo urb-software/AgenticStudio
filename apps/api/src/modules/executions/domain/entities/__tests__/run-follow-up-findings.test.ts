@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { NoOpenFindingsError } from '../../errors/run-errors.js';
+import { EmptyFollowUpError, NoOpenFindingsError } from '../../errors/run-errors.js';
 import type { RunWorkflowItem } from '../../value-objects/run-workflow.js';
+import { RunFailure } from '../../value-objects/run-failure.js';
 import { Task } from '../../value-objects/task.js';
 import { Run } from '../run.js';
 import { phaseAgent, WORKFLOW_COMMIT, workflowRun } from './workflow-run-fixtures.js';
@@ -20,7 +21,7 @@ const TWO_WORK: RunWorkflowItem[] = [
   { id: 'check', kind: 'review', agent: 'reviewer' },
 ];
 
-function workflow(items: RunWorkflowItem[]): Run {
+function workflow(items: RunWorkflowItem[], sendBacks = 0): Run {
   const phases = items.filter((item) => item.kind !== 'checkpoint');
   const agents = phases.map((item) => phaseAgent((item as { agent: string }).agent));
   return Run.start({
@@ -29,7 +30,7 @@ function workflow(items: RunWorkflowItem[]): Run {
     provider: agents[0]!.provider,
     agent: agents[0]!,
     workflow: {
-      record: { name: 'build-and-review', commit: WORKFLOW_COMMIT, items, sendBacks: 0 },
+      record: { name: 'build-and-review', commit: WORKFLOW_COMMIT, items, sendBacks },
       phaseAgents: agents,
     },
     task: Task.of('Add a health check'),
@@ -67,13 +68,14 @@ const FINDINGS = [{ text: 'Wrong.', file: 'src/a.ts', line: 3 }, { text: 'Also w
 const REPORT = 'It is close, but not right.';
 
 /** Every Phase ran, and the review asked for changes; no send-back was left. */
-function notPassed(items = ONE_WORK): Run {
-  const run = workflow(items);
+function notPassed(items = ONE_WORK, sendBacks = 0, summary = REPORT): Run {
+  const run = workflow(items, sendBacks);
   const reviewAt = items.length - 1;
   for (let position = 0; position < reviewAt; position += 1) {
     step(run, { kind: 'phase', position: position + 1 });
   }
-  step(run, { kind: 'end' }, { verdict: 'changes_requested', findings: FINDINGS }, REPORT);
+  const findings = summary === '' ? [] : FINDINGS;
+  step(run, { kind: 'end' }, { verdict: 'changes_requested', findings }, summary);
   run.reportState(WORKER, { state: 'succeeded', failure: null, delivery: { outcome: 'none' } }, AT);
   return run;
 }
@@ -99,7 +101,7 @@ describe('a Follow-up that carries the open findings', () => {
   it('records them with the Follow-up, copied, and the Phase they go to', () => {
     const run = notPassed();
 
-    run.followUp('Mind the edge cases.', AT, AVAILABLE, undefined, 0);
+    run.followUp('Mind the edge cases.', AT, AVAILABLE, undefined, { target: 0 });
 
     expect(run.conversation.messages.at(-1)).toMatchObject({
       kind: 'follow_up',
@@ -111,7 +113,7 @@ describe('a Follow-up that carries the open findings', () => {
 
   it('hands them to the work Phase it starts at, beside the operator text', () => {
     const run = notPassed();
-    run.followUp('Mind the edge cases.', AT, AVAILABLE, undefined, 0);
+    run.followUp('Mind the edge cases.', AT, AVAILABLE, undefined, { target: 0 });
 
     expect(run.handOut()).toMatchObject({
       kind: 'resume',
@@ -123,7 +125,7 @@ describe('a Follow-up that carries the open findings', () => {
 
   it('tells the agent in Studio own words to address them when the text is empty', () => {
     const run = notPassed();
-    run.followUp('', AT, AVAILABLE, undefined, 0);
+    run.followUp('', AT, AVAILABLE, undefined, { target: 0 });
 
     const handOut = run.handOut();
 
@@ -134,7 +136,7 @@ describe('a Follow-up that carries the open findings', () => {
 
   it('goes to the work Phase the review sends work back to, the earlier ones getting the text', () => {
     const run = notPassed(TWO_WORK);
-    run.followUp('Mind the edge cases.', AT, AVAILABLE, undefined, 1);
+    run.followUp('Mind the edge cases.', AT, AVAILABLE, undefined, { target: 1 });
 
     expect(run.currentPhase).toBe(0);
     expect(run.followUpClaim).toBeNull();
@@ -161,7 +163,7 @@ describe('a Follow-up that carries the open findings', () => {
 
   it('gives an earlier Phase a sentence of its own when the text is empty', () => {
     const run = notPassed(TWO_WORK);
-    run.followUp('', AT, AVAILABLE, undefined, 1);
+    run.followUp('', AT, AVAILABLE, undefined, { target: 1 });
 
     const first = (run.handOut() as { answer: string }).answer;
 
@@ -171,7 +173,7 @@ describe('a Follow-up that carries the open findings', () => {
 
   it('is carried once: not when the Phase it goes to has begun the part', () => {
     const run = notPassed();
-    run.followUp('Fix.', AT, AVAILABLE, undefined, 0);
+    run.followUp('Fix.', AT, AVAILABLE, undefined, { target: 0 });
     run.claimBy(WORKER, AT);
     run.reportState(WORKER, { state: 'running', failure: null }, AT);
 
@@ -188,13 +190,15 @@ describe('a Follow-up that carries the open findings', () => {
       AT,
     );
 
-    expect(() => passed.followUp('Fix.', AT, AVAILABLE, undefined, 0)).toThrow(NoOpenFindingsError);
+    expect(() =>
+      passed.followUp('Fix.', AT, AVAILABLE, undefined, { include: true, target: 0 }),
+    ).toThrow(NoOpenFindingsError);
     expect(passed.currentPart).toBe(0);
   });
 
   it('keeps what it recorded when the review runs again in the part', () => {
     const run = notPassed();
-    run.followUp('Fix.', AT, AVAILABLE, undefined, 0);
+    run.followUp('Fix.', AT, AVAILABLE, undefined, { target: 0 });
     step(run, { kind: 'phase', position: 1 }, {}, 'Fixed.');
     step(run, { kind: 'end' }, { verdict: 'approved', findings: [] }, 'Fine now.');
 
@@ -207,6 +211,102 @@ describe('a Follow-up that carries the open findings', () => {
   it('needs a text when no findings go along', () => {
     const run = notPassed();
 
-    expect(() => run.followUp('', AT, AVAILABLE)).toThrow(TypeError);
+    expect(() => run.followUp('', AT, AVAILABLE, undefined, { include: false, target: 0 })).toThrow(
+      EmptyFollowUpError,
+    );
+  });
+});
+
+describe('the rules of a Follow-up that may carry the open findings', () => {
+  const sent = (run: Run, text: string, carry?: { include?: boolean; target: number | null }) =>
+    run.followUp(text, AT, AVAILABLE, undefined, carry);
+
+  it('carries them by default when the review did not pass and a Phase can take them', () => {
+    const run = notPassed();
+    sent(run, 'Fix.', { target: 0 });
+
+    expect(run.conversation.messages.at(-1)).toMatchObject({ findings: { phase: 0 } });
+  });
+
+  it('carries none when the box is cleared, or by default when no Phase can take them', () => {
+    const cleared = notPassed();
+    sent(cleared, 'Fix.', { include: false, target: 0 });
+    const homeless = notPassed();
+    sent(homeless, 'Fix.', { target: null });
+
+    expect(cleared.conversation.messages.at(-1)).not.toHaveProperty('findings');
+    expect(homeless.conversation.messages.at(-1)).not.toHaveProperty('findings');
+  });
+
+  it('refuses the findings when asked for and no Phase can take them', () => {
+    expect(() => sent(notPassed(), 'Fix.', { include: true, target: null })).toThrow(
+      NoOpenFindingsError,
+    );
+  });
+
+  it('refuses an empty text when no findings go along, and the findings for a bring-up', () => {
+    expect(() => sent(notPassed(), '', { target: null })).toThrow(EmptyFollowUpError);
+    const run = notPassed();
+    expect(() =>
+      run.followUp('', AT, AVAILABLE, 'bring_up_to_date', { include: true, target: 0 }),
+    ).toThrow(NoOpenFindingsError);
+  });
+
+  it('accepts the empty note of a bring-up, without findings', () => {
+    const run = notPassed();
+    run.followUp('', AT, AVAILABLE, 'bring_up_to_date');
+
+    expect(run.conversation.messages.at(-1)).not.toHaveProperty('findings');
+  });
+
+  it('counts a report without findings as open, and nothing at all as not open', () => {
+    const reportOnly = workflow(ONE_WORK);
+    step(reportOnly, { kind: 'phase', position: 1 });
+    step(reportOnly, { kind: 'end' }, { verdict: 'changes_requested', findings: [] }, REPORT);
+    const nothing = workflow(ONE_WORK);
+    step(nothing, { kind: 'phase', position: 1 });
+    step(nothing, { kind: 'end' }, { verdict: 'changes_requested', findings: [] }, '  ');
+
+    expect(reportOnly.openReview).toEqual({ position: 1, findings: [], report: REPORT });
+    expect(nothing.openReview).toBeNull();
+  });
+
+  it('does not hand them again to a Phase that failed and is resumed after the usage limit', () => {
+    const run = notPassed();
+    sent(run, 'Fix.', { target: 0 });
+    run.claimBy(WORKER, AT);
+    run.reportState(WORKER, { state: 'running', failure: null }, AT);
+    run.reportState(
+      WORKER,
+      { state: 'failed', failure: RunFailure.of('usage_limit', 'Limit reached.') },
+      AT,
+    );
+
+    expect(run.followUpClaim).toBeNull();
+  });
+
+  it('does not hand them again in a send-back round inside the part', () => {
+    const run = notPassed(ONE_WORK, 1);
+    sent(run, 'Fix.', { target: 0 });
+    step(run, { kind: 'phase', position: 1 }, {}, 'Fixed.');
+    step(
+      run,
+      { kind: 'send_back', position: 0 },
+      { verdict: 'changes_requested', findings: [{ text: 'Again.' }] },
+      'Still wrong.',
+    );
+
+    expect(run.currentPhase).toBe(0);
+    expect(run.sendBackClaim).not.toBeNull();
+    expect(run.followUpClaim).toBeNull();
+  });
+
+  it('keeps handing what it recorded when the stored review is changed afterwards', () => {
+    const run = notPassed();
+    sent(run, 'Fix.', { target: 0 });
+
+    run.phases[1]!.findings[0]!.text = 'Changed afterwards.';
+
+    expect(run.followUpClaim?.findings[0]?.text).toBe('Wrong.');
   });
 });
