@@ -79,11 +79,21 @@ export class WorkflowSequence {
     if (this.phaseKinds()[position] !== 'review' || used >= this.sendBackLimit) {
       return { kind: 'end' };
     }
+    const target = this.workPhaseBefore(position);
+    return target === null ? { kind: 'end' } : { kind: 'send_back', position: target };
+  }
+
+  /**
+   * The nearest work Phase before the review at `position`, where it sends work back to whatever
+   * the count; `null` for a Phase that is no review or has no work Phase before it.
+   */
+  workPhaseBefore(position: number): number | null {
     const kinds = this.phaseKinds();
+    if (kinds[position] !== 'review') return null;
     for (let at = position - 1; at >= 0; at -= 1) {
-      if (kinds[at] === 'work') return { kind: 'send_back', position: at };
+      if (kinds[at] === 'work') return at;
     }
-    return { kind: 'end' };
+    return null;
   }
 
   private phaseKinds(): readonly SequenceItem['kind'][] {

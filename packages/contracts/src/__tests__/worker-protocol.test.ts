@@ -1047,6 +1047,51 @@ describe('the claim of a send-back round', () => {
   });
 });
 
+describe('the claim of a Follow-up that carries the open findings', () => {
+  const work = { position: 0, itemId: 'build', count: 2, final: false };
+  const findings = [{ text: 'Fix it.', file: 'src/a.ts', line: 3 }, { text: 'And this.' }];
+  const claim = {
+    runId: RUN_ID,
+    projectId: PROJECT_ID,
+    provider: 'claude_code',
+    ...AGENT_FIELDS,
+    task: 'Add a health check',
+    startCommit: 'a'.repeat(40),
+    repository: { remoteUrl: 'git@github.com:acme/shop.git' },
+    integrationBranch: 'dev',
+    kind: 'resume',
+    runBranch: 'agent/x-r0b8e5c2d',
+    sessionRef: 'session-1',
+    answer: 'Fix the findings.',
+    resumeReason: 'follow_up',
+    followUpNumber: 1,
+    phase: { ...work, followUp: { findings, report: 'It is close.' } },
+    stepsBeforePart: 2,
+    nextSeq: 40,
+    studioPaths: [],
+    limits: { stepMinutes: 60, maxSteps: 10 },
+    completedSteps: 2,
+  };
+  const valid = (patch: object) => runPayloadSchema.safeParse({ ...claim, ...patch }).success;
+  const phaseWith = (followUp: object) => ({ phase: { ...work, followUp } });
+
+  it('carries the findings and the report of the review to the work Phase', () => {
+    expect(runPayloadSchema.parse(claim)).toEqual(claim);
+  });
+
+  it('bounds the findings and the report, and is closed', () => {
+    const followUp = (patch: object) => phaseWith({ findings, ...patch });
+    expect(valid(followUp({ findings: [] }))).toBe(true);
+    expect(valid(followUp({ report: 'a'.repeat(20_000) }))).toBe(true);
+    expect(valid(followUp({ report: 'a'.repeat(20_001) }))).toBe(false);
+    expect(valid(followUp({ report: '' }))).toBe(false);
+    expect(valid(followUp({ findings: Array.from({ length: 51 }, () => ({ text: 'a' })) }))).toBe(
+      false,
+    );
+    expect(valid(followUp({ round: 1 }))).toBe(false);
+  });
+});
+
 describe('runner event', () => {
   it('is an agent message, a command, output or a notice', () => {
     expect(runnerEventSchema.parse({ type: 'output', text: 'compiling' })).toEqual({

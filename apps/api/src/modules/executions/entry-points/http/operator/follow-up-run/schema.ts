@@ -9,10 +9,18 @@ export const followUpRunRequestSchema = z
     text: z
       .string()
       .trim()
-      .min(1, { error: 'Enter a Follow-up.' })
       .max(RunConversation.FOLLOW_UP_MAX_LENGTH, {
         error: `Use at most ${RunConversation.FOLLOW_UP_MAX_LENGTH} characters.`,
       }),
+    includeOpenFindings: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the Follow-up hands the open findings of the review that did not pass (the last ' +
+          'review as stored) to the work Phase. Absent means true for a Run whose review did not ' +
+          'pass, false for any other; true for a Run without open findings is refused. The text ' +
+          'may be empty only when they go along.',
+      ),
     source: followUpSourceSchema.optional(),
     reviewCommentIds: z
       .array(z.string().min(1).max(40))

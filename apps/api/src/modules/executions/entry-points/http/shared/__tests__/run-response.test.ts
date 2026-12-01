@@ -419,6 +419,28 @@ describe('Run response: Follow-ups', () => {
     expect(toRunListItem(followedUp).followUps).toBe(1);
   });
 
+  it('says how many open findings a Follow-up carried, and shows none of them', () => {
+    const handed = {
+      phase: 0,
+      items: [{ text: 'Wrong.' }, { text: 'Also wrong.', file: 'a.ts', line: 1 }],
+      report: 'Close.',
+    };
+    const response = runResponseSchema.parse(
+      toRunResponse({
+        ...followedUp,
+        messages: [{ kind: 'follow_up' as const, text: '', at: T2, findings: handed }],
+      }),
+    );
+
+    expect(response.messages?.at(-1)).toEqual({
+      role: 'operator',
+      kind: 'follow_up',
+      text: '',
+      findingsHanded: 2,
+      at: T2.toISOString(),
+    });
+  });
+
   it('leaves the pushed state unknown when the pushed commit is not listed', () => {
     const response = runResponseSchema.parse(toRunResponse({ ...followedUp, commitsPushed: null }));
     expect(response.commits?.every((commit) => !('pushed' in commit))).toBe(true);

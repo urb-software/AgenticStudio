@@ -351,6 +351,16 @@ export const runPhasePayloadSchema = z.strictObject({
       report: z.string().min(1).max(20_000).optional(),
     })
     .optional(),
+  /**
+   * The work Phase a Follow-up hands the open findings of the review that did not pass to, on its
+   * first turn of the part: the same untrusted text as a send-back's, without a round.
+   */
+  followUp: z
+    .strictObject({
+      findings: z.array(phaseFindingSchema).max(PHASE_FINDINGS_MAX),
+      report: z.string().min(1).max(20_000).optional(),
+    })
+    .optional(),
   /** The Workflow item's own instructions for this Phase, after the agent's. */
   instructions: z
     .string()

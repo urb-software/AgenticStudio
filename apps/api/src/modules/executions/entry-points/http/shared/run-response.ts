@@ -117,6 +117,11 @@ export const runMessageResponseSchema = z
     source: followUpSourceSchema.optional(),
     sourceCount: z.int().optional(),
     sourceAuthors: z.array(z.string()).optional(),
+    findingsHanded: z
+      .int()
+      .min(0)
+      .optional()
+      .describe('A Follow-up only: how many open findings of the review it carried.'),
     at: z.iso.datetime(),
   })
   .meta({ id: 'RunMessage' });
@@ -550,6 +555,7 @@ export function toRunResponse(
           at: Date;
           source?: z.infer<typeof followUpSourceSchema>;
           sourceComments?: { count: number; authors: string[] };
+          findings?: { items: readonly unknown[] };
           mergedCommit?: string;
         }
       | {
@@ -769,6 +775,9 @@ export function toRunResponse(
                       sourceCount: message.sourceComments.count,
                       sourceAuthors: [...message.sourceComments.authors],
                     }
+                  : {}),
+                ...(message.kind === 'follow_up' && message.findings !== undefined
+                  ? { findingsHanded: message.findings.items.length }
                   : {}),
                 at: message.at.toISOString(),
               },

@@ -35,6 +35,20 @@ export class FollowUpNotAllowedError extends Error {
   }
 }
 
+export class NoOpenFindingsError extends Error {
+  constructor() {
+    super('The run has no open findings of a review that did not pass to include.');
+    this.name = 'NoOpenFindingsError';
+  }
+}
+
+export class EmptyFollowUpError extends Error {
+  constructor() {
+    super('A Follow-up needs a text unless it carries the open findings.');
+    this.name = 'EmptyFollowUpError';
+  }
+}
+
 export class RunNotResumableError extends Error {
   constructor() {
     super('Only a run stopped at the usage limit, with an agent session, can be resumed.');

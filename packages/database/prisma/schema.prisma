@@ -494,6 +494,9 @@ model RunMessage {
   /// prepared from, and the logins of their authors (distinct, at most 20).
   sourceCount    Int?     @map("source_count")
   sourceAuthors  String[] @default([]) @map("source_authors")
+  /// With follow_up only: the open findings of the review that did not pass that the Follow-up
+  /// carried, taken when it was requested: `{phase, items: [{text, file?, line?}], report}`.
+  handedFindings Json?    @map("handed_findings")
 
   @@id([runId, seq], map: "run_messages_pkey")
   @@map("run_messages")

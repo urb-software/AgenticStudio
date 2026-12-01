@@ -9,6 +9,7 @@ import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
 import type { WorkerStatusData } from '../../../../domain/value-objects/worker-status-data.js';
 import type { WorkerStatusStore } from '../../../ports/worker-status-store.js';
 import { RetentionPolicy } from '../../../../domain/value-objects/retention-policy.js';
+import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
 import { FollowUpRunHandler } from '../handler.js';
 import { ReviewComments } from '../../../../domain/entities/review-comments.js';
 import type { ReviewCommentInput } from '../../../../domain/value-objects/review-comment.js';
@@ -144,6 +145,7 @@ describe('FollowUpRunHandler', () => {
       LEASE,
       executions.requests,
       executions.transactions,
+      SEQUENTIAL_PLANS,
     );
     connect();
   });
@@ -437,6 +439,7 @@ describe('FollowUpRunHandler', () => {
       LEASE,
       executions.requests,
       executions.transactions,
+      SEQUENTIAL_PLANS,
     );
     connect(OTHER_WORKER);
     await expect(handler.execute({ runId: run.id, text: 'x' })).rejects.toEqual(

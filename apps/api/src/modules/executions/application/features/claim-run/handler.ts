@@ -80,6 +80,11 @@ export interface ClaimedPhase {
    * (untrusted text of the review before it), the review that runs again has neither.
    */
   sendBack?: { round: number; limit: number; findings: RunPhaseFinding[]; report?: string };
+  /**
+   * The Phase a Follow-up handed the open findings of the review that did not pass to, on its
+   * first turn of the part: the same untrusted text as a send-back's, without a round.
+   */
+  followUp?: { findings: RunPhaseFinding[]; report?: string };
   instructions?: string;
   /** What the Phase before reported; only for a Phase after the first. */
   previous?: { itemId: string; agent: string; summary: string };
@@ -333,6 +338,7 @@ export class ClaimRunHandler {
     const beforeAt = back?.kind === 'send_back' ? back.position : position - 1;
     const before = position > 0 && round?.returning !== false ? run.phases[beforeAt] : undefined;
     const comment = round === null ? run.phases[position]!.checkpointComment : null;
+    const handed = run.followUpClaim;
     return {
       phase: {
         position,
@@ -359,6 +365,14 @@ export class ClaimRunHandler {
                 limit: round.limit,
                 findings: round.findings.map(cutFinding),
                 ...(round.report === null ? {} : { report: cutReport(round.report) }),
+              },
+            }),
+        ...(handed === null
+          ? {}
+          : {
+              followUp: {
+                findings: handed.findings.map(cutFinding),
+                ...(handed.report === null ? {} : { report: cutReport(handed.report) }),
               },
             }),
         ...(item.instructions === undefined || item.instructions === ''

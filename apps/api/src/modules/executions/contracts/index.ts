@@ -74,6 +74,11 @@ export interface WorkflowPlans {
     outcome: PhaseOutcome,
     sendBacks?: SendBackState,
   ): PhaseNext;
+  /**
+   * Pure over the recorded plan: the work Phase the review Phase at `review` sends work back to
+   * (the nearest work Phase before it), whatever the Run's count; `null` when there is none.
+   */
+  workPhaseBefore(plan: WorkflowPlan, review: number): number | null;
   /** Pure over the recorded plan: what follows the Checkpoint at place `item` among the items. */
   afterCheckpoint(plan: WorkflowPlan, item: number): NextStep;
   /** Pure over the recorded plan: where a Run of it starts (a Checkpoint may come first). */

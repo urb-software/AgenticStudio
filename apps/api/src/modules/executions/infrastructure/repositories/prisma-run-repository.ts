@@ -42,6 +42,7 @@ import { type RunPullRequestChecks } from '../../domain/value-objects/run-pull-r
 import { type PullRequestState } from '../../domain/value-objects/pull-request-state.js';
 import { type RunWorkingCopy } from '../../domain/value-objects/run-working-copy.js';
 import type { FollowUpSource } from '../../domain/value-objects/follow-up-source.js';
+import type { HandedFindings } from '../../domain/value-objects/handed-findings.js';
 import { HandOutRule } from '../../domain/value-objects/hand-out-rule.js';
 import type {
   LimitedRunView,
@@ -174,6 +175,7 @@ const RUN_FIELDS = {
       source: true,
       sourceCount: true,
       sourceAuthors: true,
+      handedFindings: true,
       mergedCommit: true,
       updateBase: true,
       updateTip: true,
@@ -294,6 +296,7 @@ interface RunRow {
     source: string | null;
     sourceCount: number | null;
     sourceAuthors: string[];
+    handedFindings: Prisma.JsonValue;
     mergedCommit: string | null;
     updateBase: string | null;
     updateTip: string | null;
@@ -313,6 +316,9 @@ function toMessage(row: NonNullable<RunRow['messages']>[number]): RunMessage {
       ...(row.sourceCount === null
         ? {}
         : { sourceComments: { count: row.sourceCount, authors: row.sourceAuthors } }),
+      ...(row.handedFindings === null
+        ? {}
+        : { findings: row.handedFindings as unknown as HandedFindings }),
       ...(row.mergedCommit === null ? {} : { mergedCommit: row.mergedCommit }),
       ...(row.updateBase === null ? {} : { updateBase: row.updateBase }),
       ...(row.updateTip === null ? {} : { updateTip: row.updateTip }),
@@ -551,6 +557,9 @@ function messageRow(message: RunMessage) {
               sourceCount: message.sourceComments.count,
               sourceAuthors: message.sourceComments.authors,
             }),
+        ...(message.findings === undefined
+          ? {}
+          : { handedFindings: message.findings as unknown as Prisma.InputJsonValue }),
       };
     case 'part_end':
       return {
