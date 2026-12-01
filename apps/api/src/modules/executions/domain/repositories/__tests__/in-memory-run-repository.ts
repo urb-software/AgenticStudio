@@ -32,7 +32,6 @@ import { RetentionPolicy } from '../../value-objects/retention-policy.js';
 import type { RunAgentData } from '../../value-objects/run-agent.js';
 import type { RunWorkflowData } from '../../value-objects/run-workflow.js';
 import { Task } from '../../value-objects/task.js';
-import type { StepUsageTotals } from '../../value-objects/step-usage-totals.js';
 import type { PreparedFollowUp } from '../../entities/prepared-follow-up.js';
 import type { ReviewComments } from '../../entities/review-comments.js';
 import type {
@@ -40,6 +39,7 @@ import type {
   RunRepository,
   RunsSummary,
   RunStateView,
+  StepUsageTotals,
 } from '../run-repository.js';
 
 type StoredRun = Omit<RestoreData<typeof Run>, 'messages'> & {

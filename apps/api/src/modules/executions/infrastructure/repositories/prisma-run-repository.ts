@@ -42,13 +42,13 @@ import { type PullRequestState } from '../../domain/value-objects/pull-request-s
 import { type RunWorkingCopy } from '../../domain/value-objects/run-working-copy.js';
 import type { FollowUpSource } from '../../domain/value-objects/follow-up-source.js';
 import { HandOutRule } from '../../domain/value-objects/hand-out-rule.js';
-import type { StepUsageTotals } from '../../domain/value-objects/step-usage-totals.js';
 import type {
   LimitedRunView,
   RunRepository,
   RunStepView,
   RunsSummary,
   RunStateView,
+  StepUsageTotals,
 } from '../../domain/repositories/run-repository.js';
 
 /** A list of Runs never reads the agent's instructions. */

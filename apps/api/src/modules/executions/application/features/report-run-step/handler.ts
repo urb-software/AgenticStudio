@@ -15,7 +15,7 @@ import { CLOCK, type Clock } from '../../ports/clock.js';
 import { LogRedaction } from '../../../domain/value-objects/log-redaction.js';
 import { RUN_SECRET_VALUES, type RunSecretValues } from '../../ports/run-secret-values.js';
 import { ListPrices } from '../../../domain/value-objects/list-prices.js';
-import { type ReportedStepUsage, StepUsage } from '../../../domain/value-objects/step-usage.js';
+import { type StepUsageReported, StepUsage } from '../../../domain/value-objects/step-usage.js';
 import { WORKFLOW_PLANS, type WorkflowPlans } from '../../../contracts/index.js';
 
 export interface ReportRunStepInput {
@@ -37,7 +37,7 @@ export interface ReportRunStepInput {
     verdict?: RunPhaseVerdict;
     findings?: { text: string; file?: string; line?: number }[];
     /** What the CLI reported for the step; never part of the stored result. */
-    usage?: ReportedStepUsage;
+    usage?: StepUsageReported;
   };
   workingCopy: RunWorkingCopy;
 }

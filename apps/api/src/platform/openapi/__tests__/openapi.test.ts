@@ -497,6 +497,8 @@ describe('OpenAPI document', () => {
         // The Run step totals and how many Follow-ups it had.
         'steps',
         'followUps',
+        // The Token usage of the Run steps added up, or null: not recorded.
+        'usage',
       ],
     });
   });

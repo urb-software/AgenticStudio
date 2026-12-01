@@ -1,9 +1,21 @@
-import type { StepUsageTotals } from './step-usage-totals.js';
-
 /** Whether a Run records Token usage, and how many of its steps stopped before figures came. */
-export interface UsageRecording {
+export interface RunUsageRecording {
   readonly tracked: boolean;
   readonly stepsWithoutFigures: number;
+}
+
+/** What the stored Run steps of one Run add up to, as the repository sums them. */
+export interface RunUsageTotals {
+  readonly steps: number;
+  readonly stepsWithFigures: number;
+  readonly stepsWithCost: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly costMicroUsd: number;
+  /** The newest price table date among the steps priced by a table; `null` for none. */
+  readonly pricesAsOf: string | null;
 }
 
 /** A Run's Token usage as the operator sees it. */
@@ -21,7 +33,7 @@ export interface RunUsageView {
   readonly pricesAsOf: string | null;
 }
 
-const NO_STEPS: StepUsageTotals = {
+const NO_STEPS: RunUsageTotals = {
   steps: 0,
   stepsWithFigures: 0,
   stepsWithCost: 0,
@@ -33,12 +45,24 @@ const NO_STEPS: StepUsageTotals = {
   pricesAsOf: null,
 };
 
-/** The sums of a Run's Run steps; a Run started before recording existed has none (`null`). */
+/** The sums of a Run's Run steps; a Run started before recording existed has none. */
 export class RunUsage {
-  static of(recording: UsageRecording, totals: StepUsageTotals | undefined): RunUsageView | null {
-    if (!recording.tracked) return null;
-    const sums = totals ?? NO_STEPS;
-    const complete = recording.stepsWithoutFigures === 0 && sums.stepsWithFigures === sums.steps;
+  private constructor(
+    private readonly recording: RunUsageRecording,
+    private readonly sums: RunUsageTotals,
+  ) {}
+
+  /** `totals` is `undefined` for a Run without a stored step. */
+  static of(recording: RunUsageRecording, totals: RunUsageTotals | undefined): RunUsage {
+    return new RunUsage(recording, totals ?? NO_STEPS);
+  }
+
+  /** `null` for a Run started before Token usage was recorded ("not recorded"). */
+  toView(): RunUsageView | null {
+    if (!this.recording.tracked) return null;
+    const { sums } = this;
+    const complete =
+      this.recording.stepsWithoutFigures === 0 && sums.stepsWithFigures === sums.steps;
     return {
       inputTokens: sums.inputTokens,
       outputTokens: sums.outputTokens,

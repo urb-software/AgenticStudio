@@ -5,7 +5,6 @@ import type { Run } from '../entities/run.js';
 import type { RunFailure } from '../value-objects/run-failure.js';
 import type { RunState } from '../value-objects/run-state.js';
 import type { RunStepKind } from '../value-objects/run-step-kind.js';
-import type { StepUsageTotals } from '../value-objects/step-usage-totals.js';
 
 export {
   RunNotHeldError,
@@ -48,6 +47,20 @@ export interface RunStepView {
   kind: RunStepKind;
   result: unknown;
   reportedAt: Date;
+}
+
+/** What the stored Run steps of one Run add up to. */
+export interface StepUsageTotals {
+  steps: number;
+  stepsWithFigures: number;
+  stepsWithCost: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costMicroUsd: number;
+  /** The newest price table date among the steps priced by a table; `null` for none. */
+  pricesAsOf: string | null;
 }
 
 export interface RunRepository {

@@ -3,10 +3,10 @@ import { createDatabaseClient, type DatabaseClient } from '@agentic-studio/datab
 import { deployMigrations, deployMigrationsUpTo } from '@agentic-studio/database/migrations';
 import { startPostgres, type TestService } from '@agentic-studio/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Run } from '../modules/executions/domain/entities/run.js';
-import { defaultAgentOf } from '../modules/executions/domain/repositories/__tests__/in-memory-run-repository.js';
-import { Task } from '../modules/executions/domain/value-objects/task.js';
-import { PrismaRunRepository } from '../modules/executions/infrastructure/repositories/prisma-run-repository.js';
+import { Run } from '../../../domain/entities/run.js';
+import { defaultAgentOf } from '../../../domain/repositories/__tests__/in-memory-run-repository.js';
+import { Task } from '../../../domain/value-objects/task.js';
+import { PrismaRunRepository } from '../prisma-run-repository.js';
 
 const BEFORE = '20261206100000_send_backs';
 
