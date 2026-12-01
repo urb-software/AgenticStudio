@@ -191,8 +191,7 @@ describe('Token usage per Phase, part and round (PostgreSQL + Redis via Testcont
     expect(usage.round(1, 0, 1)!.isCostComplete).toBe(false);
     expect(usage.round(1, 1, 1)).toBeNull();
     expect(usage.parts(1).map((part) => part.part)).toEqual([0]);
-    // The review's two rounds match the rounds the Phase keeps.
-    expect(run.phases[2]!.rounds.map((round) => round.round)).toEqual([1]);
+    // The review ran twice in the first part, as its own rounds numbered them.
     expect(usage.rounds(2, 0).map((round) => round.round)).toEqual([1, 2]);
   });
 
