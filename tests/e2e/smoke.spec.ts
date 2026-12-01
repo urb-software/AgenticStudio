@@ -2009,6 +2009,17 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
     steps: { used: 1, usedInPart: 0 },
     followUps: 0,
+    // A Run step stopped without figures: the sums are marked incomplete, never exact.
+    usage: {
+      inputTokens: 12000,
+      outputTokens: 3000,
+      cacheReadTokens: 40000,
+      cacheWriteTokens: 500,
+      estimatedCostUsd: 0.1234,
+      complete: false,
+      costComplete: false,
+      pricesAsOf: '2026-12-01',
+    },
     messages: [
       {
         role: 'operator',
@@ -2091,6 +2102,10 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     await expect(card.getByRole('option', { name: 'slow (not usable)' })).toHaveCount(1);
     await card.getByRole('combobox').selectOption(`workflow:${flow}`);
     await expect(card.getByRole('button', { name: 'Save default agent' })).toBeEnabled();
+    // The Runs list marks the incomplete total and the cost in words.
+    await expect(
+      main.getByText('55,500 tokens (incomplete) · est. $0.1234 (incomplete)'),
+    ).toBeVisible();
   });
 
   await inBothThemes(async () => {
@@ -2113,6 +2128,13 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     await expect(phases.getByTestId('run-phase')).toHaveCount(2);
     await expect(phases.getByTestId('run-phase').nth(1)).toHaveAttribute('aria-current', 'step');
     await expect(phases.getByTestId('run-phase-summary')).toContainText('u'.repeat(120));
+    // The Run page splits the tokens, labels the estimate and says what is incomplete.
+    await expect(main.getByText('Cache read')).toBeVisible();
+    await expect(main.getByText('55,500', { exact: true })).toBeVisible();
+    await expect(main.getByText('Estimate at list price, prices as of 2026-12-01')).toBeVisible();
+    await expect(
+      main.getByText(/Incomplete: at least one Run step ended with no figures/),
+    ).toBeVisible();
   });
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });
@@ -2194,6 +2216,7 @@ test('a Run waiting at a Checkpoint: the card, the Stop confirmation and the Run
     limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
     steps: { used: 1, usedInPart: 1 },
     followUps: 0,
+    usage: null,
     messages: [
       {
         role: 'operator',
@@ -2351,6 +2374,7 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
     limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
     steps: { used: 2, usedInPart: 2 },
     followUps: 0,
+    usage: null,
     messages: [
       {
         role: 'operator',
@@ -2545,6 +2569,7 @@ test('a Run whose review sent work back: the send-backs used and every round, in
     limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
     steps: { used: 6, usedInPart: 6 },
     followUps: 0,
+    usage: null,
     messages: [
       {
         role: 'operator',

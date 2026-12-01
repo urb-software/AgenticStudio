@@ -76,7 +76,7 @@ describe('Token usage per Run step (PostgreSQL via Testcontainers)', () => {
     const [older] = await db.$queryRaw<{ id: string }[]>`
       INSERT INTO runs (project_id, provider, task, state, start_commit, remote_url,
         integration_branch, limit_step_minutes, limit_max_steps, limit_waiting_days)
-      VALUES (${await project()}::uuid, 'codex', 'Older', 'succeeded', ${'a'.repeat(40)},
+      VALUES (${await project()}::uuid, 'codex', 'Older', 'queued', ${'a'.repeat(40)},
         'https://git.example.test/a.git', 'dev', 60, 5, 14)
       RETURNING id`;
     olderRun = older!.id;
