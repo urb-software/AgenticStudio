@@ -92,7 +92,7 @@ describe('the Token usage of a Run page', () => {
     expect(text).toContain('Cache write500');
     expect(text).toContain('Total55,500');
     expect(text).toContain('$0.1234');
-    expect(text).toContain('Estimate at list price, prices as of 2026-12-01');
+    expect(text).toContain('Estimate at list price, prices of 2026-12-01');
     expect(text).not.toMatch(/incomplete|no price|not recorded/i);
   });
 
@@ -144,7 +144,8 @@ describe('the Token usage of a Run page', () => {
   it("names the CLI's own figure when no price table was used", () => {
     const container = facts({ ...EXACT, pricesAsOf: null });
 
-    expect(container.textContent).toContain('Estimate at list price, from the CLI');
+    expect(container.textContent).toContain('Estimate, as reported by the CLI');
+    expect(container.textContent).not.toContain('at list price');
   });
 
   it('renders the figures as text only, whatever the numbers hold', () => {

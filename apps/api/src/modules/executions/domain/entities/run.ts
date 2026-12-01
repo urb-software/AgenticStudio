@@ -62,6 +62,8 @@ import type { RunPhaseState, RunPhaseVerdict } from '../value-objects/run-phase.
 import type { RunPhaseView } from '../value-objects/run-phase-view.js';
 import type { RunWaiting } from '../value-objects/run-waiting.js';
 import { RunWorkflow } from '../value-objects/run-workflow.js';
+import type { RunUsageRecording } from '../value-objects/run-usage-recording.js';
+import { StepInProgress } from '../value-objects/step-in-progress.js';
 import { RunStep } from './run-step.js';
 
 type RunPatch = Partial<
@@ -315,7 +317,7 @@ export class Run {
   }
 
   /** Whether the Run records Token usage and how many Run steps stopped without figures. */
-  get usageRecording(): { tracked: boolean; stepsWithoutFigures: number } {
+  get usageRecording(): RunUsageRecording {
     return {
       tracked: this.progress.usageTracked,
       stepsWithoutFigures: this.progress.stepsWithoutFigures,
@@ -1580,8 +1582,10 @@ export class Run {
     if (
       patch.state !== undefined &&
       FAILED_END_STATES.includes(patch.state) &&
-      this.lifecycle.state === 'running' &&
-      this.progress.stepStartedAt !== null &&
+      StepInProgress.of({
+        state: this.lifecycle.state,
+        stepStartedAt: this.progress.stepStartedAt,
+      }).isUnderWay &&
       patch.stepsWithoutFigures === undefined
     ) {
       patch = { ...patch, stepsWithoutFigures: this.progress.stepsWithoutFigures + 1 };

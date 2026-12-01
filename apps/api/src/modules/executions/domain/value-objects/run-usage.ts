@@ -1,39 +1,7 @@
-/** Whether a Run records Token usage, and how many of its steps stopped before figures came. */
-export interface RunUsageRecording {
-  readonly tracked: boolean;
-  readonly stepsWithoutFigures: number;
-}
+import type { StepUsageTotals } from '../repositories/run-repository.js';
+import type { RunUsageRecording } from './run-usage-recording.js';
 
-/** What the stored Run steps of one Run add up to, as the repository sums them. */
-export interface RunUsageTotals {
-  readonly steps: number;
-  readonly stepsWithFigures: number;
-  readonly stepsWithCost: number;
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly cacheReadTokens: number;
-  readonly cacheWriteTokens: number;
-  readonly costMicroUsd: number;
-  /** The newest price table date among the steps priced by a table; `null` for none. */
-  readonly pricesAsOf: string | null;
-}
-
-/** A Run's Token usage as the operator sees it. */
-export interface RunUsageView {
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly cacheReadTokens: number;
-  readonly cacheWriteTokens: number;
-  /** The sum of the priced steps; `null` when none is priced. */
-  readonly estimatedCostUsd: number | null;
-  /** Every Run step reported figures. */
-  readonly complete: boolean;
-  /** Complete, and every step has a cost. */
-  readonly costComplete: boolean;
-  readonly pricesAsOf: string | null;
-}
-
-const NO_STEPS: RunUsageTotals = {
+const NO_STEPS: StepUsageTotals = {
   steps: 0,
   stepsWithFigures: 0,
   stepsWithCost: 0,
@@ -45,33 +13,37 @@ const NO_STEPS: RunUsageTotals = {
   pricesAsOf: null,
 };
 
-/** The sums of a Run's Run steps; a Run started before recording existed has none. */
+/** The sums of a Run's Run steps; a Run started before recording existed has none recorded. */
 export class RunUsage {
   private constructor(
     private readonly recording: RunUsageRecording,
-    private readonly sums: RunUsageTotals,
+    readonly totals: StepUsageTotals,
   ) {}
 
   /** `totals` is `undefined` for a Run without a stored step. */
-  static of(recording: RunUsageRecording, totals: RunUsageTotals | undefined): RunUsage {
+  static of(recording: RunUsageRecording, totals: StepUsageTotals | undefined): RunUsage {
     return new RunUsage(recording, totals ?? NO_STEPS);
   }
 
-  /** `null` for a Run started before Token usage was recorded ("not recorded"). */
-  toView(): RunUsageView | null {
-    if (!this.recording.tracked) return null;
-    const { sums } = this;
-    const complete =
-      this.recording.stepsWithoutFigures === 0 && sums.stepsWithFigures === sums.steps;
-    return {
-      inputTokens: sums.inputTokens,
-      outputTokens: sums.outputTokens,
-      cacheReadTokens: sums.cacheReadTokens,
-      cacheWriteTokens: sums.cacheWriteTokens,
-      estimatedCostUsd: sums.stepsWithCost === 0 ? null : sums.costMicroUsd / 1_000_000,
-      complete,
-      costComplete: complete && sums.stepsWithCost === sums.steps,
-      pricesAsOf: sums.pricesAsOf,
-    };
+  /** `false` for a Run started before Token usage was recorded ("not recorded"). */
+  get isRecorded(): boolean {
+    return this.recording.tracked;
+  }
+
+  /** Every Run step reported figures. */
+  get isComplete(): boolean {
+    return (
+      this.recording.stepsWithoutFigures === 0 && this.totals.stepsWithFigures === this.totals.steps
+    );
+  }
+
+  /** Complete, and every Run step has a cost. */
+  get isCostComplete(): boolean {
+    return this.isComplete && this.totals.stepsWithCost === this.totals.steps;
+  }
+
+  /** The sum of the steps that have a cost; `null` when none has. */
+  get estimatedCostUsd(): number | null {
+    return this.totals.stepsWithCost === 0 ? null : this.totals.costMicroUsd / 1_000_000;
   }
 }

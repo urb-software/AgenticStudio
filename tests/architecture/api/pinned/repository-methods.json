@@ -133,6 +133,7 @@
     "executions/RunRepository": {
       "add": { "kind": "save" },
       "usageTotals": { "kind": "query" },
+      "previousSessionTotals": { "kind": "query" },
       "findById": { "kind": "load" },
       "exists": { "kind": "query" },
       "save": { "kind": "save" },

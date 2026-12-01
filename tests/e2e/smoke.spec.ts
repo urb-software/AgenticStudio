@@ -594,9 +594,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   // The fake runner reports the figures of one Run step: total tokens, split, and the estimate.
   await expect(main.getByText('2,300', { exact: true })).toBeVisible();
   await expect(main.getByText('$0.0055', { exact: true })).toBeVisible();
-  await expect(
-    main.getByText(/Estimate at list price, prices as of \d{4}-\d{2}-\d{2}/),
-  ).toBeVisible();
+  await expect(main.getByText(/Estimate at list price, prices of \d{4}-\d{2}-\d{2}/)).toBeVisible();
   const breadcrumb = page
     .getByRole('banner', { name: 'Top bar' })
     .getByRole('navigation', { name: 'Breadcrumb' });
@@ -2131,7 +2129,7 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     // The Run page splits the tokens, labels the estimate and says what is incomplete.
     await expect(main.getByText('Cache read')).toBeVisible();
     await expect(main.getByText('55,500', { exact: true })).toBeVisible();
-    await expect(main.getByText('Estimate at list price, prices as of 2026-12-01')).toBeVisible();
+    await expect(main.getByText('Estimate at list price, prices of 2026-12-01')).toBeVisible();
     await expect(
       main.getByText(/Incomplete: at least one Run step ended with no figures/),
     ).toBeVisible();

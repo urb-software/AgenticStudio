@@ -14,12 +14,16 @@ describe('ReportRunStepHandler with Token usage', () => {
   let handler: ReportRunStepHandler;
   let run: Run;
 
-  const report = (result: Partial<ReportRunStepInput['result']>, index = 1) =>
+  const report = (
+    result: Partial<ReportRunStepInput['result']>,
+    index = 1,
+    kind: 'start' | 'resume' = 'start',
+  ) =>
     handler.execute({
       runId: run.id,
       workerId: WORKER,
       index,
-      kind: 'start',
+      kind,
       result: { outcome: 'done', summary: 'Done.', ...result },
       workingCopy: WORKING_COPY,
     });
@@ -126,5 +130,67 @@ describe('ReportRunStepHandler with Token usage', () => {
 
     expect(after!.lifecycle.state).toBe('running');
     expect(after!.progress.stepCount).toBe(1);
+  });
+
+  describe('for a CLI that reports the session running total', () => {
+    // Upstream, Codex's `turn.completed.usage` is the thread's total, kept across a resume.
+    const total = (n: number) => ({
+      model: 'gpt-6.2-sol',
+      inputTokens: 1000 * n,
+      outputTokens: 100 * n,
+      cacheReadTokens: 10 * n,
+      cacheWriteTokens: 0,
+      scope: 'session' as const,
+    });
+
+    it('takes the total of a fresh session as the step own figures', async () => {
+      await report({ usage: total(3) });
+
+      expect(runs.steps[0]!.step.usage).toMatchObject({
+        inputTokens: 3000,
+        sessionTotals: { inputTokens: 3000, outputTokens: 300 },
+        costSource: 'price_table',
+      });
+    });
+
+    it('records a resumed step as the difference, so the sums count the session once', async () => {
+      await report({ usage: total(3) }, 1);
+      await report({ usage: total(5) }, 2, 'resume');
+      await report({ usage: total(6) }, 3, 'resume');
+
+      expect(runs.steps.map((stored) => stored.step.usage?.inputTokens)).toEqual([
+        3000, 2000, 1000,
+      ]);
+      expect((await runs.usageTotals([run.id])).get(run.id)).toMatchObject({
+        inputTokens: 6000,
+        outputTokens: 600,
+        stepsWithFigures: 3,
+      });
+    });
+
+    it('records a resumed step after a step without figures as without figures', async () => {
+      await report({}, 1);
+      await report({ usage: total(5) }, 2, 'resume');
+
+      expect(runs.steps[1]!.step.usage).toBeUndefined();
+    });
+
+    it('records a step whose total went down as without figures', async () => {
+      await report({ usage: total(5) }, 1);
+      await report({ usage: total(2) }, 2, 'resume');
+
+      expect(runs.steps[1]!.step.usage).toBeUndefined();
+      expect((await runs.usageTotals([run.id])).get(run.id)).toMatchObject({
+        steps: 2,
+        stepsWithFigures: 1,
+      });
+    });
+
+    it('starts a new total at a step that starts its session', async () => {
+      await report({ usage: total(5) }, 1);
+      await report({ usage: total(2) }, 2, 'start');
+
+      expect(runs.steps[1]!.step.usage).toMatchObject({ inputTokens: 2000 });
+    });
   });
 });

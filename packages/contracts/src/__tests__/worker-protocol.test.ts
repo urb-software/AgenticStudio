@@ -885,6 +885,13 @@ describe('the Token usage of a Run step', () => {
     expect(valid({ ...usage, reportedCostUsd: REPORTED_COST_USD_MAX + 0.01 })).toBe(false);
   });
 
+  it('says whether the counts are the step own or the session running total', () => {
+    expect(valid({ ...usage, scope: 'step' })).toBe(true);
+    expect(valid({ ...usage, scope: 'session' })).toBe(true);
+    expect(valid({ ...usage, scope: 'thread' })).toBe(false);
+    expect(valid(usage)).toBe(true);
+  });
+
   it('needs a short printable model and every count', () => {
     expect(valid({ ...usage, model: '' })).toBe(false);
     expect(valid({ ...usage, model: 'm'.repeat(128) })).toBe(true);

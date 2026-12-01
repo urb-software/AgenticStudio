@@ -14,8 +14,8 @@ const claudeLines = (name: string) =>
 const codexText = (name: string) =>
   readFileSync(new URL(`./fixtures/codex-recordings/${name}.jsonl`, import.meta.url), 'utf8');
 
-function claude(name: string, requestedModel?: string, end: ProcessEnd = ok) {
-  const stream = new ClaudeStream(undefined, requestedModel);
+function claude(name: string, requestedModel?: string, end: ProcessEnd = ok, resumed = false) {
+  const stream = new ClaudeStream(undefined, requestedModel, resumed);
   for (const line of claudeLines(name)) stream.accept(line);
   return stream.finish(end);
 }
@@ -75,15 +75,23 @@ describe('Claude Code: the Token usage of a Run step', () => {
     });
   });
 
-  it("takes a resumed step's figures from its own result, not from a running total", () => {
-    expect(usageOf(claude('resume-usage'))).toEqual({
+  it('keeps the CLI cost for a step that started its session', () => {
+    expect(usageOf(claude('resume-usage'))).toMatchObject({ reportedCostUsd: 0.0061 });
+  });
+
+  it("takes a resumed step's tokens from its own result and leaves the CLI cost to the table", () => {
+    // `total_cost_usd` and `modelUsage` may carry the session's earlier steps on a resume.
+    expect(usageOf(claude('resume-usage', undefined, ok, true))).toEqual({
       model: 'claude-sonnet-5-5',
       inputTokens: 40,
       outputTokens: 25,
       cacheReadTokens: 1500,
       cacheWriteTokens: 0,
-      reportedCostUsd: 0.0061,
     });
+  });
+
+  it('takes the model with the most output from the model usage, and the tokens from the usage', () => {
+    expect(usageOf(claude('usage-models'))).toMatchObject({ model: 'claude-sonnet-5-5' });
   });
 
   it('never adds the per-message usage of the stream to the result figures', () => {
@@ -130,13 +138,15 @@ describe('Claude Code: the Token usage of a Run step', () => {
 });
 
 describe('Codex: the Token usage of a Run step', () => {
-  it('splits the cached input out of the input, and reports no cost and no cache writes', () => {
+  // Upstream, `turn.completed.usage` is the thread's total, seeded from the rollout on resume.
+  it('splits the cached input out of the input, marks the total as the session, no cost', () => {
     expect(usageOf(codex('usage-cached', 'gpt-6.2-sol'))).toEqual({
       model: 'gpt-6.2-sol',
       inputTokens: 500,
       outputTokens: 120,
       cacheReadTokens: 1500,
       cacheWriteTokens: 0,
+      scope: 'session',
     });
   });
 
@@ -147,21 +157,26 @@ describe('Codex: the Token usage of a Run step', () => {
       outputTokens: 300,
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
+      scope: 'session',
     });
   });
 
-  it("takes a resumed step's figures from the turn of that step", () => {
+  it("reports a resumed step's running total of the session, not the turn's own", () => {
     expect(usageOf(codex('usage-resume', 'gpt-6.2-sol', 'thread-1'))).toEqual({
       model: 'gpt-6.2-sol',
       inputTokens: 50,
       outputTokens: 30,
       cacheReadTokens: 400,
       cacheWriteTokens: 0,
+      scope: 'session',
     });
   });
 
   it('reports the model the step was asked for, `default` included', () => {
-    expect(usageOf(codex('success', 'default'))).toMatchObject({ model: 'default' });
+    expect(usageOf(codex('success', 'default'))).toMatchObject({
+      model: 'default',
+      scope: 'session',
+    });
     expect(usageOf(codex('success'))).toMatchObject({ model: 'unknown' });
   });
 

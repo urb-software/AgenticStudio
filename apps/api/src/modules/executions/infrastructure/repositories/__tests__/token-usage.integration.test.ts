@@ -200,4 +200,34 @@ describe('Token usage per Run step (PostgreSQL via Testcontainers)', () => {
 
     expect((await repository.findById(run.id))!.usageRecording.stepsWithoutFigures).toBe(1);
   });
+
+  it('answers the session total of the latest step of the current Phase, and refuses part of one', async () => {
+    const run = await addRun(await project());
+    const [phase] = await db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM run_phases WHERE run_id = ${run.id}::uuid LIMIT 1`;
+    await expect(repository.previousSessionTotals(run.id)).resolves.toEqual({
+      found: false,
+      totals: null,
+    });
+
+    await db.$executeRaw`
+      INSERT INTO run_steps (run_id, phase_id, index, kind, result, usage_model,
+        usage_input_tokens, usage_output_tokens, usage_cache_read_tokens, usage_cache_write_tokens,
+        cost_source, session_input_tokens, session_output_tokens, session_cache_read_tokens,
+        session_cache_write_tokens)
+      VALUES (${run.id}::uuid, ${phase!.id}::uuid, 1, 'start', '{}'::jsonb, 'm', 1, 2, 3, 0,
+        'none', 10, 20, 30, 0)`;
+    await expect(repository.previousSessionTotals(run.id)).resolves.toEqual({
+      found: true,
+      totals: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 0 },
+    });
+    await expect(
+      db.$executeRaw`
+        INSERT INTO run_steps (run_id, phase_id, index, kind, result, usage_model,
+          usage_input_tokens, usage_output_tokens, usage_cache_read_tokens,
+          usage_cache_write_tokens, cost_source, session_input_tokens)
+        VALUES (${run.id}::uuid, ${phase!.id}::uuid, 2, 'resume', '{}'::jsonb, 'm', 1, 1, 1, 1,
+          'none', 5)`,
+    ).rejects.toThrow();
+  });
 });

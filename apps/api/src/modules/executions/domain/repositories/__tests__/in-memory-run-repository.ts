@@ -30,6 +30,8 @@ import { EnvironmentFileSnapshotRule } from '../../value-objects/environment-fil
 import { PullRequestRefreshRule } from '../../value-objects/pull-request-refresh-rule.js';
 import { RetentionPolicy } from '../../value-objects/retention-policy.js';
 import type { RunAgentData } from '../../value-objects/run-agent.js';
+import { OverdueStepRule } from '../../value-objects/overdue-step-rule.js';
+import { StepInProgress } from '../../value-objects/step-in-progress.js';
 import type { RunWorkflowData } from '../../value-objects/run-workflow.js';
 import { Task } from '../../value-objects/task.js';
 import type { PreparedFollowUp } from '../../entities/prepared-follow-up.js';
@@ -38,6 +40,7 @@ import type {
   LimitedRunView,
   RunRepository,
   RunsSummary,
+  PreviousSessionTotals,
   RunStateView,
   StepUsageTotals,
 } from '../run-repository.js';
@@ -246,9 +249,11 @@ export class InMemoryRunRepository implements RunRepository {
         now.getTime() - run.stepStartedAt.getTime() >
           (run.limits.stepMinutes + graceMinutes) * 60_000,
     );
+    const rule = OverdueStepRule.at(now, graceMinutes);
     for (const run of overdue) {
       Object.assign(run, {
-        stepsWithoutFigures: (run.stepsWithoutFigures ?? 0) + 1,
+        stepsWithoutFigures:
+          (run.stepsWithoutFigures ?? 0) + (rule.leavesStepWithoutFigures(run) ? 1 : 0),
         state: 'timed_out',
         claimedBy: null,
         heartbeatAt: null,
@@ -591,6 +596,14 @@ export class InMemoryRunRepository implements RunRepository {
     );
   }
 
+  previousSessionTotals(runId: string): Promise<PreviousSessionTotals> {
+    const last = this.steps.filter((stored) => stored.runId === runId).at(-1);
+    return Promise.resolve({
+      found: last !== undefined,
+      totals: last?.step.usage?.sessionTotals ?? null,
+    });
+  }
+
   usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>> {
     const totals = new Map<string, StepUsageTotals>();
     for (const stored of this.steps.filter((candidate) => runIds.includes(candidate.runId))) {
@@ -635,7 +648,7 @@ export class InMemoryRunRepository implements RunRepository {
     );
     for (const run of stale) {
       Object.assign(run, {
-        ...(run.state === 'running' && run.stepStartedAt !== null
+        ...(StepInProgress.of(run).isUnderWay
           ? { stepsWithoutFigures: (run.stepsWithoutFigures ?? 0) + 1 }
           : {}),
         claimedBy: null,

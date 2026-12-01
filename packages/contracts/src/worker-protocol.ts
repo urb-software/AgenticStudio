@@ -706,10 +706,7 @@ export const USAGE_MODEL_MAX_LENGTH = 128;
 
 const tokenCountSchema = z.int().min(0).max(TOKEN_COUNT_MAX);
 
-/**
- * The Token usage of one Run step, read by the worker from the CLI's own output (never from the
- * agent's result). The figures never change a Run's state, its limits or any decision.
- */
+/** The Token usage of one Run step, read from the CLI's own output, never from the agent's result. */
 export const stepUsageSchema = z.strictObject({
   /** The model the CLI reports for the step: printable ASCII, so it is shown as text. */
   model: z
@@ -723,6 +720,8 @@ export const stepUsageSchema = z.strictObject({
   cacheWriteTokens: tokenCountSchema,
   /** The cost the CLI itself reports, in USD; absent when it reports none. */
   reportedCostUsd: z.number().min(0).max(REPORTED_COST_USD_MAX).optional(),
+  /** `session`: the counts are the agent session's running total; absent means `step`. */
+  scope: z.enum(['step', 'session']).optional(),
 });
 export type StepUsage = z.infer<typeof stepUsageSchema>;
 

@@ -127,8 +127,8 @@ export class CodexStream {
   }
 
   /**
-   * The figures of the turn that ended this step. The CLI's input count includes the cached
-   * input, which Studio keeps apart; it reports no cache writes and no cost.
+   * The CLI reports the thread's running total, not the turn's (and keeps it across a resume),
+   * so the scope is `session`. Its input count includes the cached input, which is split out.
    */
   private usageOf(event: Json): StepUsage | undefined {
     if (!isObject(event.usage)) return undefined;
@@ -140,6 +140,7 @@ export class CodexStream {
       outputTokens: tokenCount(event.usage.output_tokens),
       cacheReadTokens: cached,
       cacheWriteTokens: 0,
+      scope: 'session',
     });
   }
 

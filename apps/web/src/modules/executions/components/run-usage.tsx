@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react';
 import type { RunUsageOutput } from '../../../platform/api';
 
-/**
- * A Run's Token usage and Estimated cost, as text only. A figure that is not exact never looks
- * exact: "incomplete", "no price" and "not recorded" are said in words.
- */
+/** Text only: an inexact figure is never shown as exact ("incomplete", "no price", "not recorded"). */
 
 const COUNT = new Intl.NumberFormat('en-US');
 
@@ -62,8 +59,8 @@ function Split({ label, value }: { label: string; value: number }) {
 
 function costNote(usage: RunUsageOutput): string | null {
   if (usage.estimatedCostUsd === null) return null;
-  if (usage.pricesAsOf === null) return 'Estimate at list price, from the CLI’s own figure';
-  return `Estimate at list price, prices as of ${usage.pricesAsOf}`;
+  if (usage.pricesAsOf === null) return 'Estimate, as reported by the CLI';
+  return `Estimate at list price, prices of ${usage.pricesAsOf}`;
 }
 
 /** The two facts of the Run page's Details: the tokens split into four kinds, and the cost. */

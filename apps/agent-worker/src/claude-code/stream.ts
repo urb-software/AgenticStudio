@@ -64,10 +64,12 @@ export class ClaudeStream {
   /**
    * @param phase The Phase the step belongs to: a review's result carries a Verdict.
    * @param requestedModel The model the step was asked for, reported when the stream names none.
+   * @param resumed The step resumed a session: the CLI's cost is not taken for it.
    */
   constructor(
     private readonly phase?: { kind?: 'work' | 'review' },
     private readonly requestedModel?: string,
+    private readonly resumed = false,
   ) {}
 
   /** The session id the CLI reported, once it has. */
@@ -125,67 +127,27 @@ export class ClaudeStream {
   }
 
   /**
-   * The figures of this step only: the result event's own totals (the CLI's result is that of
-   * this invocation, resumed or not). Per-message usage in the stream is never added up.
+   * The tokens are the result's own `usage` (that invocation's loop). The CLI's cost is kept only
+   * for a step that started its session: on a resume it may carry the session's earlier cost.
    */
   private usageOf(event: Json): StepUsage | undefined {
-    type Counts = {
-      input: number | null;
-      output: number | null;
-      read: number | null;
-      write: number | null;
-    };
-    const models = isObject(event.modelUsage) ? Object.entries(event.modelUsage) : [];
-    const perModel = models.flatMap(([model, value]) =>
-      isObject(value)
-        ? [
-            {
-              model,
-              input: tokenCount(value.inputTokens),
-              output: tokenCount(value.outputTokens),
-              read: tokenCount(value.cacheReadInputTokens),
-              write: tokenCount(value.cacheCreationInputTokens),
-            },
-          ]
-        : [],
-    );
     const own = isObject(event.usage) ? event.usage : undefined;
-    let counts: Counts;
-    let model: string | undefined;
-    if (perModel.length > 0) {
-      // The main model is the one that used the most tokens; the tokens of all of them add up.
-      const sum = (pick: (m: (typeof perModel)[number]) => number | null): number | null =>
-        perModel.some((m) => pick(m) === null)
-          ? null
-          : perModel.reduce((total, m) => total + (pick(m) ?? 0), 0);
-      counts = {
-        input: sum((m) => m.input),
-        output: sum((m) => m.output),
-        read: sum((m) => m.read),
-        write: sum((m) => m.write),
-      };
-      model = [...perModel].sort(
-        (a, b) => (b.input ?? 0) + (b.output ?? 0) - ((a.input ?? 0) + (a.output ?? 0)),
-      )[0]!.model;
-    } else if (own) {
-      counts = {
-        input: tokenCount(own.input_tokens),
-        output: tokenCount(own.output_tokens),
-        read: tokenCount(own.cache_read_input_tokens),
-        write: tokenCount(own.cache_creation_input_tokens),
-      };
-      model = this.streamModel;
-    } else {
-      return undefined;
-    }
+    if (!own) return undefined;
+    const models = isObject(event.modelUsage) ? Object.entries(event.modelUsage) : [];
+    // The main model is the one that wrote the most output.
+    const main = models
+      .flatMap(([model, value]) =>
+        isObject(value) ? [{ model, output: tokenCount(value.outputTokens) ?? 0 }] : [],
+      )
+      .sort((a, b) => b.output - a.output)[0]?.model;
     const cost = event.total_cost_usd;
     return checkedUsage({
-      model: reportedModel(model, this.requestedModel),
-      inputTokens: counts.input,
-      outputTokens: counts.output,
-      cacheReadTokens: counts.read,
-      cacheWriteTokens: counts.write,
-      ...(typeof cost === 'number' ? { reportedCostUsd: cost } : {}),
+      model: reportedModel(main ?? this.streamModel, this.requestedModel),
+      inputTokens: tokenCount(own.input_tokens),
+      outputTokens: tokenCount(own.output_tokens),
+      cacheReadTokens: tokenCount(own.cache_read_input_tokens),
+      cacheWriteTokens: tokenCount(own.cache_creation_input_tokens),
+      ...(!this.resumed && typeof cost === 'number' ? { reportedCostUsd: cost } : {}),
     });
   }
 

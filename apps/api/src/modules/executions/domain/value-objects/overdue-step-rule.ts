@@ -1,4 +1,5 @@
 import type { RunSweepFacts } from './run-sweep-facts.js';
+import { StepInProgress } from './step-in-progress.js';
 
 /**
  * The store's sweep (`timeOutOverdueSteps`) is one set-wide statement; `selects` is the same
@@ -24,5 +25,12 @@ export class OverdueStepRule {
     if (run.state !== 'running' || run.stepStartedAt === null) return false;
     const allowedMs = (run.limits.stepMinutes + this.graceMinutes) * 60_000;
     return this.now.getTime() - run.stepStartedAt.getTime() > allowedMs;
+  }
+
+  /** The sweep adds one to the Run's steps without figures for each Run it selects. */
+  leavesStepWithoutFigures(
+    run: Pick<RunSweepFacts, 'state' | 'stepStartedAt' | 'limits'>,
+  ): boolean {
+    return this.selects(run) && StepInProgress.of(run).isUnderWay;
   }
 }

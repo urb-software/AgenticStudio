@@ -14,6 +14,7 @@ const USAGE = {
   costMicroUsd: 120,
   costSource: 'price_table' as const,
   pricesAsOf: '2026-12-01',
+  sessionTotals: null,
 };
 
 const working = (patch: Parameters<typeof runData>[0] = {}) =>

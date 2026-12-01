@@ -67,6 +67,7 @@ describe('ListProjectRunsHandler', () => {
           costMicroUsd: 70,
           costSource: 'price_table',
           pricesAsOf: '2026-12-01',
+          sessionTotals: null,
         },
       },
     });

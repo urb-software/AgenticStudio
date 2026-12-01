@@ -47,6 +47,7 @@ import type {
   RunRepository,
   RunStepView,
   RunsSummary,
+  PreviousSessionTotals,
   RunStateView,
   StepUsageTotals,
 } from '../../domain/repositories/run-repository.js';
@@ -782,6 +783,38 @@ export class PrismaRunRepository implements RunRepository {
     return totals;
   }
 
+  async previousSessionTotals(runId: string): Promise<PreviousSessionTotals> {
+    const run = await this.db.run.findUnique({
+      where: { id: runId },
+      select: { currentPhase: true },
+    });
+    if (!run) return { found: false, totals: null };
+    const step = await this.db.runStep.findFirst({
+      where: { runId, phase: { position: run.currentPhase } },
+      orderBy: { index: 'desc' },
+      select: {
+        sessionInputTokens: true,
+        sessionOutputTokens: true,
+        sessionCacheReadTokens: true,
+        sessionCacheWriteTokens: true,
+      },
+    });
+    if (!step) return { found: false, totals: null };
+    // A CHECK keeps the four set together.
+    const set = step.sessionInputTokens !== null;
+    return {
+      found: true,
+      totals: set
+        ? {
+            inputTokens: step.sessionInputTokens!,
+            outputTokens: step.sessionOutputTokens!,
+            cacheReadTokens: step.sessionCacheReadTokens!,
+            cacheWriteTokens: step.sessionCacheWriteTokens!,
+          }
+        : null,
+    };
+  }
+
   async findById(id: string): Promise<Run | null> {
     const row = await this.db.run.findUnique({ where: { id }, select: RUN_FIELDS });
     return row ? toRun(row) : null;
@@ -1051,6 +1084,10 @@ export class PrismaRunRepository implements RunRepository {
                 costMicroUsd:
                   step.usage.costMicroUsd === null ? null : BigInt(step.usage.costMicroUsd),
                 costSource: step.usage.costSource,
+                sessionInputTokens: step.usage.sessionTotals?.inputTokens ?? null,
+                sessionOutputTokens: step.usage.sessionTotals?.outputTokens ?? null,
+                sessionCacheReadTokens: step.usage.sessionTotals?.cacheReadTokens ?? null,
+                sessionCacheWriteTokens: step.usage.sessionTotals?.cacheWriteTokens ?? null,
                 pricesAsOf: step.usage.pricesAsOf === null ? null : new Date(step.usage.pricesAsOf),
               }),
         },

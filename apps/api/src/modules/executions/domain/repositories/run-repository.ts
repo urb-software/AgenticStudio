@@ -63,6 +63,19 @@ export interface StepUsageTotals {
   pricesAsOf: string | null;
 }
 
+/** The session total the latest step of a Run's current Phase left behind. */
+export interface PreviousSessionTotals {
+  /** Whether the Phase has a stored step. */
+  found: boolean;
+  /** `null` when that step has no session total (it reported none, or no figures). */
+  totals: {
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+  } | null;
+}
+
 export interface RunRepository {
   add(run: Run): Promise<Run>;
 
@@ -71,6 +84,9 @@ export interface RunRepository {
    * a stored step is left out of the map.
    */
   usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>>;
+
+  /** For a step that resumes the session of the Run's current Phase: what the step before left. */
+  previousSessionTotals(runId: string): Promise<PreviousSessionTotals>;
 
   findById(id: string): Promise<Run | null>;
 
