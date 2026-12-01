@@ -2831,7 +2831,7 @@ test('a Follow-up to a Run whose review did not pass offers the open findings, i
     sent.push(route.request().postDataJSON());
     return route.fulfill({ status: 202 });
   });
-  await page.route(new RegExp(`/api/runs/${runId}/events\?`), (route) =>
+  await page.route(new RegExp(`/api/runs/${runId}/events\\?`), (route) =>
     route.fulfill(answer({ events: [] })),
   );
   await page.route(new RegExp(`/api/runs/${runId}/steps$`), (route) =>
@@ -2844,7 +2844,7 @@ test('a Follow-up to a Run whose review did not pass offers the open findings, i
   for (const theme of ['light', 'dark']) {
     await page.evaluate((value) => localStorage.setItem('theme', value), theme);
     await page.reload();
-    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\s)${theme}(\s|$)`));
+    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
     const form = main.getByRole('region', { name: 'Send a Follow-up' });
     const box = form.getByRole('checkbox', { name: /Include the open findings of the review/ });
     await expect(box).toBeChecked();
