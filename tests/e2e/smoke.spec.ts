@@ -2188,7 +2188,7 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     ]);
     // The first run's report is not kept; the Follow-up's is, with its long word kept inside.
     for (const index of [0, 1]) {
-      const button = entries.nth(index).getByRole('button');
+      const button = entries.nth(index).locator('h3').getByRole('button');
       if ((await button.getAttribute('aria-expanded')) === 'false') await button.click();
     }
     await expect(entries.nth(0).getByTestId('run-entry-no-report')).toHaveText('Report not kept.');
@@ -2516,7 +2516,7 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
     const phases = main.getByRole('region', { name: 'Timeline of implement-review' });
     // The last review did not pass, so its entry is open.
     const review = phases.getByTestId('run-timeline-entry').nth(1);
-    await expect(review.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    await expect(review.locator('h3').getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     await expect(review).toContainText('Verdict: Changes requested');
     await expect(review.getByTestId('run-finding')).toHaveCount(4);
     // The reviewer's markup is text, never an element.
@@ -2781,10 +2781,10 @@ test('a Run whose review sent work back: the timeline with its send-backs, in bo
     );
     // The review that did not pass is open; the first review opens by keyboard.
     const last = entries.nth(5);
-    await expect(last.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    await expect(last.locator('h3').getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     await expect(last.getByTestId('review-not-passed')).toBeVisible();
     await expect(last.getByTestId('run-finding-file').last()).toHaveText('../outside/secret.txt');
-    const earlier = entries.nth(1).getByRole('button');
+    const earlier = entries.nth(1).locator('h3').getByRole('button');
     await expect(earlier).toHaveAttribute('aria-expanded', 'false');
     await earlier.focus();
     await page.keyboard.press('Enter');
