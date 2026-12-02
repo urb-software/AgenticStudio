@@ -330,10 +330,8 @@ function Mark({ mark }: { mark: TimelineMark }) {
 }
 
 /**
- * A Workflow Run as one timeline, in the order things happened: one entry for each execution of a
- * Phase in a round, and between them the marks of a send-back, a Checkpoint and a Follow-up. What
- * an agent or the operator wrote is shown as plain text. `onShowFile` leads a finding's file to the
- * Changes tab.
+ * A Workflow Run as one timeline: an entry per execution of a Phase in a round, and the marks of a
+ * send-back, a Checkpoint and a Follow-up between them. Agent and operator text is plain text.
  */
 export function RunTimeline({
   run,

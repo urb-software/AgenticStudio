@@ -134,10 +134,8 @@ function groupOf(entry: TimelineEntry): number {
 }
 
 /**
- * Entries in the order things happened: by the Run-wide number of their first Run step. A running
- * or failed entry with no stored step is the current one and follows every stored entry; pending
- * ones come last in the Workflow's order. An entry stored before parts and rounds were recorded
- * has no step number: those come first, in the order part, round, Phase.
+ * Entries in time order: by first Run step. A running or failed one with none stored follows them,
+ * pending ones come last; one stored before parts and rounds were recorded sorts first.
  */
 function orderOf(entries: readonly TimelineEntry[]): TimelineEntry[] {
   return [...entries].sort((a, b) => {
