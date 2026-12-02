@@ -207,6 +207,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         workflowName: null,
         sendBacks: null,
         reviewNotPassed: false,
+        runSteps: [],
         // One Phase with that agent; the list leaves the Phases out.
         phases: [
           {

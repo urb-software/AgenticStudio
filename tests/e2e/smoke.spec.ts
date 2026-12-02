@@ -602,7 +602,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
 
   // The finished Run's stored log: its step, the commands and the step's result at its end.
   const runLog = main.getByRole('log', { name: 'Run log' });
-  await expect(runLog).toContainText('Run step 1 started');
+  await expect(runLog).toContainText('Run step 1 · default-claude-code · round 1');
   await expect(runLog).toContainText('$ fake-test --all');
   await expect(runLog).toContainText('Result: done');
   await expect(runLog).toContainText('✓ fake check');
