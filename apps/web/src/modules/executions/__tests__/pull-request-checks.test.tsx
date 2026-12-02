@@ -19,7 +19,12 @@ function renderWith(ui: React.ReactNode) {
 }
 
 const renderRun = (runId: string) => renderWith(<RunDetail runId={runId} />);
-const heading = () => screen.findByRole('heading', { level: 1 });
+/** The title, once the lazy Details have loaded too. */
+const heading = async () => {
+  const title = await screen.findByRole('heading', { level: 1 });
+  await screen.findByRole('heading', { level: 2, name: 'Details' }, { timeout: 10_000 });
+  return title;
+};
 const card = () => screen.getByRole('region', { name: 'Pull request' });
 const checksSection = () => within(card()).getByRole('region', { name: 'Pull request checks' });
 

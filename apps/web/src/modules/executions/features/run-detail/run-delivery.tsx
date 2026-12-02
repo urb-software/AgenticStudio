@@ -172,11 +172,34 @@ function RetryDelivery({ run }: { run: RunOutput }) {
 }
 
 /**
- * How the Run's result reached GitHub: the draft pull request, "No changes", a failed delivery
- * with "Retry delivery", failing checks, the first-delivery reminder, and where the Run branch
- * is when nothing was pushed.
+ * The delivery notes that ask the operator to act: "Retry delivery" for a failed delivery, the
+ * pull request a cancel left open, and the first-delivery safety reminder.
  */
-export function RunDelivery({ run }: { run: RunOutput }) {
+export function RunDeliveryAttention({ run }: { run: RunOutput }) {
+  const deliveryFailed = run.failure?.code === 'delivery_failed';
+  return (
+    <>
+      {run.state === 'cancelled' && run.delivery === 'delivered' && run.pullRequest ? (
+        <Banner
+          tone="warning"
+          icon={GitPullRequestIcon}
+          title="Cancelled during its delivery: a draft pull request was opened."
+        >
+          <PullRequestLink pullRequest={run.pullRequest} /> stays open on GitHub; close it there if
+          it is not wanted.
+        </Banner>
+      ) : null}
+      {deliveryFailed ? <RetryDelivery run={run} /> : null}
+      {run.delivery === 'delivered' || deliveryFailed ? <FirstDeliveryReminder run={run} /> : null}
+    </>
+  );
+}
+
+/**
+ * How the Run's result reached GitHub: the draft pull request, "No changes", failing checks, the
+ * first-delivery reminder, and where the Run branch is when nothing was pushed.
+ */
+export function RunDeliveryNotes({ run }: { run: RunOutput }) {
   const deliveryFailed = run.failure?.code === 'delivery_failed';
   // The Run's one pull request, kept from an earlier delivery while a Follow-up works on the
   // Run, or after a Follow-up that ended without delivering.
@@ -198,16 +221,6 @@ export function RunDelivery({ run }: { run: RunOutput }) {
           <PullRequestLink pullRequest={keptPullRequest} /> on GitHub.
         </Banner>
       ) : null}
-      {run.state === 'cancelled' && run.delivery === 'delivered' && run.pullRequest ? (
-        <Banner
-          tone="warning"
-          icon={GitPullRequestIcon}
-          title="Cancelled during its delivery: a draft pull request was opened."
-        >
-          <PullRequestLink pullRequest={run.pullRequest} /> stays open on GitHub; close it there if
-          it is not wanted.
-        </Banner>
-      ) : null}
       {run.state !== 'cancelled' && run.delivery === 'delivered' && run.pullRequest ? (
         <Banner tone="success" icon={GitPullRequestIcon} title="Draft pull request opened.">
           <PullRequestLink pullRequest={run.pullRequest} /> on GitHub
@@ -225,8 +238,6 @@ export function RunDelivery({ run }: { run: RunOutput }) {
         </Banner>
       ) : null}
       {run.state === 'succeeded' || deliveryFailed ? <FailingChecks run={run} /> : null}
-      {deliveryFailed ? <RetryDelivery run={run} /> : null}
-      {run.delivery === 'delivered' || deliveryFailed ? <FirstDeliveryReminder run={run} /> : null}
       {NOT_DELIVERED.includes(run.state) &&
       !deliveryFailed &&
       !run.delivery &&

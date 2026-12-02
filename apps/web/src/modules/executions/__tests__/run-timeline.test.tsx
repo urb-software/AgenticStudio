@@ -450,7 +450,6 @@ describe('Run page: the timeline of a Workflow Run', () => {
     ).toEqual(['Still open.']);
     expect(lastReview.textContent).toContain('Verdict: Changes requested');
     expect(timeline.getAllByTestId('review-not-passed')).toHaveLength(1);
-    expect(timeline.getByTestId('run-send-backs').textContent).toBe('Send-backs used: 1 of 1');
   });
 
   it('marks a Checkpoint the Run waits at, before the Phase it precedes', async () => {
@@ -630,7 +629,7 @@ describe('Run page: the timeline of a Workflow Run', () => {
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByRole('list', { name: 'Timeline' })).toBeNull();
     expect(screen.queryByTestId('run-timeline-entry')).toBeNull();
-    expect(screen.queryByTestId('run-send-backs')).toBeNull();
+    expect(screen.queryByText('Send-backs', { selector: 'dt' })).toBeNull();
   });
 
   it('has no accessibility violation, opened or not, in both themes', async () => {

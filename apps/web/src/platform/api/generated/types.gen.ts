@@ -726,6 +726,10 @@ export type RunOutput = {
     phases?: Array<RunPhaseOutput>;
     runSteps?: Array<RunStepSummaryOutput>;
     /**
+     * The highest Run step number the Run may still take; a Workflow total bounds it.
+     */
+    stepBudget?: number;
+    /**
      * The name of the Workflow the Run started with; null for a Run with an agent.
      */
     workflowName: string | null;
