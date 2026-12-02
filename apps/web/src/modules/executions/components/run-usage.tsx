@@ -32,6 +32,19 @@ export function usageSummary(usage: RunUsageOutput): string {
   return `${COUNT.format(totalTokens(usage))} tokens${usage.complete ? '' : ' (incomplete)'} · ${inlineCost(usage)}`;
 }
 
+/** The total tokens and the Estimated cost as two figures, each in the words of its state. */
+export function usageFigures(usage: RunUsageOutput | null): { tokens: string; cost: string } {
+  if (usage === null) return { tokens: 'not recorded', cost: 'not recorded' };
+  if (isEmpty(usage)) return { tokens: 'none yet', cost: 'none yet' };
+  if (reportedNothing(usage)) {
+    return { tokens: 'no figures reported (incomplete)', cost: inlineCost(usage) };
+  }
+  return {
+    tokens: `${COUNT.format(totalTokens(usage))} tokens${usage.complete ? '' : ' (incomplete)'}`,
+    cost: inlineCost(usage),
+  };
+}
+
 /** One line for a Runs list: total tokens and the Estimated cost. */
 export function RunUsageInline({ usage }: { usage: RunUsageOutput | null }) {
   if (usage === null) return <span data-slot="run-usage">Tokens not recorded</span>;

@@ -171,12 +171,16 @@ function RetryDelivery({ run }: { run: RunOutput }) {
   );
 }
 
+/** "Retry delivery" for a Run whose delivery failed: the one delivery note that needs the operator. */
+export function RunDeliveryRetry({ run }: { run: RunOutput }) {
+  return run.failure?.code === 'delivery_failed' ? <RetryDelivery run={run} /> : null;
+}
+
 /**
- * How the Run's result reached GitHub: the draft pull request, "No changes", a failed delivery
- * with "Retry delivery", failing checks, the first-delivery reminder, and where the Run branch
- * is when nothing was pushed.
+ * How the Run's result reached GitHub: the draft pull request, "No changes", failing checks, the
+ * first-delivery reminder, and where the Run branch is when nothing was pushed.
  */
-export function RunDelivery({ run }: { run: RunOutput }) {
+export function RunDeliveryNotes({ run }: { run: RunOutput }) {
   const deliveryFailed = run.failure?.code === 'delivery_failed';
   // The Run's one pull request, kept from an earlier delivery while a Follow-up works on the
   // Run, or after a Follow-up that ended without delivering.
@@ -225,7 +229,6 @@ export function RunDelivery({ run }: { run: RunOutput }) {
         </Banner>
       ) : null}
       {run.state === 'succeeded' || deliveryFailed ? <FailingChecks run={run} /> : null}
-      {deliveryFailed ? <RetryDelivery run={run} /> : null}
       {run.delivery === 'delivered' || deliveryFailed ? <FirstDeliveryReminder run={run} /> : null}
       {NOT_DELIVERED.includes(run.state) &&
       !deliveryFailed &&

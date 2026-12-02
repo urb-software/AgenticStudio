@@ -61,6 +61,8 @@ export interface GetRunResult {
   previewAfterMerge: { projectId: string; state: PreviewOfMergeState } | null;
   /** The Run's Run steps, oldest first. */
   runSteps: GetRunStep[];
+  /** The highest Run step number the Run may still take. */
+  stepBudget: number;
 }
 
 /** Throws {@link RunNotFoundError}, also for a non-UUID id. */
@@ -132,6 +134,7 @@ export class GetRunHandler {
         placements,
         markers,
       }).steps(),
+      stepBudget: run.stepBudget,
     };
   }
 

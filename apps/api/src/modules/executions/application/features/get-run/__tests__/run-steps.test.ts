@@ -153,6 +153,10 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
     expect((await answer()).map((step) => step.index)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('carries the step budget of the Run', async () => {
+    expect((await get.execute({ runId })).stepBudget).toBe(5);
+  });
+
   it('says a step that ended with a question asked one', async () => {
     await log.append(
       runId,

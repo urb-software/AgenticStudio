@@ -6467,6 +6467,12 @@
               "$ref": "#/components/schemas/RunStepSummary_Output"
             }
           },
+          "stepBudget": {
+            "type": "integer",
+            "description": "The highest Run step number the Run may still take; a Workflow total bounds it.",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
           "workflowName": {
             "description": "The name of the Workflow the Run started with; null for a Run with an agent.",
             "type": [

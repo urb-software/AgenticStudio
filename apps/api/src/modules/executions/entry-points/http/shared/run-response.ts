@@ -354,6 +354,12 @@ export const runResponseSchema = z
     phases: z.array(runPhaseResponseSchema).optional(),
     /** Single-Run answers only: the Run steps, oldest first, bounded by the Run's step limit. */
     runSteps: z.array(runStepSummarySchema).optional(),
+    /** Single-Run answers only. */
+    stepBudget: z
+      .int()
+      .min(1)
+      .optional()
+      .describe('The highest Run step number the Run may still take; a Workflow total bounds it.'),
     workflowName: z
       .string()
       .nullable()
@@ -506,6 +512,7 @@ export interface RunAnswerExtras {
   integrationBranch?: string;
   previewAfterMerge?: PreviewAfterMerge | null;
   runSteps?: readonly GetRunStep[];
+  stepBudget?: number;
 }
 
 export function toRunResponse(
@@ -647,8 +654,15 @@ export function toRunResponse(
   },
   extras: RunAnswerExtras = {},
 ): RunResponse {
-  const { followUp, merge, latestMergeApproval, integrationBranch, previewAfterMerge, runSteps } =
-    extras;
+  const {
+    followUp,
+    merge,
+    latestMergeApproval,
+    integrationBranch,
+    previewAfterMerge,
+    runSteps,
+    stepBudget,
+  } = extras;
   return {
     id: run.id,
     projectId: run.projectId,
@@ -784,6 +798,7 @@ export function toRunResponse(
           })),
         }
       : {}),
+    ...(stepBudget === undefined ? {} : { stepBudget }),
     ...(run.cancelRequestedAt ? { cancelRequestedAt: run.cancelRequestedAt.toISOString() } : {}),
     ...(run.cancellation
       ? { cancellation: { by: run.cancellation.by, reason: run.cancellation.reason } }
@@ -964,6 +979,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
     question: _question,
     phases: _phases,
     runSteps: _runSteps,
+    stepBudget: _stepBudget,
     workflow: _workflow,
     sendBacks: _sendBacks,
     ...item
@@ -972,6 +988,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
   void _question;
   void _phases;
   void _runSteps;
+  void _stepBudget;
   void _workflow;
   void _sendBacks;
   const { instructions: _instructions, ...agent } = item.agent;

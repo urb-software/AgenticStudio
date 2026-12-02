@@ -4,35 +4,25 @@ import {
   ArrowLeftIcon,
   BanIcon,
   RotateCcwIcon,
-  ClockIcon,
   FolderIcon,
-  LockIcon,
   RefreshCwIcon,
   SearchXIcon,
   TriangleAlertIcon,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Banner } from '@/shared/components/banner';
 import { EmptyState } from '@/shared/components/empty-state';
 import { StatusPill } from '@/shared/components/status-pill';
 import { TabPanel, Tabs } from '@/shared/components/tabs';
-import { formatDuration } from '@/shared/lib/duration';
-import { formatExactTime } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { ApiError, type RunOutput } from '../../../../platform/api';
-import { useProjectRuns, useRun, useRunProject } from '../../api/runs-queries';
-import {
-  FAILURE_MESSAGE,
-  PROVIDER_LABEL,
-  queuedReason,
-  RUN_STATE_VIEW,
-  taskSummary,
-} from '../../components/run-presentation';
+import { useRun, useRunProject } from '../../api/runs-queries';
+import { FAILURE_MESSAGE, RUN_STATE_VIEW, taskSummary } from '../../components/run-presentation';
 import { failedRequest } from '../../components/failed-request';
 import { FINAL_STATES } from '../../components/run-states';
 import { StaleBanner } from '../../components/stale-banner';
@@ -42,12 +32,13 @@ import { type FocusedFile, RunChanges } from '../run-changes/run-changes';
 import { RunLog, type RunLogHandle } from '../run-log/run-log';
 import { RunLogSource } from '../run-log/run-log-source';
 import { RunMergeReview } from '../run-merge-review/run-merge-review';
-import { RunUsageFacts } from '../../components/run-usage';
 import { AnswerQuestion, RunConversation } from './run-conversation';
-import { RunCommits, RunDelivery } from './run-delivery';
+import { RunCommits, RunDeliveryRetry } from './run-delivery';
 import { RunFollowUp } from './run-follow-up';
-import { RunAgentInstructions } from './run-agent-instructions';
-import { RunSkills } from './run-skills';
+import type { TimelineHandle } from './run-timeline';
+import { RunDetails } from './run-details';
+import { RunSummaryBar } from './run-summary-bar';
+import { RunProgressStrip } from './run-progress-strip';
 import { RunPullRequest } from './run-pull-request';
 import { ResumeRun } from './run-resume';
 
@@ -77,111 +68,6 @@ function LoadingRun() {
       <Skeleton className="h-7 w-72 max-w-full" />
       <Skeleton className="h-3.5 w-48" />
     </div>
-  );
-}
-
-/** An exact time, or a dash while the Run has not got there. */
-function When({ iso }: { iso: string | undefined }) {
-  if (!iso) return <span className="text-text-dim">—</span>;
-  return (
-    <time dateTime={iso} className="tabular-nums">
-      {formatExactTime(new Date(iso))}
-    </time>
-  );
-}
-
-function Fact({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-caption font-medium text-text-dim">{term}</dt>
-      <dd className="m-0 min-w-0 text-body">{children}</dd>
-    </div>
-  );
-}
-
-/**
- * Whether the Run was given its project's Environment file: it is decided when an agent worker
- * claims the Run, so a Run that has not started says so.
- */
-function EnvironmentFileFact({ run }: { run: RunOutput }) {
-  if (run.environmentFileSupplied) {
-    return (
-      <span className="inline-flex items-center gap-1.5">
-        <LockIcon aria-hidden="true" className="size-3.5 shrink-0 text-text-muted" />
-        Environment file supplied
-      </span>
-    );
-  }
-  // A Run that ended without ever starting (cancelled while queued, failed at claim) got none.
-  if (!run.startedAt && !FINAL_STATES.includes(run.state)) {
-    return <span className="text-text-dim">Decided when the run starts</span>;
-  }
-  return <span className="text-text-dim">None</span>;
-}
-
-/**
- * What a Codex Run runs under: the agent worker's sandbox mode (ADR 0002; the only mode it
- * accepts, and each Run step states it in the log) and the accepted risks of the Codex
- * compliance record, which the Run page does not hide.
- */
-function CodexFacts() {
-  return (
-    <>
-      <Fact term="Sandbox">
-        Codex workspace-write sandbox, network on
-        <span className="block text-small text-text-muted">
-          Set by the agent worker; each run step states it in the log.
-        </span>
-      </Fact>
-      <Fact term="Accepted risks">
-        <ul className="m-0 flex list-disc flex-col gap-1 pl-4 text-small">
-          <li>Two Codex runs may share one ChatGPT plan login at the same time.</li>
-          <li>Codex runs with the plan login may work on public repositories.</li>
-        </ul>
-      </Fact>
-    </>
-  );
-}
-
-/** Why a queued Run waits; it needs the project's Runs, read (and polled) only while queued. */
-function QueuedReason({ run }: { run: RunOutput }) {
-  // A Follow-up waits for the agent worker that holds the Working copy, and for a free place
-  // under the concurrency limits like any queued Run.
-  if (run.messages?.at(-1)?.kind === 'follow_up') {
-    return <FollowUpQueuedReason run={run} />;
-  }
-  // An answered Run waits for the agent worker that holds its Working copy.
-  if (run.messages?.at(-1)?.kind === 'answer') {
-    return (
-      <Banner tone="info" icon={ClockIcon} title="Answer sent.">
-        The agent continues the run with your answer when its agent worker picks it up.
-      </Banner>
-    );
-  }
-  return <ProjectQueuedReason run={run} />;
-}
-
-function FollowUpQueuedReason({ run }: { run: RunOutput }) {
-  const { data } = useProjectRuns(run.projectId);
-  // A request to bring the Run branch up to date is a Follow-up of its own source.
-  const bringUp = run.messages?.at(-1)?.source === 'bring_up_to_date';
-  return (
-    <Banner tone="info" icon={ClockIcon} title={bringUp ? 'Update requested.' : 'Follow-up sent.'}>
-      {bringUp
-        ? 'When its agent worker picks the run up, the integration branch is merged into the Run branch and the agent carries on from there.'
-        : 'The agent continues the run with your Follow-up when its agent worker picks it up.'}
-      {data ? ` ${queuedReason(run, data)}` : null}
-    </Banner>
-  );
-}
-
-function ProjectQueuedReason({ run }: { run: RunOutput }) {
-  const { data } = useProjectRuns(run.projectId);
-  // Until the project's Runs are known (or if they cannot be read), it still says it waits.
-  return (
-    <Banner tone="info" icon={ClockIcon} title="Waiting to start.">
-      {data ? queuedReason(run, data) : null}
-    </Banner>
   );
 }
 
@@ -258,63 +144,6 @@ function RunActions({ run }: { run: RunOutput }) {
   );
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-/** The limits in force for the Run, in words. */
-function limitsText({
-  stepMinutes,
-  maxSteps,
-  waitingDays,
-  maxTotalSteps,
-}: RunOutput['limits']): string {
-  return [
-    `${plural(stepMinutes, 'minute', 'minutes')} per run step`,
-    `at most ${plural(maxSteps, 'run step', 'run steps')} per part (first part or Follow-up)`,
-    `${plural(maxTotalSteps, 'run step', 'run steps')} in total`,
-    `cancelled after ${plural(waitingDays, 'day', 'days')} waiting for you`,
-  ].join(' · ');
-}
-
-/** The Run step totals: in total, and in the current part. */
-function stepsText(run: RunOutput): string {
-  const part = run.followUps > 0 ? 'in this Follow-up' : 'in this run';
-  return (
-    `${run.steps.used} of ${run.limits.maxTotalSteps} in total · ` +
-    `${run.steps.usedInPart} of ${run.limits.maxSteps} ${part}`
-  );
-}
-
-/** How a Run that was stopped ended: who cancelled it and why, or its time limit. */
-function Stopped({ run }: { run: RunOutput }) {
-  if (run.state === 'cancelled') {
-    // A Run cancelled before reasons were recorded has none.
-    return (
-      <Banner
-        tone="info"
-        icon={BanIcon}
-        title={run.cancellation?.reason || 'The run was cancelled.'}
-      />
-    );
-  }
-  if (run.state === 'timed_out') {
-    return (
-      <Banner
-        tone="danger"
-        icon={ClockIcon}
-        title={`The run step reached its time limit of ${plural(run.limits.stepMinutes, 'minute', 'minutes')} and was stopped.`}
-      />
-    );
-  }
-  if (run.cancelRequestedAt && !FINAL_STATES.includes(run.state)) {
-    return (
-      <Banner tone="info" icon={BanIcon} title="Cancel requested.">
-        The agent worker is stopping the run. It ends as cancelled; the working copy is kept.
-      </Banner>
-    );
-  }
-  return null;
-}
-
 function ProjectLink({ projectId }: { projectId: string }) {
   const { data } = useRunProject(projectId);
   return (
@@ -336,6 +165,7 @@ export function RunTitle({ runId, fallback = 'Run' }: { runId: string; fallback?
 export function RunDetail({ runId }: { runId: string }) {
   const { data: run, error, isPending, isError, isRefetching, refetch } = useRun(runId);
   const log = useRef<RunLogHandle>(null);
+  const timeline = useRef<TimelineHandle>(null);
   const [tab, setTab] = useState<'log' | 'changes'>('log');
   const [focusedFile, setFocusedFile] = useState<FocusedFile | null>(null);
   /** Leads a finding's file to the Changes tab, where the file is selected when it changed. */
@@ -387,10 +217,6 @@ export function RunDetail({ runId }: { runId: string }) {
   }
 
   const view = RUN_STATE_VIEW[run.state];
-  const duration =
-    run.startedAt && run.finishedAt
-      ? formatDuration(Date.parse(run.finishedAt) - Date.parse(run.startedAt))
-      : undefined;
 
   return (
     <RunLogSource
@@ -420,6 +246,11 @@ export function RunDetail({ runId }: { runId: string }) {
           <RunActions run={run} />
         </header>
 
+        <RunSummaryBar run={run} />
+        {run.workflow ? (
+          <RunProgressStrip run={run} onChoose={(key) => timeline.current?.reveal(key)} />
+        ) : null}
+
         {isError ? (
           <StaleBanner what="the run" retrying={isRefetching} onRetry={() => void refetch()} />
         ) : null}
@@ -435,17 +266,16 @@ export function RunDetail({ runId }: { runId: string }) {
             onShowChanges={() => setTab('changes')}
           />
         ) : null}
-        {run.state === 'queued' ? <QueuedReason run={run} /> : null}
         {run.failure ? <Failure failure={run.failure} /> : null}
         {run.resumable ? <ResumeRun run={run} /> : null}
-        <Stopped run={run} />
-        <RunDelivery run={run} />
+        <RunDeliveryRetry run={run} />
         {run.pullRequest ? <RunPullRequest run={run} pullRequest={run.pullRequest} /> : null}
+
+        {run.workflow ? <RunTimeline run={run} onShowFile={showFile} handle={timeline} /> : null}
+
         {FINAL_STATES.includes(run.state) && run.followUp ? (
           <RunFollowUp run={run} followUp={run.followUp} />
         ) : null}
-
-        {run.workflow ? <RunTimeline run={run} onShowFile={showFile} /> : null}
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
           {/* Once the agent asked, the Task leads the conversation. */}
@@ -461,83 +291,7 @@ export function RunDetail({ runId }: { runId: string }) {
               </CardContent>
             </Card>
           )}
-          <Card aria-labelledby="run-facts-title">
-            <CardHeader>
-              <CardTitle id="run-facts-title">Details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="m-0 flex flex-col gap-3.5">
-                {run.workflow ? (
-                  <Fact term="Workflow">
-                    <span className="font-mono text-code break-all">{run.workflow.name}</span>
-                    <span className="block text-small text-text-muted">
-                      At commit {run.workflow.commit.slice(0, 8)}
-                    </span>
-                  </Fact>
-                ) : null}
-                <Fact term="Agent">
-                  <span className="font-mono text-code break-all">{run.agent.name}</span>
-                  <span className="block text-small text-text-muted">
-                    {run.agent.source === 'built_in'
-                      ? 'Built in'
-                      : 'From the definitions Repository'}
-                  </span>
-                </Fact>
-                {run.agent.commit ? (
-                  <Fact term="Agent commit">
-                    <code className="font-mono text-code text-text" title={run.agent.commit}>
-                      {run.agent.commit.slice(0, 8)}
-                    </code>
-                  </Fact>
-                ) : null}
-                <Fact term="Provider">{PROVIDER_LABEL[run.provider]}</Fact>
-                <Fact term="Model">
-                  <span className="font-mono text-code break-all">{run.agent.model}</span>
-                </Fact>
-                <Fact term="Agent instructions">
-                  {run.agent.instructions ? (
-                    <RunAgentInstructions instructions={run.agent.instructions} />
-                  ) : (
-                    <span className="text-text-dim">None</span>
-                  )}
-                </Fact>
-                <Fact term="Skills">
-                  <RunSkills skills={run.agent.skills} />
-                </Fact>
-                {run.provider === 'codex' ? <CodexFacts /> : null}
-                <Fact term="Start commit">
-                  <span className="font-mono text-code break-all">{run.startCommit}</span>
-                </Fact>
-                {run.runBranch ? (
-                  <Fact term="Run branch">
-                    <span className="font-mono text-code break-all">{run.runBranch}</span>
-                  </Fact>
-                ) : null}
-                <Fact term="Environment file">
-                  <EnvironmentFileFact run={run} />
-                </Fact>
-                <Fact term="Created">
-                  <When iso={run.createdAt} />
-                </Fact>
-                <Fact term="Started">
-                  <When iso={run.startedAt} />
-                </Fact>
-                <Fact term="Finished">
-                  <When iso={run.finishedAt} />
-                </Fact>
-                {duration ? (
-                  <Fact term="Duration">
-                    <span className="font-mono text-code tabular-nums">{duration}</span>
-                  </Fact>
-                ) : null}
-                <Fact term="Run steps">
-                  <span className="tabular-nums">{stepsText(run)}</span>
-                </Fact>
-                <RunUsageFacts usage={run.usage} />
-                <Fact term="Limits">{limitsText(run.limits)}</Fact>
-              </dl>
-            </CardContent>
-          </Card>
+          <RunDetails run={run} />
         </div>
 
         <RunCommits run={run} />

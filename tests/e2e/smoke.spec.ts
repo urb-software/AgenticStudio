@@ -228,6 +228,13 @@ async function expectInBothThemes(page: Page, ready: Locator) {
   }
 }
 
+/** Opens the Run page's Details when they are closed (the choice is remembered per browser). */
+async function openDetails(main: Locator) {
+  const details = main.locator('[data-slot="run-details"] details');
+  if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
+  await expect(details).toHaveAttribute('open', '');
+}
+
 /** Runs the system `git` on a smoke fixture, isolated from the host's Git configuration. */
 function fixtureGit(cwd: string, args: string[]): string {
   const result = spawnSync('git', args, {
@@ -586,6 +593,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   const pill = main.locator('header [data-slot="status-pill"]');
   // The worker claims it and the fake runner succeeds; the page polls until it is over.
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
+  await openDetails(main);
   await expect(main.getByText('Claude Code', { exact: true })).toBeVisible();
   // Issue #104: the Run was given the project's Environment file (not its content).
   await expect(main.getByText('Environment file supplied')).toBeVisible();
@@ -649,6 +657,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expect(runLog).toContainText('$ cat .env', { timeout: 30_000 });
   await expect(runLog).toContainText('SMOKE_PASSWORD=••••••[redacted]');
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
+  await openDetails(main);
   await expect(main.getByText('Environment file supplied')).toBeVisible();
   expect(await page.content()).not.toContain(envValue);
   const bodies = await Promise.all(apiBodies);
@@ -662,6 +671,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await dialog.getByRole('button', { name: 'Start run' }).click();
   await expect(heading).toHaveText('Change a file [fake:checks-failed]');
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
+  await openDetails(main);
   await expect(main.getByText('Draft pull request opened.')).toBeVisible();
   // Shown once (Issue #115): in the success banner, not again in Details.
   await expect(main.getByRole('link', { name: /Pull request #1/ })).toHaveCount(1);
@@ -836,6 +846,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expect(conversation).toContainText('Commit once more [fake:commit]');
   await expect(runLog).toContainText('Follow-up 1 ended: done', { timeout: 30_000 });
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
+  await openDetails(main);
   await expect(main.getByText('Draft pull request opened.')).toBeVisible({ timeout: 15_000 });
   await expect(main.getByRole('link', { name: /Pull request #1/ })).toHaveCount(1);
   await expect(main.getByRole('link', { name: /Pull request #2/ })).toHaveCount(0);
@@ -1182,6 +1193,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await dialog.getByRole('button', { name: 'Start run' }).click();
   await expect(heading).toHaveText('Rejected change [fake:commit]');
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
+  await openDetails(main);
   await expect(main.getByText('Draft pull request opened.')).toBeVisible();
   await expect(pullRequestCard.getByText('Draft', { exact: true })).toBeVisible({
     timeout: 30_000,
@@ -2197,6 +2209,7 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
       'Workflow total: 55,500 tokens (incomplete)',
     );
     // The Run page splits the tokens, labels the estimate and says what is incomplete.
+    await openDetails(main);
     await expect(main.getByText('Cache read')).toBeVisible();
     await expect(main.getByText('55,500', { exact: true })).toBeVisible();
     await expect(main.getByText('Estimate at list price, prices of 2026-12-01')).toBeVisible();
@@ -3149,5 +3162,238 @@ test('a Follow-up to a Run whose review did not pass offers the open findings, i
   await form.getByRole('button', { name: 'Send Follow-up' }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toEqual({ text: '', includeOpenFindings: true });
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
+
+// The Run page's top in the browser, with routed API answers: the summary bar, the progress strip
+// of a nine-node Workflow that scrolls inside its own area, a node that leads to its timeline
+// entry, the Checkpoint's control open without opening anything, and the Details closed by default
+// and remembered; in both themes, no sideways scroll, axe clean.
+test('a Workflow Run: the summary bar, the progress strip and the Details, in both themes', async ({
+  page,
+}, testInfo) => {
+  const runId = '00000000-0000-4000-8000-0000000000c7';
+  const commit = EDITOR_SHA;
+  const checkpointText = 'Read the result before the docs.';
+
+  await signIn(page);
+  await createAndOpenProject(page, `Run page top ${testInfo.project.name}`);
+  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+
+  const agent = (name: string) => ({
+    name,
+    source: 'definitions',
+    commit,
+    provider: 'claude_code',
+    model: 'default',
+    skills: [],
+  });
+  const figures = (cost: number) => ({
+    inputTokens: Math.round(cost * 10_000),
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCostUsd: cost,
+    complete: true,
+    costComplete: true,
+    pricesAsOf: '2026-12-01',
+  });
+  const round = (n: number, firstStep: number, verdict: string | null) => ({
+    round: n,
+    summary: `Round ${n}.`,
+    verdict,
+    findings: verdict === 'changes_requested' ? [{ text: 'Fix the loop.' }] : [],
+    usage: figures(0.1),
+    firstStep,
+  });
+  const phase = (
+    position: number,
+    itemId: string,
+    kind: string,
+    state: string,
+    rounds: ReturnType<typeof round>[],
+    verdict: string | null = null,
+  ) => ({
+    position,
+    itemId,
+    kind,
+    state,
+    verdict,
+    findings: [],
+    summary: rounds.at(-1)?.summary ?? null,
+    rounds: rounds.map(({ firstStep: _first, ...kept }) => {
+      void _first;
+      return kept;
+    }),
+    agent: agent(kind === 'review' ? 'reviewer' : 'builder'),
+    checkpointComment: null,
+    stepsUsed: rounds.length,
+    usage: rounds.length === 0 ? null : figures(0.1 * rounds.length),
+    parts:
+      rounds.length === 0
+        ? []
+        : [
+            {
+              part: 0,
+              kind: 'first',
+              usage: figures(0.1 * rounds.length),
+              rounds: rounds.map((r) => ({
+                round: r.round,
+                firstStep: r.firstStep,
+                steps: 1,
+                usage: figures(0.1),
+              })),
+            },
+          ],
+  });
+  const step = (index: number, position: number, n: number) => ({
+    index,
+    phase: position,
+    part: 0,
+    round: n,
+    startedAt: `2026-12-02T10:0${index}:00.000Z`,
+    finishedAt: `2026-12-02T10:0${index}:30.000Z`,
+    durationMs: 30_000,
+    outcome: 'done',
+  });
+  const run = {
+    id: runId,
+    projectId,
+    provider: 'claude_code',
+    agent: agent('builder'),
+    workflowName: 'nine-nodes',
+    reviewNotPassed: false,
+    workflow: {
+      name: 'nine-nodes',
+      commit,
+      items: [
+        { id: 'plan', kind: 'work', agent: 'builder' },
+        { id: 'build', kind: 'work', agent: 'builder' },
+        { id: 'check', kind: 'review', agent: 'reviewer' },
+        { id: 'gate-one', kind: 'checkpoint', text: checkpointText },
+        { id: 'polish', kind: 'work', agent: 'builder' },
+        { id: 'gate-two', kind: 'checkpoint', text: 'Last look.' },
+        { id: 'docs', kind: 'work', agent: 'builder' },
+        { id: 'verify', kind: 'review', agent: 'reviewer' },
+        { id: 'ship', kind: 'work', agent: 'builder' },
+      ],
+    },
+    phases: [
+      phase(0, 'plan', 'work', 'done', [round(1, 1, null)]),
+      phase(1, 'build', 'work', 'done', [round(1, 2, null), round(2, 4, null)]),
+      phase(
+        2,
+        'check',
+        'review',
+        'done',
+        [round(1, 3, 'changes_requested'), round(2, 5, 'approved')],
+        'approved',
+      ),
+      phase(3, 'polish', 'work', 'pending', []),
+      phase(4, 'docs', 'work', 'pending', []),
+      phase(5, 'verify', 'review', 'pending', []),
+      phase(6, 'ship', 'work', 'pending', []),
+    ],
+    sendBacks: { used: 1, limit: 2 },
+    runSteps: [step(1, 0, 1), step(2, 1, 1), step(3, 2, 1), step(4, 1, 2), step(5, 2, 2)],
+    stepBudget: 12,
+    waiting: { reason: 'checkpoint', checkpoint: { id: 'gate-one', text: checkpointText } },
+    task: 'Ship it with two stops',
+    state: 'waiting_for_operator',
+    startCommit: commit,
+    createdAt: '2026-12-02T09:00:00.000Z',
+    startedAt: '2026-12-02T09:00:05.000Z',
+    environmentFileSupplied: false,
+    limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+    steps: { used: 5, usedInPart: 5 },
+    followUps: 0,
+    usage: figures(0.5),
+    messages: [
+      {
+        role: 'operator',
+        kind: 'task',
+        text: 'Ship it with two stops',
+        at: '2026-12-02T09:00:00.000Z',
+      },
+    ],
+  };
+  const answer = (body: unknown) => ({
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  await page.route(new RegExp(`/api/projects/${projectId}/runs$`), (route) =>
+    route.request().method() === 'GET' ? route.fulfill(answer([run])) : route.continue(),
+  );
+  await page.route(new RegExp(`/api/runs/${runId}$`), (route) => route.fulfill(answer(run)));
+  await page.route(new RegExp(`/api/runs/${runId}/events\\?`), (route) =>
+    route.fulfill(answer({ events: [] })),
+  );
+  await page.route(new RegExp(`/api/runs/${runId}/steps$`), (route) =>
+    route.fulfill(answer({ steps: [] })),
+  );
+  const foreign = watchForeignRequests(page);
+
+  await page.goto(`/executions/${runId}`);
+  const main = page.getByRole('main', { name: 'Page content' });
+  const details = main.locator('[data-slot="run-details"] details');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
+
+    // One summary line: where the Run is, its working time, Run steps, figures and send-backs.
+    const summary = main.getByRole('region', { name: 'Summary' });
+    await expect(summary).toContainText('Checkpoint gate-one, waiting for you');
+    await expect(summary).toContainText('2m 30s');
+    await expect(summary).toContainText('5 of 12');
+    await expect(summary).toContainText('5,000 tokens');
+    await expect(summary).toContainText('est. $0.5000');
+    await expect(summary).toContainText('1 of 2');
+
+    // Nine nodes in the Workflow's order; the one the Run waits at is current.
+    const area = main.getByRole('group', { name: 'Phases and Checkpoints in order' });
+    const nodes = area.getByRole('listitem');
+    await expect(nodes).toHaveCount(9);
+    await expect(nodes.nth(3)).toHaveAttribute('aria-current', 'step');
+    await expect(nodes.nth(3)).toContainText('Waiting for you');
+    await expect(nodes.nth(2)).toContainText('Sent back 1 time');
+    if (testInfo.project.name === 'phone') {
+      // The strip scrolls inside its own area; the page does not (checked below).
+      expect(await area.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    }
+
+    // What needs the operator is open, with nothing opened.
+    await expect(main.getByRole('button', { name: 'Continue' })).toBeVisible();
+
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
+  }
+
+  // A node leads, by the keyboard, to the latest entry of its Phase: it opens and has focus.
+  const build = main.getByRole('button', { name: /^build work Done/ });
+  await build.focus();
+  await page.keyboard.press('Enter');
+  const timeline = main.getByRole('region', { name: 'Timeline of nine-nodes' });
+  const entry = timeline.getByTestId('run-timeline-entry').nth(3).locator('h3').getByRole('button');
+  await expect(entry).toBeFocused();
+  await expect(entry).toHaveAttribute('aria-expanded', 'true');
+
+  // The Details are closed, open and close from the keyboard, and the choice is remembered.
+  await page.evaluate(() => localStorage.removeItem('studio:run-details-open'));
+  await page.reload();
+  await expect(details).not.toHaveAttribute('open', '');
+  const summaryLine = details.locator('summary');
+  await summaryLine.focus();
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('open', '');
+  await expect(details.getByText('At commit 01234567')).toBeVisible();
+  await expect(details.getByText('Provider', { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(details).toHaveAttribute('open', '');
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolations(page);
+  await summaryLine.focus();
+  await page.keyboard.press('Space');
+  await expect(details).not.toHaveAttribute('open', '');
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });

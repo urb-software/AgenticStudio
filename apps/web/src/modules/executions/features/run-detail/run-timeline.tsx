@@ -15,7 +15,8 @@ import {
   Undo2Icon,
   XIcon,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type Ref, type ReactNode, useId, useImperativeHandle, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { formatDuration } from '@/shared/lib/duration';
 import { StatusPill } from '@/shared/components/status-pill';
 import { cn } from '@/shared/lib/utils';
@@ -23,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
 import type { RunOutput } from '../../../../platform/api';
 import { PhaseUsageLine } from '../../components/phase-usage';
 import { PROVIDER_LABEL } from '../../components/run-presentation';
+import { useNow } from '../../components/use-now';
 import { FindingItem } from './finding-item';
 import { RunStepLog } from './run-step-log';
 import {
@@ -120,17 +122,6 @@ const STEP_ICON: Record<RunStepFacts['outcome'], typeof CheckIcon> = {
   waiting: HourglassIcon,
   not_recorded: CircleDashedIcon,
 };
-
-/** The seconds tick only while a Run step works, so a finished Run re-renders nothing. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
-}
 
 function RunStepRow({
   run,
@@ -381,6 +372,7 @@ function Entry({
   return (
     <li
       data-testid="run-timeline-entry"
+      data-timeline-key={entry.key}
       data-state={entry.state}
       aria-current={entry.state === 'running' ? 'step' : undefined}
       className="border-t border-border first:border-t-0"
@@ -439,12 +431,21 @@ function Entry({
   );
 }
 
+/** A mark is not in the tab order; a choice in the progress strip moves focus to it. */
+const MARK_FOCUS =
+  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
+
 function Mark({ mark }: { mark: TimelineMark }) {
   const base =
     'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border bg-surface-raised px-3.5 py-2 text-small';
   if (mark.kind === 'send_back') {
     return (
-      <li data-testid="run-timeline-mark" className={cn(base, 'text-run-awaiting')}>
+      <li
+        data-testid="run-timeline-mark"
+        data-timeline-key={mark.key}
+        tabIndex={-1}
+        className={cn(base, 'text-run-awaiting', MARK_FOCUS)}
+      >
         <Undo2Icon aria-hidden="true" className="size-4 shrink-0" />
         <span>
           Sent back {mark.number}
@@ -455,7 +456,12 @@ function Mark({ mark }: { mark: TimelineMark }) {
   }
   if (mark.kind === 'checkpoint') {
     return (
-      <li data-testid="run-checkpoint-item" className={cn(base, 'text-text')}>
+      <li
+        data-testid="run-checkpoint-item"
+        data-timeline-key={mark.key}
+        tabIndex={-1}
+        className={cn(base, 'text-text', MARK_FOCUS)}
+      >
         <FlagIcon aria-hidden="true" className="size-4 shrink-0" />
         <span>Checkpoint</span> <span className="font-mono text-code break-all">{mark.id}</span>{' '}
         {mark.state === 'waiting' ? (
@@ -482,7 +488,12 @@ function Mark({ mark }: { mark: TimelineMark }) {
     );
   }
   return (
-    <li data-testid="run-timeline-mark" className={cn(base, 'text-brand')}>
+    <li
+      data-testid="run-timeline-mark"
+      data-timeline-key={mark.key}
+      tabIndex={-1}
+      className={cn(base, 'text-brand', MARK_FOCUS)}
+    >
       <CornerDownRightIcon aria-hidden="true" className="size-4 shrink-0" />
       <span className="font-medium">
         Follow-up {mark.number}
@@ -506,6 +517,11 @@ function Mark({ mark }: { mark: TimelineMark }) {
   );
 }
 
+export interface TimelineHandle {
+  /** Opens the entry with this key, moves focus to it and scrolls it into view. */
+  reveal: (key: string) => boolean;
+}
+
 /**
  * A Workflow Run as one timeline: an entry per execution of a Phase in a round, and the marks of a
  * send-back, a Checkpoint and a Follow-up between them. Agent and operator text is plain text.
@@ -513,13 +529,28 @@ function Mark({ mark }: { mark: TimelineMark }) {
 export function RunTimeline({
   run,
   onShowFile,
+  handle,
 }: {
   run: RunOutput;
   onShowFile?: (path: string) => void;
+  handle?: Ref<TimelineHandle>;
 }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const list = useRef<HTMLOListElement>(null);
+  useImperativeHandle(handle, () => ({
+    reveal(key) {
+      const target = [
+        ...(list.current?.querySelectorAll<HTMLElement>('[data-timeline-key]') ?? []),
+      ].find((element) => element.dataset.timelineKey === key);
+      if (!target) return false;
+      flushSync(() => setToggled((previous) => ({ ...previous, [key]: true })));
+      (target.querySelector<HTMLElement>('h3 button') ?? target).focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'center' });
+      return true;
+    },
+  }));
   const now = useNow((run.runSteps ?? []).some((step) => step.outcome === 'working'));
-  const { phases, workflow, sendBacks } = run;
+  const { phases, workflow } = run;
   if (!workflow || !phases || phases.length === 0) return null;
   const recorded = run.usage !== null;
   const items = buildTimeline(run);
@@ -535,17 +566,13 @@ export function RunTimeline({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        {sendBacks ? (
-          <p data-testid="run-send-backs" className="m-0 mb-3 text-small text-text-muted">
-            Send-backs used: {sendBacks.used} of {sendBacks.limit}
-          </p>
-        ) : null}
         <p role="status" data-testid="run-timeline-live" className="sr-only">
           {current
             ? `Working now: ${current.phase.itemId}, ${current.phase.kind}, round ${current.round}`
             : ''}
         </p>
         <ol
+          ref={list}
           aria-label="Timeline"
           className="m-0 list-none overflow-hidden rounded-md border border-border bg-surface p-0"
         >

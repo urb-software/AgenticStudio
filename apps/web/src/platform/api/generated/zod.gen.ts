@@ -904,6 +904,7 @@ export const zRunOutput = z.object({
     agent: zRunAgentOutput,
     phases: z.array(zRunPhaseOutput).optional(),
     runSteps: z.array(zRunStepSummaryOutput).optional(),
+    stepBudget: z.int().gte(1).lte(9007199254740991).optional(),
     workflowName: z.string().nullable(),
     workflow: zRunWorkflowOutput.nullish(),
     sendBacks: z.object({

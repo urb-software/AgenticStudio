@@ -893,6 +893,12 @@ describe('Run response: Run steps', () => {
     ]);
   });
 
+  it('carries the step budget when it was read, and leaves it out of a list item', () => {
+    expect(runResponseSchema.parse(toRunResponse(run, { stepBudget: 7 })).stepBudget).toBe(7);
+    expect(toRunResponse(run)).not.toHaveProperty('stepBudget');
+    expect(toRunListItem({ ...run })).not.toHaveProperty('stepBudget');
+  });
+
   it('leaves the steps out of the answer when none were read, and out of a list item', () => {
     expect(toRunResponse(run)).not.toHaveProperty('runSteps');
     expect(toRunListItem({ ...run })).not.toHaveProperty('runSteps');
