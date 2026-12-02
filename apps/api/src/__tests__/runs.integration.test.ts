@@ -282,6 +282,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         messages: _messages,
         phases: _phases,
         runSteps: _runSteps,
+        stepBudget: _stepBudget,
         workflow: _workflow,
         sendBacks: _sendBacks,
         followUp: _followUp,
@@ -291,6 +292,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
       } = read;
       void _phases;
       void _runSteps;
+      void _stepBudget;
       void _workflow;
       void _sendBacks;
       void _messages;
