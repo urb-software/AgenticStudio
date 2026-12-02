@@ -1,8 +1,8 @@
-import type { RunOutput } from '../../../../platform/api';
+import type { RunOutput, RunUsageOutput } from '../../../../platform/api';
 import { durationLabel, entryTiming } from '../../components/run-steps-model';
 import { RUN_STATE_VIEW } from '../../components/run-presentation';
 import { FINAL_STATES } from '../../components/run-states';
-import { usageFigures } from '../../components/run-usage';
+import { inlineCost, isEmpty, reportedNothing, totalTokens } from '../../components/run-usage';
 
 type Phase = NonNullable<RunOutput['phases']>[number];
 
@@ -45,6 +45,21 @@ export function whereText(run: RunOutput): string {
     return [RUN_STATE_VIEW[run.state].label, ...followUp, ...cancelling].join(' · ');
   }
   return [phaseName(phase), ...state, ...followUp, ...cancelling].join(' · ');
+}
+
+const COUNT = new Intl.NumberFormat('en-US');
+
+/** The total tokens and the Estimated cost as two figures, each in the words of its state. */
+function usageFigures(usage: RunUsageOutput | null): { tokens: string; cost: string } {
+  if (usage === null) return { tokens: 'not recorded', cost: 'not recorded' };
+  if (isEmpty(usage)) return { tokens: 'none yet', cost: 'none yet' };
+  if (reportedNothing(usage)) {
+    return { tokens: 'no figures reported (incomplete)', cost: inlineCost(usage) };
+  }
+  return {
+    tokens: `${COUNT.format(totalTokens(usage))} tokens${usage.complete ? '' : ' (incomplete)'}`,
+    cost: inlineCost(usage),
+  };
 }
 
 /** The time the Run steps worked, never read as the time since the start. */

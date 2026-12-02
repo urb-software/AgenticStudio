@@ -37,13 +37,17 @@ import { RunCommits, RunDeliveryRetry } from './run-delivery';
 import { RunFollowUp } from './run-follow-up';
 import type { TimelineHandle } from './run-timeline';
 import { RunDetails } from './run-details';
-import { RunSummaryBar } from './run-summary-bar';
-import { RunProgressStrip } from './run-progress-strip';
 import { RunPullRequest } from './run-pull-request';
 import { ResumeRun } from './run-resume';
 
 // Only a Run waiting at a Checkpoint shows the card, so it stays out of the first load.
 const RunCheckpoint = dynamic(() => import('./run-checkpoint').then((m) => m.RunCheckpoint));
+
+// The summary bar and the strip load apart from the shell, which shows the Run's title only.
+const RunSummaryBar = dynamic(() => import('./run-summary-bar').then((m) => m.RunSummaryBar));
+const RunProgressStrip = dynamic(() =>
+  import('./run-progress-strip').then((m) => m.RunProgressStrip),
+);
 
 // Only a Workflow Run has a timeline, so a Run with an agent does not load it.
 const RunTimeline = dynamic(() => import('./run-timeline').then((m) => m.RunTimeline));

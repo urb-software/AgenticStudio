@@ -82,7 +82,8 @@ function atCheckpoint(overrides: Partial<RunOutput> = {}): RunOutput {
   });
 }
 
-const card = () => screen.findByRole('region', { name: 'Your Workflow is waiting for you' });
+const card = () =>
+  screen.findByRole('region', { name: 'Your Workflow is waiting for you' }, { timeout: 10_000 });
 const comment = () => screen.getByRole('textbox', { name: 'Note for the next Phase (optional)' });
 const goOn = () => screen.getByRole('button', { name: 'Continue' });
 const stopHere = () => screen.getByRole('button', { name: 'Stop here' });

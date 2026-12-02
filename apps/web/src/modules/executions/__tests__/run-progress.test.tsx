@@ -161,6 +161,11 @@ async function renderRun(run: RunOutput) {
       <RunDetail runId={run.id} />
     </QueryClientProvider>,
   );
+  await screen.findByRole(
+    'group',
+    { name: 'Phases and Checkpoints in order' },
+    { timeout: 10_000 },
+  );
   return within(
     await screen.findByRole('region', { name: 'Timeline of ship' }, { timeout: 10_000 }),
   );

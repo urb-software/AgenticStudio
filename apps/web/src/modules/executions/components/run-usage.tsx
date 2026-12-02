@@ -10,12 +10,12 @@ function usd(value: number): string {
   return `$${value >= 1 ? value.toFixed(2) : value.toFixed(4)}`;
 }
 
-function totalTokens(usage: RunUsageOutput): number {
+export function totalTokens(usage: RunUsageOutput): number {
   return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
 }
 
 /** Recorded, but no Run step has reported yet. */
-function isEmpty(usage: RunUsageOutput): boolean {
+export function isEmpty(usage: RunUsageOutput): boolean {
   return usage.complete && totalTokens(usage) === 0;
 }
 
@@ -30,19 +30,6 @@ export function inlineCost(usage: RunUsageOutput): string {
 /** The tokens and the cost as one text, with "(incomplete)" where a figure is a lower bound. */
 export function usageSummary(usage: RunUsageOutput): string {
   return `${COUNT.format(totalTokens(usage))} tokens${usage.complete ? '' : ' (incomplete)'} · ${inlineCost(usage)}`;
-}
-
-/** The total tokens and the Estimated cost as two figures, each in the words of its state. */
-export function usageFigures(usage: RunUsageOutput | null): { tokens: string; cost: string } {
-  if (usage === null) return { tokens: 'not recorded', cost: 'not recorded' };
-  if (isEmpty(usage)) return { tokens: 'none yet', cost: 'none yet' };
-  if (reportedNothing(usage)) {
-    return { tokens: 'no figures reported (incomplete)', cost: inlineCost(usage) };
-  }
-  return {
-    tokens: `${COUNT.format(totalTokens(usage))} tokens${usage.complete ? '' : ' (incomplete)'}`,
-    cost: inlineCost(usage),
-  };
 }
 
 /** One line for a Runs list: total tokens and the Estimated cost. */
