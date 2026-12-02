@@ -1,0 +1,255 @@
+<title>Run Page Variants</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one Run page header and summary, then one of three bodies (time-ordered list, lanes per Phase, list + inspector). */
+:root {
+  --bg:#09090b; --surface:#121216; --raised:#18181d; --hover:#1d1d23; --line:#26262d; --line-strong:#35353e;
+  --text:#ececf1; --muted:#a1a1aa; --dim:#8b8b95; --code-bg:#0b0b0e;
+  --brand:#a78bfa; --brand-soft:rgba(139,92,246,.15);
+  --ok:#5ee38f; --ok-soft:rgba(74,222,128,.12);
+  --run:#7cb4fb; --run-soft:rgba(96,165,250,.15);
+  --wait:#fbbf24; --wait-soft:rgba(251,191,36,.13);
+  --idle:#a1a1aa; --idle-soft:rgba(161,161,170,.13);
+  --bar:#ececf1; --bar-text:#09090b;
+  --sans:'Inter',ui-sans-serif,system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg:#fafafa; --surface:#ffffff; --raised:#f4f4f5; --hover:#efeff1; --line:#e4e4e7; --line-strong:#d4d4d8;
+  --text:#18181b; --muted:#52525b; --dim:#686872; --code-bg:#fbfbfc;
+  --brand:#6d28d9; --brand-soft:rgba(124,58,237,.09);
+  --ok:#166534; --ok-soft:rgba(22,163,74,.1);
+  --run:#1d4ed8; --run-soft:rgba(37,99,235,.09);
+  --wait:#92400e; --wait-soft:rgba(217,119,6,.11);
+  --idle:#52525b; --idle-soft:rgba(113,113,122,.11);
+  --bar:#18181b; --bar-text:#fafafa; color-scheme:light; } }
+:root[data-theme="light"] {
+  --bg:#fafafa; --surface:#ffffff; --raised:#f4f4f5; --hover:#efeff1; --line:#e4e4e7; --line-strong:#d4d4d8;
+  --text:#18181b; --muted:#52525b; --dim:#686872; --code-bg:#fbfbfc;
+  --brand:#6d28d9; --brand-soft:rgba(124,58,237,.09);
+  --ok:#166534; --ok-soft:rgba(22,163,74,.1);
+  --run:#1d4ed8; --run-soft:rgba(37,99,235,.09);
+  --wait:#92400e; --wait-soft:rgba(217,119,6,.11);
+  --idle:#52525b; --idle-soft:rgba(113,113,122,.11);
+  --bar:#18181b; --bar-text:#fafafa; color-scheme:light; }
+
+body { background:var(--bg); color:var(--text); font:14px/1.5 var(--sans); padding-block:20px 96px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width:1120px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+h1 { font-size:20px; font-weight:600; letter-spacing:-.015em; margin:0; text-wrap:balance; }
+h2 { font-size:13px; font-weight:600; margin:0; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+.mono { font-family:var(--mono); font-size:12.5px; }
+.muted { color:var(--muted); } .dim { color:var(--dim); } .small { font-size:12.5px; }
+.row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; min-width:0; }
+.note { border:1px dashed var(--line-strong); border-radius:8px; padding:8px 12px; color:var(--muted); font-size:12.5px; }
+button { font:inherit; color:inherit; }
+:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+
+.pill { display:inline-flex; align-items:center; gap:6px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:500; white-space:nowrap; }
+.pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.p-ok { color:var(--ok); background:var(--ok-soft); } .p-run { color:var(--run); background:var(--run-soft); }
+.p-wait { color:var(--wait); background:var(--wait-soft); } .p-idle { color:var(--idle); background:var(--idle-soft); }
+@media (prefers-reduced-motion: no-preference) { .p-run::before, .node.run .dot { animation:pulse 1.4s ease-in-out infinite; } }
+@keyframes pulse { 50% { opacity:.35; } }
+
+/* summary */
+.summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); border:1px solid var(--line); border-radius:8px; background:var(--surface); }
+.summary div { padding:10px 14px; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.summary dt { font-size:11.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; }
+.summary dd { margin:0; font-variant-numeric:tabular-nums; font-weight:500; }
+
+/* progress strip */
+.strip-box { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface); padding:14px 16px 10px; }
+.strip { display:flex; align-items:flex-start; min-width:520px; }
+.node { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative; text-align:center; min-width:0; }
+.node::before { content:""; position:absolute; top:11px; right:50%; width:100%; height:2px; background:var(--line-strong); }
+.node:first-child::before { display:none; }
+.node.done::before, .node.run::before { background:var(--ok); }
+.dot { position:relative; width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:12px; font-weight:600;
+  background:var(--raised); border:2px solid var(--line-strong); color:var(--dim); }
+.node.done .dot { background:var(--ok-soft); border-color:var(--ok); color:var(--ok); }
+.node.run .dot { background:var(--run-soft); border-color:var(--run); color:var(--run); }
+.node .dot.flag { border-radius:6px; }
+.node b { font-weight:500; } .node small { color:var(--dim); font-size:11.5px; }
+.loop { margin-top:8px; font-size:12.5px; color:var(--wait); min-width:520px; }
+
+/* A: timeline */
+.tl { border:1px solid var(--line); border-radius:8px; background:var(--surface); overflow:hidden; }
+.tl details { border-top:1px solid var(--line); } .tl details:first-child { border-top:0; }
+.tl summary { list-style:none; cursor:pointer; display:grid; grid-template-columns:22px minmax(110px,170px) auto 1fr 16px; gap:4px 12px; align-items:center; padding:10px 14px; }
+.tl summary::-webkit-details-marker { display:none; }
+.tl summary:hover { background:var(--hover); }
+.tl summary .chev { color:var(--dim); transition:transform .15s; } .tl details[open] .chev { transform:rotate(90deg); }
+.tl .meta { color:var(--muted); font-size:12.5px; text-align:right; font-variant-numeric:tabular-nums; min-width:0; }
+.ico { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; }
+.i-ok { color:var(--ok); background:var(--ok-soft); } .i-wait { color:var(--wait); background:var(--wait-soft); }
+.i-run { color:var(--run); background:var(--run-soft); } .i-idle { color:var(--idle); background:var(--idle-soft); }
+.tl .mark { display:flex; align-items:center; gap:10px; padding:7px 14px; border-top:1px solid var(--line); font-size:12.5px; background:var(--raised); }
+.tl .mark.back { color:var(--wait); } .tl .mark.fu { color:var(--brand); font-weight:500; }
+.tl .mark.fu::after { content:""; flex:1; height:1px; background:var(--line-strong); }
+.body { padding:4px 14px 14px 48px; display:flex; flex-direction:column; gap:12px; }
+@media (max-width:640px) { .tl summary { grid-template-columns:22px 1fr 16px; } .tl summary .pill { grid-column:2; justify-self:start; } .tl .meta { grid-column:2; text-align:left; } .tl .chev { grid-column:3; grid-row:1; } .body { padding-left:14px; } }
+
+/* shared detail */
+.report { margin:0; white-space:pre-wrap; color:var(--muted); max-width:70ch; }
+.findings { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:6px; }
+.findings li { border-left:2px solid var(--wait); padding-left:10px; }
+.findings .mono { color:var(--brand); }
+.steps { display:flex; flex-wrap:wrap; gap:6px; }
+.step { border:1px solid var(--line-strong); background:var(--raised); border-radius:6px; padding:3px 9px; font-size:12.5px; cursor:pointer; font-variant-numeric:tabular-nums; }
+.step:hover { background:var(--hover); border-color:var(--brand); }
+.lbl { font-size:11.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; }
+
+/* log */
+.log details { border:1px solid var(--line); border-radius:8px; background:var(--surface); margin-top:6px; }
+.log summary { cursor:pointer; padding:8px 12px; font-size:12.5px; display:flex; flex-wrap:wrap; gap:4px 12px; }
+.log pre, pre.loglines { margin:0; padding:10px 12px; background:var(--code-bg); border-top:1px solid var(--line); font:12px/1.6 var(--mono); overflow-x:auto; color:var(--muted); border-radius:0 0 8px 8px; }
+.log details.hit { border-color:var(--brand); }
+
+/* B: lanes */
+.lanes-box { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:var(--surface); }
+.lanes { display:grid; grid-template-columns:repeat(3,minmax(190px,1fr)); min-width:620px; }
+.lanes .head { padding:10px 12px; border-bottom:1px solid var(--line); background:var(--raised); display:flex; flex-direction:column; gap:1px; }
+.lanes .cell { padding:6px 10px; border-left:1px solid var(--line); min-height:14px; } .lanes .cell:nth-child(3n+1) { border-left:0; }
+.lanes .span { grid-column:1/-1; padding:5px 12px; font-size:12.5px; background:var(--raised); border-block:1px solid var(--line); }
+.lanes .span.back { color:var(--wait); } .lanes .span.fu { color:var(--brand); font-weight:500; }
+.card { width:100%; text-align:left; border:1px solid var(--line-strong); border-radius:8px; background:var(--bg); padding:8px 10px; cursor:pointer; display:flex; flex-direction:column; gap:4px; }
+.card:hover { border-color:var(--brand); } .card[aria-pressed="true"] { border-color:var(--brand); background:var(--brand-soft); }
+.card.pending { border-style:dashed; cursor:default; color:var(--dim); }
+.panel { border:1px solid var(--line); border-radius:8px; background:var(--surface); padding:14px; display:flex; flex-direction:column; gap:12px; min-width:0; }
+
+/* C: inspector */
+.split { display:grid; grid-template-columns:minmax(240px,320px) minmax(0,1fr); gap:12px; align-items:start; }
+@media (max-width:760px) { .split { grid-template-columns:1fr; } }
+.list { border:1px solid var(--line); border-radius:8px; background:var(--surface); overflow:hidden; display:flex; flex-direction:column; }
+.item { display:grid; grid-template-columns:20px 1fr auto; gap:2px 10px; align-items:center; padding:8px 12px; background:none; border:0; border-top:1px solid var(--line); text-align:left; cursor:pointer; }
+.item:first-child { border-top:0; } .item:hover { background:var(--hover); }
+.item[aria-pressed="true"] { background:var(--brand-soft); box-shadow:inset 2px 0 0 var(--brand); }
+.item .sub { grid-column:2/-1; font-size:12px; color:var(--dim); font-variant-numeric:tabular-nums; }
+.list .sep { padding:5px 12px; font-size:12px; background:var(--raised); border-top:1px solid var(--line); }
+.list .sep.back { color:var(--wait); } .list .sep.fu { color:var(--brand); font-weight:500; }
+
+/* prototype switcher: not part of the design */
+.switch { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%); z-index:20; display:flex; align-items:center; gap:4px;
+  background:var(--bar); color:var(--bar-text); border-radius:999px; padding:5px; box-shadow:0 12px 40px rgba(0,0,0,.4); max-width:calc(100% - 32px); }
+.switch button { background:none; border:0; color:inherit; width:34px; height:34px; border-radius:50%; cursor:pointer; font-size:16px; }
+.switch button:hover { background:rgba(128,128,128,.3); }
+.switch span { padding:0 8px; font-weight:500; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+</style>
+
+<div class="wrap">
+  <p class="note">Prototype with sample data. Switch the three variants with the bar at the bottom or the ← → keys. Nothing here is saved or sent.</p>
+  <header class="row" style="justify-content:space-between">
+    <div style="min-width:0">
+      <div class="row"><h1>Add a health endpoint with a readiness check</h1><span class="pill p-run">Running</span></div>
+      <p class="muted small" style="margin:4px 0 0"><span class="mono">4be19c02</span> · demo-shop · Workflow <span class="mono">implement-review-docs</span></p>
+    </div>
+  </header>
+  <dl class="summary" style="margin:0">
+    <div><dt>Now</dt><dd>review · Follow-up 1</dd></div>
+    <div><dt>Duration</dt><dd>11m 48s</dd></div>
+    <div><dt>Run steps</dt><dd>8 of 30</dd></div>
+    <div><dt>Tokens</dt><dd>1.42M</dd></div>
+    <div><dt>Estimated cost</dt><dd>$2.31</dd></div>
+    <div><dt>Send-backs</dt><dd>1 of 2 (first run)</dd></div>
+  </dl>
+  <div id="view"></div>
+</div>
+
+<div class="switch" role="group" aria-label="Prototype variant">
+  <button id="prev" aria-label="Previous variant">←</button>
+  <span id="vlabel"></span>
+  <button id="next" aria-label="Next variant">→</button>
+</div>
+
+<script>
+const PH = { build:{kind:'work',agent:'implementer',prov:'Claude Code',model:'opus'}, review:{kind:'review',agent:'reviewer',prov:'Codex',model:'gpt-codex'}, docs:{kind:'work',agent:'doc-writer',prov:'Claude Code',model:'sonnet'} };
+const E = [
+ {t:'x',id:'e1',ph:'build',round:1,state:'done',dur:'4m 12s',cost:'$0.84',tok:'512k',steps:[{n:1,dur:'1m 30s',end:'asked a Question'},{n:2,dur:'2m 42s',end:'done'}],
+  report:'Added GET /health and GET /health/ready. The readiness check pings the database with a 2 s timeout.\nAsked which status code an unready service returns; the operator chose 503.'},
+ {t:'x',id:'e2',ph:'review',round:1,state:'done',verdict:'changes',dur:'1m 05s',cost:'$0.22',tok:'148k',steps:[{n:3,dur:'1m 05s',end:'done'}],
+  report:'The endpoints work, but the readiness path has no test for a database that is down, and the timeout is a literal in two places.',
+  findings:[{f:'src/health/ready.ts',l:42,x:'No test covers the database being unreachable; the 503 path is unverified.'},{f:'src/health/ready.ts',l:17,x:'The 2 s timeout is repeated as a literal; read it from the configuration.'},{x:'The README does not mention the new endpoints.'}]},
+ {t:'back',n:1,limit:2},
+ {t:'x',id:'e3',ph:'build',round:2,state:'done',dur:'1m 50s',cost:'$0.31',tok:'201k',steps:[{n:4,dur:'1m 50s',end:'done'}],
+  report:'Added a test for the unreachable database and moved the timeout to the configuration. Left the README to the docs Phase.'},
+ {t:'x',id:'e4',ph:'review',round:2,state:'done',verdict:'approved',dur:'40s',cost:'$0.12',tok:'88k',steps:[{n:5,dur:'40s',end:'done'}],
+  report:'Both code findings are fixed. The README is left to the next Phase, which is fine.',findings:[{x:'Nit: the test name could say "returns 503".'}]},
+ {t:'cp',id:'before-docs',text:'Continued by the operator: "Keep the docs short."'},
+ {t:'x',id:'e5',ph:'docs',round:1,state:'done',dur:'1m 21s',cost:'$0.19',tok:'120k',steps:[{n:6,dur:'1m 21s',end:'done'}],
+  report:'Documented both endpoints in the README, with the status codes.'},
+ {t:'fu',n:1,text:'Also expose the build version on /health.'},
+ {t:'x',id:'e6',ph:'build',round:1,state:'done',dur:'2m 02s',cost:'$0.41',tok:'233k',steps:[{n:7,dur:'2m 02s',end:'done'}],
+  report:'/health now returns the version from the package metadata, with a test.'},
+ {t:'x',id:'e7',ph:'review',round:1,state:'run',dur:'38s so far',cost:'$0.22',tok:'120k',steps:[{n:8,dur:'38s so far',end:'working'}],report:''},
+ {t:'x',id:'e8',ph:'docs',round:1,state:'pending',steps:[]},
+];
+const LOG = {1:['$ rg "router" src','created src/health/index.ts','Question: which status for an unready service?'],2:['Answer: 503','edited src/health/ready.ts','$ pnpm test health  →  4 passed'],3:['$ git diff main...HEAD','read src/health/ready.ts','Verdict: changes requested (3 findings)'],
+ 4:['Send-back 1 of 2: 3 findings received','created src/health/ready.test.ts','$ pnpm test health  →  6 passed'],5:['$ git diff','Verdict: approved (1 finding)','Working copy restored: nothing to restore'],
+ 6:['edited README.md'],7:['Follow-up 1 started','edited src/health/index.ts','$ pnpm test health  →  7 passed'],8:['$ git diff','read src/health/index.ts …']};
+const ex = E.filter(e=>e.t==='x'), byId = id=>E.find(e=>e.id===id);
+const ICON = {done:['i-ok','✓'],changes:['i-wait','!'],run:['i-run','●'],pending:['i-idle','○']};
+const ico = e => { const k = e.verdict==='changes'?'changes':e.state; return `<span class="ico ${ICON[k][0]}" aria-hidden="true">${ICON[k][1]}</span>`; };
+const pill = e => e.verdict==='changes' ? '<span class="pill p-wait">Changes requested</span>' : e.verdict==='approved' ? '<span class="pill p-ok">Approved</span>'
+  : e.state==='run' ? '<span class="pill p-run">Running</span>' : e.state==='pending' ? '<span class="pill p-idle">Pending</span>' : '<span class="pill p-ok">Done</span>';
+const name = e => `<b style="font-weight:500">${e.ph}</b> <span class="dim small">${PH[e.ph].kind==='review'?'review':'work'} · round ${e.round}</span>`;
+const logOf = n => `<pre class="loglines">${LOG[n].join('\n')}</pre>`;
+
+function detail(e, inlineLog) {
+  const p = PH[e.ph];
+  if (e.state==='pending') return '<p class="muted" style="margin:0">Not started yet.</p>';
+  return `<div class="row small muted"><span class="mono">${p.agent}</span><span>${p.prov} · ${p.model}</span><span>${e.dur}</span><span>${e.tok} tokens</span><span>${e.cost}</span></div>`
+   + (e.report ? `<div><div class="lbl">Report</div><p class="report">${e.report}</p></div>` : '')
+   + (e.findings ? `<div><div class="lbl">${e.findings.length} finding${e.findings.length>1?'s':''}</div><ul class="findings">${e.findings.map(f=>`<li>${f.f?`<span class="mono">${f.f}:${f.l}</span><br>`:''}${f.x}</li>`).join('')}</ul></div>` : '')
+   + `<div><div class="lbl">Run steps</div>` + (inlineLog
+       ? e.steps.map(s=>`<div class="log"><details open><summary><b>Run step ${s.n}</b><span class="muted">${s.dur}</span><span class="muted">${s.end}</span></summary>${logOf(s.n)}</details></div>`).join('')
+       : `<div class="steps">${e.steps.map(s=>`<button class="step" data-step="${s.n}">Step ${s.n} · ${s.dur} · ${s.end} →</button>`).join('')}</div>`) + `</div>`;
+}
+function strip() {
+  const nodes = [['build','done','✓','work'],['review','run','●','review'],['before-docs','','⚑','Checkpoint'],['docs','','3','work']];
+  return `<div class="strip-box"><div class="strip">${nodes.map(n=>`<div class="node ${n[1]}"><span class="dot ${n[2]==='⚑'?'flag':''}">${n[2]}</span><b>${n[0]}</b><small>${n[3]}</small></div>`).join('')}</div>
+   <div class="loop">↩ First run: review sent the work back to build once (1 of 2), then approved.</div></div>`;
+}
+function fullLog() {
+  return `<section class="log"><h2>Log, by Run step</h2>${ex.flatMap(e=>e.steps.map(s=>`<details id="step-${s.n}"><summary><b>Run step ${s.n}</b><span>${e.ph} · round ${e.round}</span><span class="muted">${s.dur}</span><span class="muted">${s.end}</span></summary>${logOf(s.n)}</details>`)).join('')}</section>`;
+}
+const mark = (e, cls) => e.t==='back' ? `<div class="${cls} back">↩ Sent back to build · send-back ${e.n} of ${e.limit}</div>`
+  : e.t==='cp' ? `<div class="${cls}">⚑ Checkpoint <span class="mono">${e.id}</span> · ${e.text}</div>` : `<div class="${cls} fu">Follow-up ${e.n} · “${e.text}”</div>`;
+
+const V = {
+ timeline: { label:'A · Timeline by time', render: () => strip() + `<section><h2 style="margin:4px 0 8px">What happened, in order</h2><div class="tl">${E.map(e => e.t!=='x' ? mark(e,'mark')
+    : `<details ${e.id==='e2'?'open':''}><summary>${ico(e)}<span>${name(e)}</span>${pill(e)}<span class="meta">${e.state==='pending'?'':`${PH[e.ph].agent} · ${e.dur} · ${e.steps.length} step${e.steps.length>1?'s':''} · ${e.cost}`}</span><span class="chev" aria-hidden="true">›</span></summary><div class="body">${detail(e,false)}</div></details>`).join('')}</div></section>` + fullLog() },
+ lanes: { label:'B · Lanes per Phase', render: () => {
+    const cols = ['build','review','docs'];
+    let h = cols.map(c=>`<div class="head"><b>${c}</b><span class="small dim">${PH[c].agent} · ${PH[c].prov}</span></div>`).join('');
+    for (const e of E) {
+      if (e.t!=='x') { h += mark(e,'span'); continue; }
+      h += cols.map(c => c!==e.ph ? '<div class="cell"></div>' : `<div class="cell"><button class="card ${e.state==='pending'?'pending':''}" data-sel="${e.id}" aria-pressed="${e.id===sel}"><span class="row" style="justify-content:space-between">${`<span class="small dim">round ${e.round}</span>`}${pill(e)}</span>${e.state==='pending'?'':`<span class="small muted">${e.dur} · ${e.steps.length} step${e.steps.length>1?'s':''} · ${e.cost}${e.findings?` · ${e.findings.length} finding${e.findings.length>1?'s':''}`:''}</span>`}</button></div>`).join('');
+    }
+    const s = byId(sel);
+    return `<p class="muted small" style="margin:0">Time runs downwards; a card moving back to the left is a send-back. Select a card to read it.</p><div class="lanes-box"><div class="lanes">${h}</div></div>
+      <section class="panel"><div class="row">${ico(s)}<span>${name(s)}</span>${pill(s)}</div>${detail(s,false)}</section>` + fullLog(); } },
+ inspector: { label:'C · List and inspector', render: () => {
+    const s = byId(sel);
+    return strip() + `<div class="split"><nav class="list" aria-label="Executions">${E.map(e => e.t!=='x' ? mark(e,'sep')
+      : `<button class="item" data-sel="${e.id}" aria-pressed="${e.id===sel}">${ico(e)}<span>${name(e)}</span>${e.findings&&e.verdict==='changes'?`<span class="small" style="color:var(--wait)">${e.findings.length}</span>`:'<span></span>'}<span class="sub">${e.state==='pending'?'pending':`${e.dur} · ${e.cost}`}</span></button>`).join('')}</nav>
+      <section class="panel"><div class="row">${ico(s)}<span>${name(s)}</span>${pill(s)}</div>${detail(s,true)}</section></div>`; } },
+};
+const KEYS = Object.keys(V);
+let sel = 'e2';
+const cur = () => KEYS.includes(location.hash.slice(1)) ? location.hash.slice(1) : KEYS[0];
+function draw() { document.getElementById('view').innerHTML = `<div style="display:flex;flex-direction:column;gap:16px">${V[cur()].render()}</div>`; document.getElementById('vlabel').textContent = V[cur()].label; }
+function go(d) { location.hash = KEYS[(KEYS.indexOf(cur()) + d + KEYS.length) % KEYS.length]; }
+addEventListener('hashchange', draw);
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+addEventListener('keydown', e => { if (e.target.matches('input,textarea,[contenteditable]')) return; if (e.key==='ArrowLeft') go(-1); if (e.key==='ArrowRight') go(1); });
+document.getElementById('view').addEventListener('click', e => {
+  const s = e.target.closest('[data-sel]');
+  if (s && byId(s.dataset.sel).state!=='pending') { sel = s.dataset.sel; draw(); return; }
+  const st = e.target.closest('[data-step]');
+  if (st) { const d = document.getElementById('step-' + st.dataset.step); document.querySelectorAll('.log .hit').forEach(x=>x.classList.remove('hit')); d.open = true; d.classList.add('hit'); d.scrollIntoView({behavior:'smooth',block:'center'}); }
+});
+draw();
+</script>
