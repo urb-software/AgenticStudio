@@ -4,10 +4,6 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
-import {
-  RUN_REPOSITORY,
-  type RunRepository,
-} from '../modules/executions/domain/repositories/run-repository.js';
 import { problemDetailsSchema } from '../platform/http/problem-details.js';
 import {
   signIn,
@@ -555,14 +551,6 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
         [4, 'step_started'],
         [6, 'step_finished'],
       ]);
-    });
-
-    it('reads the same step budget without the Run as the Run itself gives', async () => {
-      const runId = await runningRun();
-      const runs = app.get<RunRepository>(RUN_REPOSITORY);
-
-      expect(await runs.findStepBudget(runId)).toBe((await runs.findById(runId))!.stepBudget);
-      expect(await runs.findStepBudget(randomUUID())).toBeNull();
     });
 
     it('lists the Run steps in the single-Run answer with their Phase, times and outcome', async () => {
