@@ -60,8 +60,6 @@ export interface StepPlacement {
   round: number | null;
   /** The outcome of the stored result; `null` when it is not one of these. */
   reported: RunStepResultOutcome | null;
-  /** What the step used, as the totals of one step. */
-  usage: StepUsageTotals;
 }
 
 /** What the stored Run steps of one Run add up to. */
@@ -116,6 +114,9 @@ export interface RunRepository {
    * exists only where a Run step does.
    */
   usageCells(runId: string): Promise<UsageCell[]>;
+
+  /** What each stored Run step of one Run used, by step number, in one query. */
+  usageByStep(runId: string): Promise<Map<number, StepUsageTotals>>;
 
   /** For a step that resumes the session of the Run's current Phase: what the step before left. */
   previousSessionTotals(runId: string): Promise<PreviousSessionTotals>;

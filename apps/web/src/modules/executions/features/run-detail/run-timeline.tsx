@@ -1,15 +1,10 @@
 'use client';
 
 import {
-  BanIcon,
   CheckIcon,
   ChevronRightIcon,
   CircleDashedIcon,
-  GaugeIcon,
-  HourglassIcon,
   LoaderCircleIcon,
-  MessageCircleQuestionMarkIcon,
-  TimerOffIcon,
   XIcon,
 } from 'lucide-react';
 import { type Ref, useId, useImperativeHandle, useRef, useState } from 'react';
@@ -23,7 +18,7 @@ import { PhaseUsageLine } from '../../components/phase-usage';
 import { PROVIDER_LABEL } from '../../components/run-presentation';
 import { useNow } from '../../components/use-now';
 import { FindingItem } from './finding-item';
-import { Label, Mark, plural, Report } from './timeline-parts';
+import { Label, Mark, Report, STEP_ICON } from './timeline-parts';
 import { RunStepLog } from './run-step-log';
 import {
   durationLabel,
@@ -63,17 +58,7 @@ function EntryState({ state }: { state: State }) {
   );
 }
 
-const STEP_ICON: Record<RunStepFacts['outcome'], typeof CheckIcon> = {
-  done: CheckIcon,
-  question: MessageCircleQuestionMarkIcon,
-  usage_limit: GaugeIcon,
-  failed: XIcon,
-  timed_out: TimerOffIcon,
-  cancelled: BanIcon,
-  working: LoaderCircleIcon,
-  waiting: HourglassIcon,
-  not_recorded: CircleDashedIcon,
-};
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 function RunStepRow({
   run,

@@ -134,6 +134,7 @@
       "add": { "kind": "save" },
       "usageTotals": { "kind": "query" },
       "usageCells": { "kind": "query" },
+      "usageByStep": { "kind": "query" },
       "previousSessionTotals": { "kind": "query" },
       "findById": { "kind": "load" },
       "exists": { "kind": "query" },

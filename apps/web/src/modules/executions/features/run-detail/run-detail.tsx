@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Banner } from '@/shared/components/banner';
+import { formatExactTime } from '@/shared/lib/relative-time';
 import { EmptyState } from '@/shared/components/empty-state';
 import { StatusPill } from '@/shared/components/status-pill';
 import { TabPanel, Tabs } from '@/shared/components/tabs';
@@ -226,6 +227,7 @@ export function RunDetail({ runId }: { runId: string }) {
   }
 
   const view = RUN_STATE_VIEW[run.state];
+  const taskAt = run.messages?.find((message) => message.kind === 'task')?.at ?? run.createdAt;
 
   return (
     <RunLogSource
@@ -299,7 +301,10 @@ export function RunDetail({ runId }: { runId: string }) {
               <CardHeader>
                 <CardTitle id="run-task-title">Task</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="flex flex-col gap-1">
+                <time dateTime={taskAt} className="text-caption text-text-dim tabular-nums">
+                  {formatExactTime(new Date(taskAt))}
+                </time>
                 <p className="m-0 break-words whitespace-pre-wrap">{run.task}</p>
               </CardContent>
             </Card>

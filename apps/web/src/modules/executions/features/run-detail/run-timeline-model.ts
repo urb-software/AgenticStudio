@@ -76,17 +76,22 @@ export type TimelineMark =
       at: string;
     };
 
-/** Where a prepared Follow-up came from, e.g. "Review comments (3 comments by octocat)". */
-export function followUpSource(message: RunMessageOutput): string | null {
-  if (message.source === 'pull_request_checks') return 'Pull request checks';
-  if (message.source !== 'review_comments') return null;
+/** "3 comments by octocat and stranger": how many Review comments a Follow-up came from, and whose. */
+export function reviewCommentsWords(message: RunMessageOutput): string {
   const count = message.sourceCount ?? 0;
   const authors = message.sourceAuthors ?? [];
   const by =
     authors.length <= 1
       ? (authors[0] ?? 'unknown')
       : `${authors.slice(0, -1).join(', ')} and ${authors.at(-1)}`;
-  return `Review comments (${count} ${count === 1 ? 'comment' : 'comments'} by ${by})`;
+  return `${count} ${count === 1 ? 'comment' : 'comments'} by ${by}`;
+}
+
+/** Where a prepared Follow-up came from, e.g. "Review comments (3 comments by octocat)". */
+export function followUpSource(message: RunMessageOutput): string | null {
+  if (message.source === 'pull_request_checks') return 'Pull request checks';
+  if (message.source !== 'review_comments') return null;
+  return `Review comments (${reviewCommentsWords(message)})`;
 }
 
 export type TimelineItem = TimelineEntry | TimelineMark;

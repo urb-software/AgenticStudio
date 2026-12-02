@@ -22,9 +22,9 @@ export interface RunStepTimelineFacts {
     round: number | null;
     /** The outcome of the stored result; `null` when it is not one of these. */
     reported: RunStepResultOutcome | null;
-    /** What the step used: one step's figures, as the totals of a one-step cell. */
-    usage: StepUsageTotals;
   }[];
+  /** What each stored step used, by step number; a step with no entry has no figures to show. */
+  usage?: ReadonlyMap<number, StepUsageTotals>;
   /** The `step_started` and `step_finished` log events, in log order. */
   markers: readonly {
     stepIndex: number;
@@ -100,7 +100,7 @@ export class RunStepTimeline {
                 0,
               ),
         outcome: row === undefined ? this.unstored(index === latest) : this.stored(row.reported),
-        usage: row?.usage ?? null,
+        usage: this.facts.usage?.get(index) ?? null,
       };
     });
   }

@@ -1,17 +1,6 @@
 'use client';
 
-import {
-  BanIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  CircleDashedIcon,
-  GaugeIcon,
-  HourglassIcon,
-  LoaderCircleIcon,
-  MessageCircleQuestionMarkIcon,
-  TimerOffIcon,
-  XIcon,
-} from 'lucide-react';
+import { ChevronRightIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { formatDuration } from '@/shared/lib/duration';
 import { cn } from '@/shared/lib/utils';
@@ -23,27 +12,26 @@ import {
   hasWorkingStep,
   STEP_OUTCOME_WORD,
   stepDurationText,
-  waitedAfter,
   type RunStepFacts,
 } from '../../components/run-steps-model';
 import { useNow } from '../../components/use-now';
 import { buildAgentTimeline, type StepItem } from './agent-run-timeline-model';
 import { RunStepLog } from './run-step-log';
-import { Label, Mark, Report } from './timeline-parts';
+import { Label, Mark, Report, STEP_ICON } from './timeline-parts';
 
 type Outcome = RunStepFacts['outcome'];
 
 /** The outcome word always sits beside its icon, so colour is never the only signal. */
-const OUTCOME: Record<Outcome, { icon: typeof CheckIcon; tone: string }> = {
-  done: { icon: CheckIcon, tone: 'text-run-succeeded' },
-  question: { icon: MessageCircleQuestionMarkIcon, tone: 'text-run-awaiting' },
-  usage_limit: { icon: GaugeIcon, tone: 'text-run-awaiting' },
-  failed: { icon: XIcon, tone: 'text-run-failed' },
-  timed_out: { icon: TimerOffIcon, tone: 'text-run-failed' },
-  cancelled: { icon: BanIcon, tone: 'text-text-muted' },
-  working: { icon: LoaderCircleIcon, tone: 'text-run-running' },
-  waiting: { icon: HourglassIcon, tone: 'text-run-queued' },
-  not_recorded: { icon: CircleDashedIcon, tone: 'text-text-muted' },
+const TONE: Record<Outcome, string> = {
+  done: 'text-run-succeeded',
+  question: 'text-run-awaiting',
+  usage_limit: 'text-run-awaiting',
+  failed: 'text-run-failed',
+  timed_out: 'text-run-failed',
+  cancelled: 'text-text-muted',
+  working: 'text-run-running',
+  waiting: 'text-run-queued',
+  not_recorded: 'text-text-muted',
 };
 
 /** What the agent reported at the end of a Run step: the stored result of a step that finished. */
@@ -56,7 +44,7 @@ function StepReport({ run, step }: { run: RunOutput; step: RunStepFacts }) {
     <div className="flex min-w-0 flex-col gap-1">
       <Label>Report</Label>
       {text ? (
-        <Report text={text} />
+        <Report text={text} at={result?.reportedAt} />
       ) : (
         <p data-testid="run-step-no-report" className="m-0 text-small text-text-muted">
           No report.
@@ -84,7 +72,8 @@ function StepEntry({
   onToggle: () => void;
 }) {
   const bodyId = useId();
-  const { icon: Icon, tone } = OUTCOME[step.outcome];
+  const Icon = STEP_ICON[step.outcome];
+  const tone = TONE[step.outcome];
   return (
     <li
       data-testid="run-timeline-entry"
@@ -190,14 +179,11 @@ export function AgentRunTimeline({ run }: { run: RunOutput }) {
                 key={item.key}
                 run={run}
                 step={item.step}
-                waited={waitedAfter(
-                  steps.map((entry) => entry.step),
-                  steps.indexOf(item),
-                )}
+                waited={item.waited}
                 now={now}
                 recorded={recorded}
                 opened={open}
-                onToggle={() => setToggled({ ...toggled, [item.key]: !open })}
+                onToggle={() => setToggled((before) => ({ ...before, [item.key]: !open }))}
               />
             );
           })}

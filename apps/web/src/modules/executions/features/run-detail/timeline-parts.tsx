@@ -1,32 +1,55 @@
 'use client';
 
 import {
+  BanIcon,
+  CheckIcon,
+  CircleDashedIcon,
   CornerDownRightIcon,
   FlagIcon,
   FlagTriangleRightIcon,
+  GaugeIcon,
+  HourglassIcon,
+  LoaderCircleIcon,
   MessageCircleQuestionMarkIcon,
   MessageSquareIcon,
   PlayIcon,
+  TimerOffIcon,
   Undo2Icon,
+  XIcon,
 } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { StatusPill } from '@/shared/components/status-pill';
 import { formatExactTime } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { FAILURE_MESSAGE, RUN_STATE_VIEW } from '../../components/run-presentation';
+import type { RunStepFacts } from '../../components/run-steps-model';
 import type { TimelineMark } from './run-timeline-model';
+
+/** The icon of a Run step's outcome; its word always sits beside it. */
+export const STEP_ICON: Record<RunStepFacts['outcome'], typeof CheckIcon> = {
+  done: CheckIcon,
+  question: MessageCircleQuestionMarkIcon,
+  usage_limit: GaugeIcon,
+  failed: XIcon,
+  timed_out: TimerOffIcon,
+  cancelled: BanIcon,
+  working: LoaderCircleIcon,
+  waiting: HourglassIcon,
+  not_recorded: CircleDashedIcon,
+};
 
 /** Reports longer than this many lines, or characters, are shortened. */
 const SHORT_LINES = 6;
 const SHORT_CHARS = 480;
 
 /** What an agent reported, as plain text, shortened with a control to read all of it. */
-export function Report({ text }: { text: string }) {
+export function Report({ text, at }: { text: string; at?: string | null }) {
   const [all, setAll] = useState(false);
   const id = useId();
   const long = text.split('\n').length > SHORT_LINES || text.length > SHORT_CHARS;
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
+      {at ? <When at={at} /> : null}
       <p
         id={id}
         data-testid="run-entry-report"
@@ -52,9 +75,6 @@ export function Report({ text }: { text: string }) {
   );
 }
 
-export const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
-
 export function Label({ children }: { children: ReactNode }) {
   return <h4 className="m-0 text-caption font-medium text-text-dim">{children}</h4>;
 }
@@ -72,7 +92,7 @@ const DELIVERY_WORDS: Record<
   failed: 'the delivery failed',
 };
 
-function When({ at }: { at: string | null }) {
+export function When({ at }: { at: string | null }) {
   return at === null ? null : (
     <time dateTime={at} className="text-caption text-text-dim tabular-nums">
       {formatExactTime(new Date(at))}

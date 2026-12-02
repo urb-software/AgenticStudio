@@ -155,6 +155,7 @@ describe('buildAgentTimeline', () => {
       run({
         state: 'running',
         followUps: 1,
+        steps: { used: 1, usedInPart: 0 },
         runSteps: [
           aRunStep(1, { part: undefined, phase: 0 }),
           {
@@ -179,5 +180,114 @@ describe('buildAgentTimeline', () => {
     );
 
     expect(keys(items)).toEqual(['question-1']);
+  });
+
+  describe('placing a resume after the usage limit', () => {
+    const resume = (minute: number) => answer('Continue where you stopped.', minute);
+
+    it('is not stopped by an earlier step with no start time', () => {
+      const items = buildAgentTimeline(
+        run({
+          runSteps: [aRunStep(1, { startedAt: null }), aRunStep(2), aRunStep(3)],
+          messages: [task, resume(25)],
+        }),
+      );
+
+      expect(keys(items)).toEqual(['step-1', 'step-2', 'resumed-1', 'step-3']);
+    });
+
+    it('does not move past a step that asked a Question still to come, whatever the clocks say', () => {
+      const items = buildAgentTimeline(
+        run({
+          runSteps: [aRunStep(1), aRunStep(2, { outcome: 'question' }), aRunStep(3)],
+          messages: [task, resume(59), question('Which one?', 40), answer('The first.', 41)],
+        }),
+      );
+
+      expect(keys(items)).toEqual([
+        'step-1',
+        'resumed-1',
+        'step-2',
+        'question-1',
+        'answer-1',
+        'step-3',
+      ]);
+    });
+
+    it('names no step when none started again after it', () => {
+      const items = buildAgentTimeline(
+        run({ runSteps: [aRunStep(1)], messages: [task, resume(59)] }),
+      );
+
+      expect(keys(items)).toEqual(['step-1', 'resumed-1']);
+      expect(items.find((item) => item.kind === 'resumed')).toMatchObject({ step: null });
+    });
+
+    it('marks two resumes, each before the step that went on', () => {
+      const items = buildAgentTimeline(
+        run({
+          runSteps: [aRunStep(1), aRunStep(2), aRunStep(3)],
+          messages: [task, resume(15), resume(25)],
+        }),
+      );
+
+      expect(keys(items)).toEqual(['step-1', 'resumed-1', 'step-2', 'resumed-2', 'step-3']);
+    });
+  });
+
+  it('puts a step with no part and no row after the Follow-up the Run is in, by the steps of its part', () => {
+    const items = buildAgentTimeline(
+      run({
+        state: 'running',
+        followUps: 1,
+        steps: { used: 1, usedInPart: 0 },
+        runSteps: [
+          aRunStep(1),
+          {
+            index: 2,
+            startedAt: null,
+            finishedAt: null,
+            durationMs: null,
+            outcome: 'not_recorded',
+            usage: null,
+          },
+        ],
+        messages: [task, followUp('Again.', 21)],
+      }),
+    );
+
+    expect(keys(items)).toEqual(['step-1', 'follow-up-1', 'step-2']);
+  });
+
+  it('keeps the earlier part of a step with no part when the part had steps before it', () => {
+    const items = buildAgentTimeline(
+      run({
+        followUps: 1,
+        steps: { used: 3, usedInPart: 1 },
+        runSteps: [
+          aRunStep(1, { part: undefined }),
+          aRunStep(2, { part: undefined }),
+          aRunStep(3, { part: undefined }),
+        ],
+        messages: [task, followUp('Again.', 21)],
+      }),
+    );
+
+    expect(keys(items)).toEqual(['step-1', 'step-2', 'follow-up-1', 'step-3']);
+  });
+
+  it('gives each step the time it waited for an answer, once', () => {
+    const items = buildAgentTimeline(
+      run({
+        runSteps: [aRunStep(1, { outcome: 'question' }, 1), { ...aRunStep(2), startedAt: T(30) }],
+        messages: [task, question('Which?', 11), answer('A', 12)],
+      }),
+    );
+    const steps = items.filter((item) => item.kind === 'step');
+
+    expect(steps.map((item) => item.waited)).toEqual([
+      Date.parse(T(30)) - Date.parse(aRunStep(1, {}, 1).finishedAt!),
+      null,
+    ]);
   });
 });

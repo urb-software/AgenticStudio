@@ -354,6 +354,44 @@ function toMessage(row: NonNullable<RunRow['messages']>[number]): RunMessage {
   };
 }
 
+/** The one definition of what Run steps add up to: a Run, a cell of a Phase, or one step. */
+const USAGE_SUMS = Prisma.sql`
+        COUNT(*)::float8 AS steps,
+        COUNT(s.usage_model)::float8 AS steps_with_figures,
+        COUNT(s.cost_micro_usd)::float8 AS steps_with_cost,
+        COALESCE(SUM(s.usage_input_tokens), 0)::float8 AS input_tokens,
+        COALESCE(SUM(s.usage_output_tokens), 0)::float8 AS output_tokens,
+        COALESCE(SUM(s.usage_cache_read_tokens), 0)::float8 AS cache_read_tokens,
+        COALESCE(SUM(s.usage_cache_write_tokens), 0)::float8 AS cache_write_tokens,
+        COALESCE(SUM(s.cost_micro_usd), 0)::float8 AS cost_micro_usd,
+        to_char(MAX(s.prices_as_of), 'YYYY-MM-DD') AS prices_as_of`;
+
+interface UsageSumsRow {
+  steps: number;
+  steps_with_figures: number;
+  steps_with_cost: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  cost_micro_usd: number;
+  prices_as_of: string | null;
+}
+
+function totalsOf(row: UsageSumsRow): StepUsageTotals {
+  return {
+    steps: row.steps,
+    stepsWithFigures: row.steps_with_figures,
+    stepsWithCost: row.steps_with_cost,
+    inputTokens: row.input_tokens,
+    outputTokens: row.output_tokens,
+    cacheReadTokens: row.cache_read_tokens,
+    cacheWriteTokens: row.cache_write_tokens,
+    costMicroUsd: row.cost_micro_usd,
+    pricesAsOf: row.prices_as_of,
+  };
+}
+
 const HOLDS_PLACE = Prisma.sql`(a.state IN (${PLACE_STATES})
   OR (a.state = 'failed' AND a.claimed_by IS NOT NULL)
   OR (a.state = 'queued' AND (a.has_session OR a.phase_pending) AND NOT a.follow_up_queued))`;
@@ -765,78 +803,26 @@ export class PrismaRunRepository implements RunRepository {
   async usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>> {
     const totals = new Map<string, StepUsageTotals>();
     if (runIds.length === 0) return totals;
-    const rows = await this.db.$queryRaw<
-      {
-        run_id: string;
-        steps: number;
-        steps_with_figures: number;
-        steps_with_cost: number;
-        input_tokens: number;
-        output_tokens: number;
-        cache_read_tokens: number;
-        cache_write_tokens: number;
-        cost_micro_usd: number;
-        prices_as_of: string | null;
-      }[]
-    >`
-      SELECT run_id,
-        COUNT(*)::float8 AS steps,
-        COUNT(usage_model)::float8 AS steps_with_figures,
-        COUNT(cost_micro_usd)::float8 AS steps_with_cost,
-        COALESCE(SUM(usage_input_tokens), 0)::float8 AS input_tokens,
-        COALESCE(SUM(usage_output_tokens), 0)::float8 AS output_tokens,
-        COALESCE(SUM(usage_cache_read_tokens), 0)::float8 AS cache_read_tokens,
-        COALESCE(SUM(usage_cache_write_tokens), 0)::float8 AS cache_write_tokens,
-        COALESCE(SUM(cost_micro_usd), 0)::float8 AS cost_micro_usd,
-        to_char(MAX(prices_as_of), 'YYYY-MM-DD') AS prices_as_of
-      FROM run_steps
-      WHERE run_id = ANY(${[...runIds]}::uuid[])
-      GROUP BY run_id`;
-    for (const row of rows) {
-      totals.set(row.run_id, {
-        steps: row.steps,
-        stepsWithFigures: row.steps_with_figures,
-        stepsWithCost: row.steps_with_cost,
-        inputTokens: row.input_tokens,
-        outputTokens: row.output_tokens,
-        cacheReadTokens: row.cache_read_tokens,
-        cacheWriteTokens: row.cache_write_tokens,
-        costMicroUsd: row.cost_micro_usd,
-        pricesAsOf: row.prices_as_of,
-      });
-    }
+    const rows = await this.db.$queryRaw<(UsageSumsRow & { run_id: string })[]>`
+      SELECT s.run_id AS run_id, ${USAGE_SUMS}
+      FROM run_steps s
+      WHERE s.run_id = ANY(${[...runIds]}::uuid[])
+      GROUP BY s.run_id`;
+    for (const row of rows) totals.set(row.run_id, totalsOf(row));
     return totals;
   }
 
   async usageCells(runId: string): Promise<UsageCell[]> {
     const rows = await this.db.$queryRaw<
-      {
+      (UsageSumsRow & {
         position: number;
         part: number | null;
         round: number | null;
         first_step: number;
-        steps: number;
-        steps_with_figures: number;
-        steps_with_cost: number;
-        input_tokens: number;
-        output_tokens: number;
-        cache_read_tokens: number;
-        cache_write_tokens: number;
-        cost_micro_usd: number;
-        prices_as_of: string | null;
-      }[]
+      })[]
     >`
       SELECT p.position AS position, s.part AS part, s.round AS round,
-        MIN(s.index) AS first_step,
-        COUNT(*)::float8 AS steps,
-        COUNT(s.usage_model)::float8 AS steps_with_figures,
-        COUNT(s.cost_micro_usd)::float8 AS steps_with_cost,
-        COALESCE(SUM(s.usage_input_tokens), 0)::float8 AS input_tokens,
-        COALESCE(SUM(s.usage_output_tokens), 0)::float8 AS output_tokens,
-        COALESCE(SUM(s.usage_cache_read_tokens), 0)::float8 AS cache_read_tokens,
-        COALESCE(SUM(s.usage_cache_write_tokens), 0)::float8 AS cache_write_tokens,
-        COALESCE(SUM(s.cost_micro_usd), 0)::float8 AS cost_micro_usd,
-        to_char(MAX(s.prices_as_of), 'YYYY-MM-DD') AS prices_as_of
+        MIN(s.index) AS first_step, ${USAGE_SUMS}
       FROM run_steps s
       JOIN run_phases p ON p.id = s.phase_id
       WHERE s.run_id = ${runId}::uuid
@@ -847,16 +833,17 @@ export class PrismaRunRepository implements RunRepository {
       part: row.part,
       round: row.round,
       firstStep: row.first_step,
-      steps: row.steps,
-      stepsWithFigures: row.steps_with_figures,
-      stepsWithCost: row.steps_with_cost,
-      inputTokens: row.input_tokens,
-      outputTokens: row.output_tokens,
-      cacheReadTokens: row.cache_read_tokens,
-      cacheWriteTokens: row.cache_write_tokens,
-      costMicroUsd: row.cost_micro_usd,
-      pricesAsOf: row.prices_as_of,
+      ...totalsOf(row),
     }));
+  }
+
+  async usageByStep(runId: string): Promise<Map<number, StepUsageTotals>> {
+    const rows = await this.db.$queryRaw<(UsageSumsRow & { index: number })[]>`
+      SELECT s.index AS index, ${USAGE_SUMS}
+      FROM run_steps s
+      WHERE s.run_id = ${runId}::uuid
+      GROUP BY s.index`;
+    return new Map(rows.map((row) => [row.index, totalsOf(row)]));
   }
 
   async previousSessionTotals(runId: string): Promise<PreviousSessionTotals> {
@@ -1309,13 +1296,6 @@ export class PrismaRunRepository implements RunRepository {
         round: true,
         result: true,
         phase: { select: { position: true } },
-        usageModel: true,
-        usageInputTokens: true,
-        usageOutputTokens: true,
-        usageCacheReadTokens: true,
-        usageCacheWriteTokens: true,
-        costMicroUsd: true,
-        pricesAsOf: true,
       },
     });
     return rows.map((row) => {
@@ -1326,17 +1306,6 @@ export class PrismaRunRepository implements RunRepository {
         part: row.part,
         round: row.round,
         reported: isRunStepResultOutcome(outcome) ? outcome : null,
-        usage: {
-          steps: 1,
-          stepsWithFigures: row.usageModel === null ? 0 : 1,
-          stepsWithCost: row.costMicroUsd === null ? 0 : 1,
-          inputTokens: row.usageInputTokens ?? 0,
-          outputTokens: row.usageOutputTokens ?? 0,
-          cacheReadTokens: row.usageCacheReadTokens ?? 0,
-          cacheWriteTokens: row.usageCacheWriteTokens ?? 0,
-          costMicroUsd: Number(row.costMicroUsd ?? 0),
-          pricesAsOf: row.pricesAsOf?.toISOString().slice(0, 10) ?? null,
-        },
       };
     });
   }

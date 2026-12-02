@@ -1,5 +1,5 @@
 import type { RunMessageOutput, RunOutput } from '../../../../platform/api';
-import type { RunStepFacts } from '../../components/run-steps-model';
+import { waitedAfter, type RunStepFacts } from '../../components/run-steps-model';
 import { followUpSource, type TimelineMark } from './run-timeline-model';
 
 /** One Run step of a Run started with an agent. */
@@ -9,20 +9,22 @@ export interface StepItem {
   step: RunStepFacts;
   /** 0 for the first part of the Run, n for Follow-up n. */
   part: number;
+  /** Milliseconds the Run waited for the operator after this step asked; `null` if not known. */
+  waited: number | null;
 }
 
 export type AgentTimelineItem = StepItem | TimelineMark;
 
 /**
- * The part a step belongs to: its own, else the part of the step before it; a step with no stored
- * row that is the newest runs in the part the Run is in.
+ * The part a step belongs to: its own; else the Run's current part when the step is one of the
+ * steps taken in it (the Run counts them); else the part of the step before it.
  */
 function partsOf(run: RunOutput, steps: readonly RunStepFacts[]): number[] {
+  const firstOfCurrent = run.steps.used - run.steps.usedInPart;
   let carried = 0;
-  return steps.map((step, i) => {
-    const own =
-      step.part ?? (step.phase === undefined && i === steps.length - 1 ? run.followUps : null);
-    carried = own ?? carried;
+  return steps.map((step) => {
+    const inCurrent = run.followUps > 0 && step.index > firstOfCurrent;
+    carried = step.part ?? (inCurrent ? run.followUps : carried);
     return carried;
   });
 }
@@ -48,6 +50,7 @@ export function buildAgentTimeline(run: RunOutput): AgentTimelineItem[] {
         key: `step-${steps[next]!.index}`,
         step: steps[next]!,
         part: parts[next]!,
+        waited: waitedAfter(steps, next),
       });
       next += 1;
     }
@@ -83,12 +86,16 @@ export function buildAgentTimeline(run: RunOutput): AgentTimelineItem[] {
         });
       } else {
         resumes += 1;
-        // The step that went on started again after the answer; the ones before it did not.
+        // Placed by the clock, but never past a step whose Question is still to come.
         const sent = Date.parse(message.at);
-        flush((i) => {
+        let limit = steps.findIndex((step, i) => i >= next && step.outcome === 'question');
+        limit = limit === -1 ? steps.length : limit;
+        let last = -1;
+        for (let i = next; i < limit; i += 1) {
           const started = steps[i]!.startedAt;
-          return started !== null && Date.parse(started) < sent;
-        });
+          if (started !== null && Date.parse(started) < sent) last = i;
+        }
+        flush((i) => i <= last);
         items.push({
           kind: 'resumed',
           key: `resumed-${resumes}`,

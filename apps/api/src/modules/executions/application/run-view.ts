@@ -228,7 +228,7 @@ function runUsageView(usage: RunUsage): RunUsageView | null {
  * reported no figures is not complete.
  */
 export function stepUsageView(tracked: boolean, totals: StepUsageTotals): RunUsageView | null {
-  return tracked ? figuresOf(RunUsage.of({ tracked: true, stepsWithoutFigures: 0 }, totals)) : null;
+  return runUsageView(RunUsage.of({ tracked, stepsWithoutFigures: 0 }, totals));
 }
 
 function figuresOf(usage: RunUsage): RunUsageView {

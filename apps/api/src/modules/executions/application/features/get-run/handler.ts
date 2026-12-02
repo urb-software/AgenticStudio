@@ -105,9 +105,10 @@ export class GetRunHandler {
     ).isAnyConnected(now);
     const preparedFollowUp = (await this.preparedFollowUps.findRunIdsAmong([run.id])).has(run.id);
     const approval = await this.mergeApprovals.findLatest(run.id);
-    // Two reads for all the steps, never one per step.
-    const [placements, markers] = await Promise.all([
+    // Three reads for all the steps, never one per step.
+    const [placements, usageByStep, markers] = await Promise.all([
       this.runs.listStepPlacements(run.id),
+      this.runs.usageByStep(run.id),
       this.log.listStepMarkers(run.id, 8 * run.stepBudget),
     ]);
     return {
@@ -134,6 +135,7 @@ export class GetRunHandler {
           limit: run.stepBudget,
         },
         placements,
+        usage: usageByStep,
         markers,
       })
         .steps()

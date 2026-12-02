@@ -296,4 +296,80 @@ describe('Run page: the timeline of a Run started with an agent', () => {
     document.documentElement.classList.add('dark');
     await expect(view.container).toHaveNoAxeViolations();
   });
+
+  it('keeps the time of everything the old conversation card timed', async () => {
+    const run = aRun({
+      state: 'waiting_for_operator',
+      task: 'Add a store',
+      createdAt: T(0),
+      question: { text: 'Which one?' },
+      usage: figures(0.2),
+      followUps: 1,
+      runSteps: [aRunStep(1), aRunStep(2, { part: 1, outcome: 'question' })],
+      messages: [
+        TASK,
+        {
+          role: 'studio',
+          kind: 'part_end',
+          text: '',
+          end: { state: 'succeeded', delivery: 'delivered' },
+          at: T(10),
+        },
+        { role: 'operator', kind: 'follow_up', text: 'Again.', at: T(11) },
+        { role: 'agent', kind: 'question', text: 'Which one?', at: T(12) },
+        { role: 'operator', kind: 'answer', text: 'This.', at: T(13) },
+        { role: 'operator', kind: 'answer', text: 'Continue where you stopped.', at: T(14) },
+      ],
+    });
+    const { timeline } = await renderRun(run, (api) =>
+      api.setSteps(run.id, [result(1, 'Done it.')]),
+    );
+
+    const marks = timeline.getAllByTestId('run-timeline-mark');
+    expect(marks.map((mark) => mark.querySelector('time')?.getAttribute('datetime'))).toEqual([
+      T(10),
+      T(11),
+      T(12),
+      T(13),
+      T(14),
+    ]);
+    // The first step's result and the Task keep the times the card showed.
+    await userEvent.click(timeline.getByRole('button', { name: /Run step 1/ }));
+    const entry = timeline.getAllByTestId('run-timeline-entry')[0]!;
+    await within(entry).findByTestId('run-entry-report');
+    expect(entry.querySelector('time')?.getAttribute('datetime')).toBe(T(1));
+    const task = screen.getByRole('heading', { name: 'Task' }).closest('[data-slot="card"]')!;
+    expect(task.querySelector('time')?.getAttribute('datetime')).toBe(T(0));
+  });
+
+  it('shows a Follow-up, a resume message and the note of a part end as text, never as markup', async () => {
+    const markup = '<img src=x onerror=alert(1)> **bold** <script>alert(1)</script>';
+    const run = aRun({
+      state: 'running',
+      followUps: 1,
+      usage: figures(0.2),
+      runSteps: [aRunStep(1), aRunStep(2, { part: 1 })],
+      messages: [
+        TASK,
+        {
+          role: 'studio',
+          kind: 'part_end',
+          text: markup,
+          end: { state: 'failed', failureCode: 'agent_failed' },
+          at: T(10),
+        },
+        { role: 'operator', kind: 'follow_up', text: markup, at: T(11) },
+        { role: 'operator', kind: 'answer', text: markup, at: T(12) },
+      ],
+    });
+    const { timeline, view } = await renderRun(run);
+
+    const marks = timeline.getAllByTestId('run-timeline-mark');
+    expect(marks[0]!.textContent).toContain(markup);
+    expect(timeline.getByTestId('run-follow-up-text').textContent).toBe(markup);
+    expect(marks[2]!.textContent).toContain(markup);
+    for (const tag of ['img', 'script', 'b']) {
+      expect(view.container.querySelector(tag)).toBeNull();
+    }
+  });
 });
