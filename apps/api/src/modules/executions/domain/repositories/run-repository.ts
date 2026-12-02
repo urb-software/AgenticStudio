@@ -5,6 +5,7 @@ import type { Run } from '../entities/run.js';
 import type { RunFailure } from '../value-objects/run-failure.js';
 import type { RunState } from '../value-objects/run-state.js';
 import type { RunStepKind } from '../value-objects/run-step-kind.js';
+import type { StepPlacement } from '../value-objects/run-step-timeline.js';
 
 export {
   RunNotHeldError,
@@ -170,6 +171,9 @@ export interface RunRepository {
 
   /** The steps of a Run in report order. */
   listSteps(runId: string): Promise<RunStepView[]>;
+
+  /** Where each stored step of a Run belongs, in report order, in one query. */
+  listStepPlacements(runId: string): Promise<StepPlacement[]>;
 
   /**
    * Runs whose pull request state is `draft`, `open` or unknown and whose last state lookup was

@@ -1,4 +1,5 @@
 import type { RunEvent } from '../../domain/value-objects/run-event.js';
+import type { StepMarker } from '../../domain/value-objects/run-step-timeline.js';
 
 export const RUN_LOG = Symbol('RUN_LOG');
 
@@ -19,5 +20,9 @@ export interface RunLog {
   /** 0 when none. */
   lastSeq(runId: string): Promise<number>;
 
-  listAfter(runId: string, after: number, limit: number): Promise<RunEvent[]>;
+  /** With `stepIndex`: only that Run step's events. An index the Run has no events for gives none. */
+  listAfter(runId: string, after: number, limit: number, stepIndex?: number): Promise<RunEvent[]>;
+
+  /** The `step_started` and `step_finished` events of every Run step, in seq order, one query. */
+  listStepMarkers(runId: string): Promise<StepMarker[]>;
 }

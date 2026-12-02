@@ -19,14 +19,19 @@ export class LogCap {
 
   /**
    * The first event that does not fit becomes one {@link LOG_TRUNCATED_NOTICE}; it and every later
-   * event are dropped.
+   * event are dropped. The markers of a Run step are tiny and bounded by the step limit: they are
+   * always stored and never counted.
    */
   plan(events: readonly RunEvent[], maxBytes: number): { store: RunEvent[]; state: LogCapState } {
     const { state } = this;
-    if (state.truncated) return { store: [], state };
     const store: RunEvent[] = [];
-    let bytes = state.bytes;
+    let { bytes, truncated } = state;
     for (const event of events) {
+      if (event.kind === 'step_started' || event.kind === 'step_finished') {
+        store.push(event);
+        continue;
+      }
+      if (truncated) continue;
       const size = utf8Length(event.text);
       if (bytes + size > maxBytes) {
         store.push(
@@ -39,11 +44,12 @@ export class LogCap {
             truncated: false,
           }),
         );
-        return { store, state: { bytes, truncated: true } };
+        truncated = true;
+        continue;
       }
       bytes += size;
       store.push(event);
     }
-    return { store, state: { bytes, truncated: false } };
+    return { store, state: { bytes, truncated } };
   }
 }

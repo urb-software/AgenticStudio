@@ -40,10 +40,17 @@ export class PrepareFailingChecksEndpoint {
       await this.handler.execute({
         runId,
       });
-      const { run, followUp, merge, latestMergeApproval, integrationBranch, previewAfterMerge } =
-        await this.getRun.execute({
-          runId,
-        });
+      const {
+        run,
+        followUp,
+        merge,
+        latestMergeApproval,
+        integrationBranch,
+        previewAfterMerge,
+        runSteps,
+      } = await this.getRun.execute({
+        runId,
+      });
       return toRunResponse(
         run,
         followUp,
@@ -51,6 +58,7 @@ export class PrepareFailingChecksEndpoint {
         latestMergeApproval,
         integrationBranch,
         previewAfterMerge,
+        runSteps,
       );
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

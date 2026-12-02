@@ -724,6 +724,7 @@ export type RunOutput = {
     provider: 'claude_code' | 'codex';
     agent: RunAgentOutput;
     phases?: Array<RunPhaseOutput>;
+    runSteps?: Array<RunStepSummaryOutput>;
     /**
      * The name of the Workflow the Run started with; null for a Run with an agent.
      */
@@ -979,6 +980,37 @@ export type RunPhasePartOutput = {
         steps: number;
         usage: RunUsageOutput;
     }>;
+};
+
+export type RunStepSummaryOutput = {
+    /**
+     * The Run-wide number of the Run step, from 1.
+     */
+    index: number;
+    /**
+     * The position of the Phase the Run step was taken in; absent when no row is stored.
+     */
+    phase?: number;
+    /**
+     * The round of the Phase; absent for a step stored before rounds were recorded.
+     */
+    round?: number;
+    /**
+     * 0 for the first run, then 1, 2, … per Follow-up; absent like the round.
+     */
+    part?: number;
+    /**
+     * When the worker started the last attempt of the step; null when not recorded.
+     */
+    startedAt: string | null;
+    /**
+     * When that attempt ended; null while working and when not recorded.
+     */
+    finishedAt: string | null;
+    /**
+     * done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; not_recorded when it ended before it was stored.
+     */
+    outcome: 'done' | 'question' | 'usage_limit' | 'failed' | 'timed_out' | 'cancelled' | 'working' | 'not_recorded';
 };
 
 export type RunWorkflowOutput = {
@@ -3526,6 +3558,10 @@ export type ListRunEventsData = {
     };
     query?: {
         after?: number;
+        /**
+         * Only the events of this Run step (its number within the Run).
+         */
+        step?: number;
         limit?: number;
     };
     url: '/api/runs/{runId}/events';
@@ -3533,7 +3569,7 @@ export type ListRunEventsData = {
 
 export type ListRunEventsErrors = {
     /**
-     * Invalid after or limit
+     * Invalid after, limit or step
      */
     400: ProblemDetails;
     /**

@@ -28,6 +28,11 @@ import { WorkerPresence } from '../../../domain/value-objects/worker-presence.js
 import type { MergeUnavailableReason } from '../../../domain/value-objects/merge-unavailable-reason.js';
 import { MergeAvailabilityRule } from '../../../domain/value-objects/merge-availability-rule.js';
 import { RunNotFoundError } from '../../../domain/errors/run-errors.js';
+import { RUN_LOG, type RunLog } from '../../ports/run-log.js';
+import {
+  RunStepTimeline,
+  type TimelineStep,
+} from '../../../domain/value-objects/run-step-timeline.js';
 
 export interface GetRunInput {
   runId: string;
@@ -44,6 +49,8 @@ export interface GetRunResult {
   latestMergeApproval: MergeApprovalView | null;
   /** Set only when the latest approval was carried out; `null` when the Preview cannot be read. */
   previewAfterMerge: { projectId: string; state: PreviewOfMergeState } | null;
+  /** The Run's Run steps, oldest first. */
+  runSteps: TimelineStep[];
 }
 
 /** Throws {@link RunNotFoundError}, also for a non-UUID id. */
@@ -60,6 +67,7 @@ export class GetRunHandler {
     @Inject(MERGE_SETTINGS) private readonly mergeSettings: MergeSettings,
     @Inject(MERGE_APPROVAL_REPOSITORY) private readonly mergeApprovals: MergeApprovalRepository,
     @Inject(MERGED_RUN_PREVIEWS) private readonly previews: MergedRunPreviews,
+    @Inject(RUN_LOG) private readonly log: RunLog,
   ) {}
 
   async execute(input: GetRunInput): Promise<GetRunResult> {
@@ -83,6 +91,11 @@ export class GetRunHandler {
     ).isAnyConnected(now);
     const preparedFollowUp = (await this.preparedFollowUps.findRunIdsAmong([run.id])).has(run.id);
     const approval = await this.mergeApprovals.findLatest(run.id);
+    // Two reads for all the steps, never one per step.
+    const [placements, markers] = await Promise.all([
+      this.runs.listStepPlacements(run.id),
+      this.log.listStepMarkers(run.id),
+    ]);
     return {
       run: runView(run, {
         workerConnected,
@@ -100,6 +113,15 @@ export class GetRunHandler {
       integrationBranch: run.delivery.integrationBranch,
       latestMergeApproval: approval === null ? null : mergeApprovalView(approval.asOf(now)),
       previewAfterMerge: await this.previewAfterMerge(run.projectId, run.id, approval),
+      runSteps: RunStepTimeline.of({
+        run: {
+          state: run.lifecycle.state,
+          failureCode: run.lifecycle.failure?.code ?? null,
+          limit: run.progress.limits.maxTotalSteps,
+        },
+        placements,
+        markers,
+      }).steps(),
     };
   }
 

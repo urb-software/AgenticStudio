@@ -8,6 +8,7 @@ import type { PhaseUsageView } from '../../../application/run-view.js';
 import type { MergeApprovalView } from '../../../application/merge-approval-view.js';
 import { mergeApprovalResponseSchema, toMergeApprovalResponse } from './merge-approval-response.js';
 import type { RunWaiting } from '../../../domain/value-objects/run-waiting.js';
+import type { TimelineStep } from '../../../domain/value-objects/run-step-timeline.js';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -299,6 +300,53 @@ export const runPhaseResponseSchema = z
   })
   .meta({ id: 'RunPhase' });
 
+export const RUN_STEP_OUTCOMES = [
+  'done',
+  'question',
+  'usage_limit',
+  'failed',
+  'timed_out',
+  'cancelled',
+  'working',
+  'not_recorded',
+] as const;
+
+export const runStepSummarySchema = z
+  .object({
+    index: z.int().min(1).describe('The Run-wide number of the Run step, from 1.'),
+    phase: z
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'The position of the Phase the Run step was taken in; absent when no row is stored.',
+      ),
+    round: z
+      .int()
+      .min(1)
+      .optional()
+      .describe('The round of the Phase; absent for a step stored before rounds were recorded.'),
+    part: z
+      .int()
+      .min(0)
+      .optional()
+      .describe('0 for the first run, then 1, 2, … per Follow-up; absent like the round.'),
+    startedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe('When the worker started the last attempt of the step; null when not recorded.'),
+    finishedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe('When that attempt ended; null while working and when not recorded.'),
+    outcome: z
+      .enum(RUN_STEP_OUTCOMES)
+      .describe(
+        'done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; not_recorded when it ended before it was stored.',
+      ),
+  })
+  .meta({ id: 'RunStepSummary' });
+
 export const runResponseSchema = z
   .object({
     id: z.uuid(),
@@ -307,6 +355,8 @@ export const runResponseSchema = z
     agent: runAgentResponseSchema,
     /** Single-Run answers only; a Run started with an agent has one Phase. */
     phases: z.array(runPhaseResponseSchema).optional(),
+    /** Single-Run answers only: the Run steps, oldest first, bounded by the Run's step limit. */
+    runSteps: z.array(runStepSummarySchema).optional(),
     workflowName: z
       .string()
       .nullable()
@@ -593,6 +643,7 @@ export function toRunResponse(
   latestMergeApproval?: MergeApprovalView | null,
   integrationBranch?: string,
   previewAfterMerge?: PreviewAfterMerge | null,
+  runSteps?: readonly TimelineStep[],
 ): RunResponse {
   return {
     id: run.id,
@@ -715,6 +766,19 @@ export function toRunResponse(
       ? { latestMergeApproval: toMergeApprovalResponse(latestMergeApproval) }
       : {}),
     ...(previewAfterMerge ? { previewAfterMerge } : {}),
+    ...(runSteps
+      ? {
+          runSteps: runSteps.map((step) => ({
+            index: step.index,
+            ...(step.phase === undefined ? {} : { phase: step.phase }),
+            ...(step.round === undefined ? {} : { round: step.round }),
+            ...(step.part === undefined ? {} : { part: step.part }),
+            startedAt: step.startedAt?.toISOString() ?? null,
+            finishedAt: step.finishedAt?.toISOString() ?? null,
+            outcome: step.outcome,
+          })),
+        }
+      : {}),
     ...(run.cancelRequestedAt ? { cancelRequestedAt: run.cancelRequestedAt.toISOString() } : {}),
     ...(run.cancellation
       ? { cancellation: { by: run.cancellation.by, reason: run.cancellation.reason } }
@@ -894,6 +958,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
     messages: _messages,
     question: _question,
     phases: _phases,
+    runSteps: _runSteps,
     workflow: _workflow,
     sendBacks: _sendBacks,
     ...item
@@ -901,6 +966,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
   void _messages;
   void _question;
   void _phases;
+  void _runSteps;
   void _workflow;
   void _sendBacks;
   const { instructions: _instructions, ...agent } = item.agent;

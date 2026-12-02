@@ -849,3 +849,42 @@ describe('Run response: Token usage per Phase', () => {
     expect(phase!.rounds).toEqual([]);
   });
 });
+
+describe('Run response: Run steps', () => {
+  const steps = [
+    {
+      index: 1,
+      phase: 0,
+      part: 0,
+      round: 1,
+      startedAt: T0,
+      finishedAt: T1,
+      outcome: 'done' as const,
+    },
+    { index: 2, startedAt: T1, finishedAt: null, outcome: 'working' as const },
+  ];
+
+  it('lists the steps with ISO times, leaving out what a step has no row for', () => {
+    const response = runResponseSchema.parse(
+      toRunResponse(run, undefined, undefined, undefined, undefined, undefined, steps),
+    );
+
+    expect(response.runSteps).toEqual([
+      {
+        index: 1,
+        phase: 0,
+        part: 0,
+        round: 1,
+        startedAt: T0.toISOString(),
+        finishedAt: T1.toISOString(),
+        outcome: 'done',
+      },
+      { index: 2, startedAt: T1.toISOString(), finishedAt: null, outcome: 'working' },
+    ]);
+  });
+
+  it('leaves the steps out of the answer when none were read, and out of a list item', () => {
+    expect(toRunResponse(run)).not.toHaveProperty('runSteps');
+    expect(toRunListItem({ ...run })).not.toHaveProperty('runSteps');
+  });
+});

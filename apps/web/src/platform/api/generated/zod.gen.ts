@@ -640,6 +640,25 @@ export const zRunPhaseOutput = z.object({
     parts: z.array(zRunPhasePartOutput)
 });
 
+export const zRunStepSummaryOutput = z.object({
+    index: z.int().gte(1).lte(9007199254740991),
+    phase: z.int().gte(0).lte(9007199254740991).optional(),
+    round: z.int().gte(1).lte(9007199254740991).optional(),
+    part: z.int().gte(0).lte(9007199254740991).optional(),
+    startedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/).nullable(),
+    finishedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/).nullable(),
+    outcome: z.enum([
+        'done',
+        'question',
+        'usage_limit',
+        'failed',
+        'timed_out',
+        'cancelled',
+        'working',
+        'not_recorded'
+    ])
+});
+
 export const zRunWorkflowItemOutput = z.object({
     id: z.string(),
     kind: z.enum([
@@ -882,6 +901,7 @@ export const zRunOutput = z.object({
     provider: z.enum(['claude_code', 'codex']),
     agent: zRunAgentOutput,
     phases: z.array(zRunPhaseOutput).optional(),
+    runSteps: z.array(zRunStepSummaryOutput).optional(),
     workflowName: z.string().nullable(),
     workflow: zRunWorkflowOutput.nullish(),
     sendBacks: z.object({
@@ -2225,6 +2245,7 @@ export const zListRunEventsPath = z.object({
 
 export const zListRunEventsQuery = z.object({
     after: z.int().gte(0).lte(2147483647).optional().default(0),
+    step: z.int().gte(1).lte(2147483647).optional(),
     limit: z.int().gte(1).lte(1000).optional().default(500)
 });
 

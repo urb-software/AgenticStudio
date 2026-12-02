@@ -7,6 +7,7 @@ import { RUN_EVENT_KINDS, type RunEventKind } from '../../domain/value-objects/r
 import { LogCap } from '../../domain/value-objects/log-cap.js';
 import { LogAppendRule } from '../../domain/value-objects/log-append-rule.js';
 import type { RunLog } from '../../application/ports/run-log.js';
+import type { StepMarker } from '../../domain/value-objects/run-step-timeline.js';
 
 const EVENT_FIELDS = {
   seq: true,
@@ -64,9 +65,27 @@ export class PrismaRunLog implements RunLog {
     return _max.seq ?? 0;
   }
 
-  async listAfter(runId: string, after: number, limit: number): Promise<RunEvent[]> {
+  async listStepMarkers(runId: string): Promise<StepMarker[]> {
     const rows = await this.db.runEvent.findMany({
-      where: { runId, seq: { gt: after } },
+      where: { runId, kind: { in: ['step_started', 'step_finished'] } },
+      orderBy: { seq: 'asc' },
+      select: { stepIndex: true, kind: true, at: true },
+    });
+    return rows.map((row) => ({
+      stepIndex: row.stepIndex,
+      kind: row.kind === 'step_started' ? 'step_started' : 'step_finished',
+      at: row.at,
+    }));
+  }
+
+  async listAfter(
+    runId: string,
+    after: number,
+    limit: number,
+    stepIndex?: number,
+  ): Promise<RunEvent[]> {
+    const rows = await this.db.runEvent.findMany({
+      where: { runId, seq: { gt: after }, ...(stepIndex === undefined ? {} : { stepIndex }) },
       orderBy: { seq: 'asc' },
       take: limit,
       select: EVENT_FIELDS,

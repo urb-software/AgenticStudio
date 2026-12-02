@@ -1,6 +1,7 @@
 import { LogCap } from '../../../domain/value-objects/log-cap.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
 import { LogAppendRule } from '../../../domain/value-objects/log-append-rule.js';
+import type { StepMarker } from '../../../domain/value-objects/run-step-timeline.js';
 import type { RunLog } from '../run-log.js';
 import type { InMemoryRunRepository } from '../../../domain/repositories/__tests__/in-memory-run-repository.js';
 
@@ -43,8 +44,19 @@ export class InMemoryRunLog implements RunLog {
     return Promise.resolve((this.events.get(runId) ?? []).at(-1)?.seq ?? 0);
   }
 
-  listAfter(runId: string, after: number, limit: number): Promise<RunEvent[]> {
-    const events = (this.events.get(runId) ?? []).filter((event) => event.seq > after);
+  listAfter(runId: string, after: number, limit: number, stepIndex?: number): Promise<RunEvent[]> {
+    const events = (this.events.get(runId) ?? []).filter(
+      (event) => event.seq > after && (stepIndex === undefined || event.stepIndex === stepIndex),
+    );
     return Promise.resolve(structuredClone(events.slice(0, limit)));
+  }
+
+  listStepMarkers(runId: string): Promise<StepMarker[]> {
+    const markers: StepMarker[] = [];
+    for (const { kind, stepIndex, at } of this.events.get(runId) ?? []) {
+      if (kind === 'step_started' || kind === 'step_finished')
+        markers.push({ kind, stepIndex, at });
+    }
+    return Promise.resolve(markers);
   }
 }

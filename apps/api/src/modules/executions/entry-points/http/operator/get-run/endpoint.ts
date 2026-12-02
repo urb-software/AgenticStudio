@@ -18,10 +18,17 @@ export class GetRunEndpoint {
   @ApiProblemResponses({ 404: `Unknown run (${EXECUTIONS_PROBLEM_TYPES.runNotFound})` })
   async get(@Param('runId') runId: string) {
     try {
-      const { run, followUp, merge, latestMergeApproval, integrationBranch, previewAfterMerge } =
-        await this.handler.execute({
-          runId,
-        });
+      const {
+        run,
+        followUp,
+        merge,
+        latestMergeApproval,
+        integrationBranch,
+        previewAfterMerge,
+        runSteps,
+      } = await this.handler.execute({
+        runId,
+      });
       return toRunResponse(
         run,
         followUp,
@@ -29,6 +36,7 @@ export class GetRunEndpoint {
         latestMergeApproval,
         integrationBranch,
         previewAfterMerge,
+        runSteps,
       );
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

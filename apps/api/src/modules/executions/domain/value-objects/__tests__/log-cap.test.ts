@@ -3,11 +3,11 @@ import { LOG_TRUNCATED_NOTICE, LogCap } from '../log-cap.js';
 import type { RunEvent } from '../run-event.js';
 
 const AT = new Date('2026-11-15T12:00:00.000Z');
-const event = (seq: number, text: string): RunEvent => ({
+const event = (seq: number, text: string, kind: RunEvent['kind'] = 'output'): RunEvent => ({
   seq,
   at: AT,
   stepIndex: 1,
-  kind: 'output',
+  kind,
   text,
   truncated: false,
 });
@@ -49,5 +49,27 @@ describe('the per-Run log cap', () => {
 
     expect(plan.store).toEqual([]);
     expect(plan.state).toEqual({ bytes: 4, truncated: true });
+  });
+
+  it('always stores the markers of a Run step, without counting them, even after the cap', () => {
+    const marker = (seq: number, kind: 'step_started' | 'step_finished') =>
+      event(seq, 'Run step 2 started', kind);
+    const capped = LogCap.of({ bytes: 4, truncated: true }).plan(
+      [event(9, 'x'), marker(10, 'step_started'), marker(11, 'step_finished')],
+      5,
+    );
+    expect(capped.store).toEqual([marker(10, 'step_started'), marker(11, 'step_finished')]);
+    expect(capped.state).toEqual({ bytes: 4, truncated: true });
+
+    const crossing = LogCap.of({ bytes: 2, truncated: false }).plan(
+      [event(3, 'abcd'), marker(4, 'step_started'), event(5, 'e'), marker(6, 'step_finished')],
+      5,
+    );
+    expect(crossing.store.map((stored) => [stored.seq, stored.kind])).toEqual([
+      [3, 'notice'],
+      [4, 'step_started'],
+      [6, 'step_finished'],
+    ]);
+    expect(crossing.state).toEqual({ bytes: 2, truncated: true });
   });
 });

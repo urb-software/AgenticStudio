@@ -20,6 +20,7 @@ import type {
   RunPhaseVerdict,
 } from '../../domain/value-objects/run-phase.js';
 import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
+import type { StepPlacement } from '../../domain/value-objects/run-step-timeline.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
   RUN_CANCELLED_BY,
@@ -1268,6 +1269,30 @@ export class PrismaRunRepository implements RunRepository {
         throw new Error(`Unexpected run step kind in the database: ${row.kind}`);
       }
       return { index: row.index, kind: row.kind, result: row.result, reportedAt: row.createdAt };
+    });
+  }
+
+  async listStepPlacements(runId: string): Promise<StepPlacement[]> {
+    const rows = await this.db.runStep.findMany({
+      where: { runId },
+      orderBy: { index: 'asc' },
+      select: {
+        index: true,
+        part: true,
+        round: true,
+        result: true,
+        phase: { select: { position: true } },
+      },
+    });
+    return rows.map((row) => {
+      const outcome = (row.result as { outcome?: unknown } | null)?.outcome;
+      return {
+        index: row.index,
+        position: row.phase.position,
+        part: row.part,
+        round: row.round,
+        reported: outcome === 'done' || outcome === 'needs_input' ? outcome : null,
+      };
     });
   }
 
