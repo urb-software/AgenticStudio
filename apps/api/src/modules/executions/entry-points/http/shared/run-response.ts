@@ -341,6 +341,11 @@ export const runStepSummarySchema = z
       .describe(
         'done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; waiting while the Run is queued for a worker to run it again; not_recorded when it ended before it was stored.',
       ),
+    usage: runUsageResponseSchema
+      .nullable()
+      .describe(
+        'The Token usage of the Run step and its Estimated cost; null when the step has no stored row or the Run does not record usage; not complete when the step reported no figures.',
+      ),
   })
   .meta({ id: 'RunStepSummary' });
 
@@ -795,6 +800,7 @@ export function toRunResponse(
             finishedAt: step.finishedAt?.toISOString() ?? null,
             durationMs: step.durationMs,
             outcome: step.outcome,
+            usage: step.usage === null ? null : { ...step.usage },
           })),
         }
       : {}),

@@ -3,6 +3,7 @@ import type { RunState } from './run-state.js';
 import type { RunStepOutcome } from './run-step-outcome.js';
 import type { RunStepResultOutcome } from './run-step-result-outcome.js';
 import type { RunEventKind } from './run-event-kind.js';
+import type { StepUsageTotals } from '../repositories/run-repository.js';
 
 export interface RunStepTimelineFacts {
   run: {
@@ -22,6 +23,8 @@ export interface RunStepTimelineFacts {
     /** The outcome of the stored result; `null` when it is not one of these. */
     reported: RunStepResultOutcome | null;
   }[];
+  /** What each stored step used, by step number; a step with no entry has no figures to show. */
+  usage?: ReadonlyMap<number, StepUsageTotals>;
   /** The `step_started` and `step_finished` log events, in log order. */
   markers: readonly {
     stepIndex: number;
@@ -42,6 +45,8 @@ export interface RunStepTimelineStep {
   /** The closed attempts added up, without the time between them; `null` when none is closed. */
   durationMs: number | null;
   outcome: RunStepOutcome;
+  /** `null` for a step with no stored row. */
+  usage: StepUsageTotals | null;
 }
 
 /**
@@ -95,6 +100,7 @@ export class RunStepTimeline {
                 0,
               ),
         outcome: row === undefined ? this.unstored(index === latest) : this.stored(row.reported),
+        usage: this.facts.usage?.get(index) ?? null,
       };
     });
   }

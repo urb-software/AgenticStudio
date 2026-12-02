@@ -1019,6 +1019,10 @@ export type RunStepSummaryOutput = {
      * done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; waiting while the Run is queued for a worker to run it again; not_recorded when it ended before it was stored.
      */
     outcome: 'done' | 'question' | 'usage_limit' | 'failed' | 'timed_out' | 'cancelled' | 'working' | 'waiting' | 'not_recorded';
+    /**
+     * The Token usage of the Run step and its Estimated cost; null when the step has no stored row or the Run does not record usage; not complete when the step reported no figures.
+     */
+    usage: RunUsageOutput | null;
 };
 
 export type RunWorkflowOutput = {

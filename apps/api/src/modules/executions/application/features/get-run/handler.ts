@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
-import { runView, type RunView } from '../../run-view.js';
+import { runView, stepUsageView, type RunUsageView, type RunView } from '../../run-view.js';
 import {
   PREPARED_FOLLOW_UP_REPOSITORY,
   type PreparedFollowUpRepository,
@@ -46,6 +46,8 @@ export interface GetRunStep {
   finishedAt: Date | null;
   durationMs: number | null;
   outcome: RunStepOutcome;
+  /** What the step used; `null` for a step with no stored row and for an untracked Run. */
+  usage: RunUsageView | null;
 }
 
 export interface GetRunResult {
@@ -103,9 +105,10 @@ export class GetRunHandler {
     ).isAnyConnected(now);
     const preparedFollowUp = (await this.preparedFollowUps.findRunIdsAmong([run.id])).has(run.id);
     const approval = await this.mergeApprovals.findLatest(run.id);
-    // Two reads for all the steps, never one per step.
-    const [placements, markers] = await Promise.all([
+    // Three reads for all the steps, never one per step.
+    const [placements, usageByStep, markers] = await Promise.all([
       this.runs.listStepPlacements(run.id),
+      this.runs.usageByStep(run.id),
       this.log.listStepMarkers(run.id, 8 * run.stepBudget),
     ]);
     return {
@@ -132,8 +135,14 @@ export class GetRunHandler {
           limit: run.stepBudget,
         },
         placements,
+        usage: usageByStep,
         markers,
-      }).steps(),
+      })
+        .steps()
+        .map((step) => ({
+          ...step,
+          usage: step.usage === null ? null : stepUsageView(run.usageRecording.tracked, step.usage),
+        })),
       stepBudget: run.stepBudget,
     };
   }

@@ -7,6 +7,7 @@ import { RunDetail } from '..';
 import { SKILL_NAME_PATTERN } from '../features/run-detail/run-skills';
 import type { RunOutput } from '../../../platform/api';
 import { aRun, fakeRunsApi, problem, PROJECT, SHA } from './fake-runs-api';
+import { heading } from './run-page-helpers';
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -20,12 +21,6 @@ function renderRun(runId: string) {
   );
 }
 
-/** The title, once the lazy Details have loaded too. */
-const heading = async () => {
-  const title = await screen.findByRole('heading', { level: 1 });
-  await screen.findByRole('heading', { level: 2, name: 'Details' }, { timeout: 10_000 });
-  return title;
-};
 const pill = () => document.querySelector<HTMLElement>('[data-slot="status-pill"]')!;
 
 afterEach(() => {

@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Banner } from '@/shared/components/banner';
+import { formatExactTime } from '@/shared/lib/relative-time';
 import { EmptyState } from '@/shared/components/empty-state';
 import { StatusPill } from '@/shared/components/status-pill';
 import { TabPanel, Tabs } from '@/shared/components/tabs';
@@ -51,8 +52,11 @@ const RunProgressStrip = dynamic(() =>
 // Lazy like the rest: the shell imports this module for the Run's title only.
 const RunDetails = dynamic(() => import('./run-details').then((m) => m.RunDetails));
 
-// Only a Workflow Run has a timeline, so a Run with an agent does not load it.
+// Each kind of Run loads only its own timeline.
 const RunTimeline = dynamic(() => import('./run-timeline').then((m) => m.RunTimeline));
+const AgentRunTimeline = dynamic(() =>
+  import('./agent-run-timeline').then((m) => m.AgentRunTimeline),
+);
 
 /** The Run page's tabs: its log and what it changed. */
 const RUN_TABS = [
@@ -223,6 +227,7 @@ export function RunDetail({ runId }: { runId: string }) {
   }
 
   const view = RUN_STATE_VIEW[run.state];
+  const taskAt = run.messages?.find((message) => message.kind === 'task')?.at ?? run.createdAt;
 
   return (
     <RunLogSource
@@ -277,22 +282,29 @@ export function RunDetail({ runId }: { runId: string }) {
         <RunDeliveryAttention run={run} />
         {run.pullRequest ? <RunPullRequest run={run} pullRequest={run.pullRequest} /> : null}
 
-        {run.workflow ? <RunTimeline run={run} onShowFile={showFile} handle={timeline} /> : null}
+        {run.workflow ? (
+          <RunTimeline run={run} onShowFile={showFile} handle={timeline} />
+        ) : (
+          <AgentRunTimeline run={run} />
+        )}
 
         {FINAL_STATES.includes(run.state) && run.followUp ? (
           <RunFollowUp run={run} followUp={run.followUp} />
         ) : null}
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
-          {/* Once the agent asked, the Task leads the conversation. */}
-          {run.messages && run.messages.length > 1 ? (
+          {/* A Workflow Run's conversation stays a card; a Run with an agent has it in the timeline. */}
+          {run.workflow && run.messages && run.messages.length > 1 ? (
             <RunConversation runId={run.id} messages={run.messages} onShowStep={showStep} />
           ) : (
             <Card aria-labelledby="run-task-title">
               <CardHeader>
                 <CardTitle id="run-task-title">Task</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="flex flex-col gap-1">
+                <time dateTime={taskAt} className="text-caption text-text-dim tabular-nums">
+                  {formatExactTime(new Date(taskAt))}
+                </time>
                 <p className="m-0 break-words whitespace-pre-wrap">{run.task}</p>
               </CardContent>
             </Card>

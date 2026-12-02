@@ -115,6 +115,9 @@ export interface RunRepository {
    */
   usageCells(runId: string): Promise<UsageCell[]>;
 
+  /** What each stored Run step of one Run used, by step number, in one query. */
+  usageByStep(runId: string): Promise<Map<number, StepUsageTotals>>;
+
   /** For a step that resumes the session of the Run's current Phase: what the step before left. */
   previousSessionTotals(runId: string): Promise<PreviousSessionTotals>;
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunDetail } from '..';
 import type { RunOutput } from '../../../platform/api';
 import { aRun, fakeRunsApi } from './fake-runs-api';
+import { heading } from './run-page-helpers';
 import { aPart, aPhase, aWorkflowRun } from './timeline-fixtures';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -20,12 +21,6 @@ function renderRun(run: RunOutput) {
   );
 }
 
-/** The title, once the lazy Details have loaded too. */
-const heading = async () => {
-  const title = await screen.findByRole('heading', { level: 1 });
-  await screen.findByRole('heading', { level: 2, name: 'Details' }, { timeout: 10_000 });
-  return title;
-};
 const details = () =>
   document.querySelector<HTMLDetailsElement>('[data-slot="run-details"] details')!;
 const toggle = () => screen.getByText('Details', { selector: 'h2' });

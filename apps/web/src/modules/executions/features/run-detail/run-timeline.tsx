@@ -1,21 +1,13 @@
 'use client';
 
 import {
-  BanIcon,
   CheckIcon,
   ChevronRightIcon,
   CircleDashedIcon,
-  CornerDownRightIcon,
-  FlagIcon,
-  GaugeIcon,
-  HourglassIcon,
   LoaderCircleIcon,
-  MessageCircleQuestionMarkIcon,
-  TimerOffIcon,
-  Undo2Icon,
   XIcon,
 } from 'lucide-react';
-import { type Ref, type ReactNode, useId, useImperativeHandle, useRef, useState } from 'react';
+import { type Ref, useId, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { formatDuration } from '@/shared/lib/duration';
 import { StatusPill } from '@/shared/components/status-pill';
@@ -26,6 +18,7 @@ import { PhaseUsageLine } from '../../components/phase-usage';
 import { PROVIDER_LABEL } from '../../components/run-presentation';
 import { useNow } from '../../components/use-now';
 import { FindingItem } from './finding-item';
+import { Label, Mark, Report, STEP_ICON } from './timeline-parts';
 import { RunStepLog } from './run-step-log';
 import {
   durationLabel,
@@ -37,12 +30,7 @@ import {
   waitedAfter,
   type RunStepFacts,
 } from '../../components/run-steps-model';
-import {
-  buildTimeline,
-  entryOpenedByDefault,
-  type TimelineEntry,
-  type TimelineMark,
-} from './run-timeline-model';
+import { buildTimeline, entryOpenedByDefault, type TimelineEntry } from './run-timeline-model';
 
 type State = TimelineEntry['state'];
 
@@ -59,10 +47,6 @@ const VERDICT_VIEW = {
   changes_requested: { pill: 'awaiting', label: 'Changes requested' },
 } as const;
 
-/** Reports longer than this many lines, or characters, are shortened. */
-const SHORT_LINES = 6;
-const SHORT_CHARS = 480;
-
 function EntryState({ state }: { state: State }) {
   const view = STATE[state];
   const Icon = view.icon;
@@ -74,55 +58,7 @@ function EntryState({ state }: { state: State }) {
   );
 }
 
-/** What an agent reported, as plain text, shortened with a control to read all of it. */
-function Report({ text }: { text: string }) {
-  const [all, setAll] = useState(false);
-  const id = useId();
-  const long = text.split('\n').length > SHORT_LINES || text.length > SHORT_CHARS;
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      <p
-        id={id}
-        data-testid="run-entry-report"
-        className={cn(
-          'm-0 max-w-[70ch] text-small break-words whitespace-pre-wrap text-text-muted',
-          long && !all && 'line-clamp-6',
-        )}
-      >
-        {text}
-      </p>
-      {long ? (
-        <button
-          type="button"
-          aria-expanded={all}
-          aria-controls={id}
-          onClick={() => setAll(!all)}
-          className="cursor-pointer border-0 bg-transparent p-0 text-small text-brand underline hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
-        >
-          {all ? 'Show less' : 'Read all'}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-function Label({ children }: { children: ReactNode }) {
-  return <h4 className="m-0 text-caption font-medium text-text-dim">{children}</h4>;
-}
-
-const STEP_ICON: Record<RunStepFacts['outcome'], typeof CheckIcon> = {
-  done: CheckIcon,
-  question: MessageCircleQuestionMarkIcon,
-  usage_limit: GaugeIcon,
-  failed: XIcon,
-  timed_out: TimerOffIcon,
-  cancelled: BanIcon,
-  working: LoaderCircleIcon,
-  waiting: HourglassIcon,
-  not_recorded: CircleDashedIcon,
-};
 
 function RunStepRow({
   run,
@@ -427,92 +363,6 @@ function Entry({
             </div>
           ) : null}
         </>
-      )}
-    </li>
-  );
-}
-
-/** A mark is not in the tab order; a choice in the progress strip moves focus to it. */
-const MARK_FOCUS =
-  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
-
-function Mark({ mark }: { mark: TimelineMark }) {
-  const base =
-    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-border bg-surface-raised px-3.5 py-2 text-small';
-  if (mark.kind === 'send_back') {
-    return (
-      <li
-        data-testid="run-timeline-mark"
-        data-timeline-key={mark.key}
-        tabIndex={-1}
-        className={cn(base, 'text-run-awaiting', MARK_FOCUS)}
-      >
-        <Undo2Icon aria-hidden="true" className="size-4 shrink-0" />
-        <span>
-          Sent back {mark.number}
-          {mark.limit === null ? '' : ` of ${mark.limit}`}
-        </span>
-      </li>
-    );
-  }
-  if (mark.kind === 'checkpoint') {
-    return (
-      <li
-        data-testid="run-checkpoint-item"
-        data-timeline-key={mark.key}
-        tabIndex={-1}
-        className={cn(base, 'text-text', MARK_FOCUS)}
-      >
-        <FlagIcon aria-hidden="true" className="size-4 shrink-0" />
-        <span>Checkpoint</span> <span className="font-mono text-code break-all">{mark.id}</span>{' '}
-        {mark.state === 'waiting' ? (
-          <StatusPill status="awaiting">Waiting for you</StatusPill>
-        ) : mark.state === 'passed' ? (
-          <span className="text-text-muted">Passed: you continued</span>
-        ) : mark.state === 'not_reached' ? (
-          <span className="text-text-muted">Not reached</span>
-        ) : (
-          <span className="text-text-muted">Not reached yet</span>
-        )}
-        {mark.comment ? (
-          <span className="basis-full text-text-muted">
-            You wrote:{' '}
-            <span
-              data-testid="run-checkpoint-comment"
-              className="break-words whitespace-pre-wrap text-text"
-            >
-              {mark.comment}
-            </span>
-          </span>
-        ) : null}
-      </li>
-    );
-  }
-  return (
-    <li
-      data-testid="run-timeline-mark"
-      data-timeline-key={mark.key}
-      tabIndex={-1}
-      className={cn(base, 'text-brand', MARK_FOCUS)}
-    >
-      <CornerDownRightIcon aria-hidden="true" className="size-4 shrink-0" />
-      <span className="font-medium">
-        Follow-up {mark.number}
-        {mark.bringUp ? ' (bring up to date)' : ''}
-      </span>{' '}
-      {mark.text ? (
-        <span
-          data-testid="run-follow-up-text"
-          className="min-w-0 break-words whitespace-pre-wrap text-text"
-        >
-          {mark.text}
-        </span>
-      ) : null}
-      {mark.findingsHanded === null ? null : (
-        <span className="basis-full text-text-muted">
-          Carried the {mark.findingsHanded} open{' '}
-          {mark.findingsHanded === 1 ? 'finding' : 'findings'} of the review.
-        </span>
       )}
     </li>
   );

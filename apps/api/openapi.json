@@ -7262,6 +7262,17 @@
               "not_recorded"
             ],
             "description": "done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; waiting while the Run is queued for a worker to run it again; not_recorded when it ended before it was stored."
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUsage_Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Token usage of the Run step and its Estimated cost; null when the step has no stored row or the Run does not record usage; not complete when the step reported no figures."
           }
         },
         "required": [
@@ -7269,7 +7280,8 @@
           "startedAt",
           "finishedAt",
           "durationMs",
-          "outcome"
+          "outcome",
+          "usage"
         ],
         "additionalProperties": false
       },

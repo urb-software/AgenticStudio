@@ -564,7 +564,18 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
         workerId: W1,
         index: 1,
         kind: 'start',
-        result: { outcome: 'done', summary: 'All good.' },
+        result: {
+          outcome: 'done',
+          summary: 'All good.',
+          usage: {
+            model: 'gpt-5',
+            inputTokens: 120,
+            outputTokens: 30,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+            reportedCostUsd: 0.25,
+          },
+        },
         workingCopy: { runBranch: 'agent/x-r1', commits: [], hasUncommittedChanges: false },
       });
 
@@ -577,6 +588,11 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
           startedAt: '2026-11-15T12:00:00.000Z',
           finishedAt: '2026-11-15T12:00:00.000Z',
           outcome: 'done',
+          usage: expect.objectContaining({
+            inputTokens: 120,
+            outputTokens: 30,
+            estimatedCostUsd: 0.25,
+          }),
         }),
         {
           index: 2,
@@ -584,6 +600,7 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
           finishedAt: null,
           durationMs: null,
           outcome: 'working',
+          usage: null,
         },
       ]);
     });

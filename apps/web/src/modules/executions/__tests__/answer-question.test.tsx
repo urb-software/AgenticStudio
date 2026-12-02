@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunDetail } from '..';
 import type { RunMessageOutput, RunOutput, RunStepOutput } from '../../../platform/api';
 import { anEvent, aRun, fakeRunsApi, problem } from './fake-runs-api';
+import { aRunStep } from './timeline-fixtures';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -85,13 +86,13 @@ describe('Answering the agent (Issue #103)', () => {
 
     const options = within(await form()).getByRole('group', { name: 'Options' });
     expect(within(options).getAllByRole('button', { name: 'Yes' })).toHaveLength(2);
-    const offered = screen.getByRole('list', { name: 'Options offered' });
+    const offered = await screen.findByRole('list', { name: 'Options offered' });
     expect(within(offered).getAllByText('Yes')).toHaveLength(2);
     // Keyed by position, not text: React reports no duplicate keys.
     expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/);
   });
 
-  it('sends a chosen option; the Run is queued to resume and the answer joins the conversation', async () => {
+  it('sends a chosen option; the Run is queued to resume and the answer joins the timeline', async () => {
     const run = waitingRun();
     const api = fakeRunsApi([run]);
     renderRun(run.id);
@@ -108,10 +109,11 @@ describe('Answering the agent (Issue #103)', () => {
     // The Run is queued to resume: the form goes, and the page says the answer was sent.
     await waitFor(() => expect(document.querySelector('[data-slot="answer-question"]')).toBeNull());
     expect(screen.getByText('Answer sent.')).toBeTruthy();
-    const conversation = screen.getByRole('list', { name: 'Conversation' });
-    const last = [...conversation.querySelectorAll('[data-slot="run-message"]')].at(-1);
-    expect(last?.textContent).toContain('You · Answer');
-    expect(last?.textContent).toContain('SQLite');
+    const timeline = await screen.findByRole('list', { name: 'Timeline' });
+    const answers = timeline.querySelectorAll('[data-mark-kind="answer"]');
+    expect(answers).toHaveLength(1);
+    expect(answers[0]?.textContent).toContain('Your answer');
+    expect(answers[0]?.textContent).toContain('SQLite');
   });
 
   it('sends a free answer, trimmed', async () => {
@@ -286,48 +288,96 @@ describe('Answering the agent (Issue #103)', () => {
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('b')).toBeNull();
   });
+
+  it('shows a Question, an Answer and a report with markup as text in the timeline', async () => {
+    const markup = '<img src=x onerror=alert(1)> **bold** <script>alert(1)</script>';
+    const run = aRun({
+      state: 'succeeded',
+      runSteps: [aRunStep(1, { outcome: 'question' }), aRunStep(2)],
+      messages: [
+        { role: 'operator', kind: 'task', text: 'Add a store', at: T0 },
+        { role: 'agent', kind: 'question', text: markup, options: ['<b>yes</b>'], at: T1 },
+        { role: 'operator', kind: 'answer', text: `<i>${markup}</i>`, at: T2 },
+      ],
+    });
+    const api = fakeRunsApi([run]);
+    api.setSteps(run.id, [
+      { index: 2, kind: 'resume', outcome: 'done', summary: markup, checks: [], reportedAt: T2 },
+    ]);
+    const { container } = renderRun(run.id);
+
+    const timeline = await screen.findByRole('list', { name: 'Timeline' });
+    await within(timeline).findByTestId('run-entry-report');
+    expect(within(timeline).getByTestId('run-question-text').textContent).toBe(markup);
+    expect(within(timeline).getByTestId('run-answer-text').textContent).toBe(`<i>${markup}</i>`);
+    expect(within(timeline).getByTestId('run-entry-report').textContent).toBe(markup);
+    expect(within(timeline).getByText('<b>yes</b>')).toBeTruthy();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.querySelector('b')).toBeNull();
+    expect(container.querySelector('i')).toBeNull();
+  });
 });
 
-describe('Conversation (Issue #103)', () => {
+describe('The timeline of a Run with Questions and Answers', () => {
   const messages: RunMessageOutput[] = [
     { role: 'operator', kind: 'task', text: 'Add a store', at: T0 },
     { role: 'agent', kind: 'question', ...QUESTION, at: T1 },
     { role: 'operator', kind: 'answer', text: 'PostgreSQL', at: T2 },
     { role: 'agent', kind: 'question', text: 'And the schema name?', at: T2 },
   ];
+  const asked = (index: number, minute: number) => ({
+    ...aRunStep(index, { outcome: 'question' }),
+    startedAt: `2026-11-15T10:0${minute}:00.000Z`,
+    finishedAt: `2026-11-15T10:0${minute + 1}:00.000Z`,
+  });
 
-  it('lists the Task, each question and each answer in order, with the Run step between', async () => {
-    const run = waitingRun({ question: { text: 'And the schema name?' }, messages });
+  it('lists each Question and each Answer between the Run steps they separate', async () => {
+    const run = waitingRun({
+      question: { text: 'And the schema name?' },
+      runSteps: [asked(1, 1), asked(2, 3)],
+      messages,
+    });
     fakeRunsApi([run]);
     const { container } = renderRun(run.id);
     await form();
 
-    const conversation = screen.getByRole('list', { name: 'Conversation' });
-    const items = [...conversation.querySelectorAll('[data-slot="run-message"]')].map(
-      (item) => item.textContent ?? '',
-    );
-    expect(items).toHaveLength(4);
-    expect(items[0]).toContain('You · Task');
-    expect(items[0]).toContain('Add a store');
-    expect(items[1]).toContain('Agent · Question');
-    expect(items[1]).toContain(QUESTION.text);
-    expect(items[2]).toContain('You · Answer');
-    expect(items[2]).toContain('PostgreSQL');
-    expect(items[3]).toContain('And the schema name?');
-    // A past question keeps its options and recommendation.
-    const offered = within(conversation).getByRole('list', { name: 'Options offered' });
+    const timeline = await screen.findByRole('list', { name: 'Timeline' });
+    const items = [...timeline.children].map((item) => item.getAttribute('data-timeline-key'));
+    expect(items).toEqual(['step-1', 'question-1', 'answer-1', 'step-2', 'question-2']);
+    const marks = within(timeline);
+    expect(marks.getAllByText('Question')).toHaveLength(2);
+    expect(marks.getAllByTestId('run-question-text').map((q) => q.textContent)).toEqual([
+      QUESTION.text,
+      'And the schema name?',
+    ]);
+    expect(marks.getByTestId('run-answer-text').textContent).toBe('PostgreSQL');
+    // A past Question keeps its options and the recommendation.
+    const offered = marks.getByRole('list', { name: 'Options offered' });
     expect(within(offered).getByText('Recommended')).toBeTruthy();
-    expect(within(conversation).getByRole('link', { name: 'Run step 1 · log below' })).toBeTruthy();
-    expect(within(conversation).getByRole('link', { name: 'Run step 2 · log below' })).toBeTruthy();
+    expect(marks.getByRole('button', { name: /Run step 1/ })).toBeTruthy();
+    expect(marks.getByRole('button', { name: /Run step 2/ })).toBeTruthy();
     await expect(container).toHaveNoAxeViolations();
   });
 
-  it('keeps the plain Task card until the agent asks', async () => {
+  it('keeps the Task card for a Run with an agent, asked or not, and no timeline before anything happened', async () => {
     const run = aRun({ state: 'running', task: 'Add a store' });
     fakeRunsApi([run]);
     renderRun(run.id);
     await screen.findByRole('heading', { level: 1 });
 
+    expect(screen.queryByRole('list', { name: 'Conversation' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Timeline' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Task' })).toBeTruthy();
+  });
+
+  it('keeps the Task card beside the timeline once the agent asked', async () => {
+    const run = waitingRun({ runSteps: [asked(1, 1)] });
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await form();
+
+    expect(await screen.findByRole('list', { name: 'Timeline' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Conversation' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Task' })).toBeTruthy();
   });

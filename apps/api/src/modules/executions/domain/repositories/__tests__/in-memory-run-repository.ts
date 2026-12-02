@@ -115,6 +115,21 @@ const queuedToResume = (run: RestoreData<typeof Run>) =>
   run.state === 'queued' && (run.sessionRef !== null || run.phasePending === true);
 
 /** In-memory {@link RunRepository} for handler tests, following the database adapter's rules. */
+/** What one stored step adds up to, as a one-step sum. */
+function oneStep(usage: RunStepRecord['usage']): StepUsageTotals {
+  return {
+    steps: 1,
+    stepsWithFigures: usage ? 1 : 0,
+    stepsWithCost: usage?.costMicroUsd != null ? 1 : 0,
+    inputTokens: usage?.inputTokens ?? 0,
+    outputTokens: usage?.outputTokens ?? 0,
+    cacheReadTokens: usage?.cacheReadTokens ?? 0,
+    cacheWriteTokens: usage?.cacheWriteTokens ?? 0,
+    costMicroUsd: usage?.costMicroUsd ?? 0,
+    pricesAsOf: usage?.pricesAsOf ?? null,
+  };
+}
+
 export class InMemoryRunRepository implements RunRepository {
   readonly runs: StoredRun[] = [];
   readonly steps: { runId: string; index: number; step: RunStepRecord }[] = [];
@@ -645,21 +660,11 @@ export class InMemoryRunRepository implements RunRepository {
 
   usageTotals(runIds: readonly string[]): Promise<Map<string, StepUsageTotals>> {
     const totals = new Map<string, StepUsageTotals>();
-    for (const stored of this.steps.filter((candidate) => runIds.includes(candidate.runId))) {
-      const before = totals.get(stored.runId);
-      const usage = stored.step.usage;
-      const dates = [before?.pricesAsOf, usage?.pricesAsOf].filter((date) => date != null);
-      totals.set(stored.runId, {
-        steps: (before?.steps ?? 0) + 1,
-        stepsWithFigures: (before?.stepsWithFigures ?? 0) + (usage ? 1 : 0),
-        stepsWithCost: (before?.stepsWithCost ?? 0) + (usage?.costMicroUsd != null ? 1 : 0),
-        inputTokens: (before?.inputTokens ?? 0) + (usage?.inputTokens ?? 0),
-        outputTokens: (before?.outputTokens ?? 0) + (usage?.outputTokens ?? 0),
-        cacheReadTokens: (before?.cacheReadTokens ?? 0) + (usage?.cacheReadTokens ?? 0),
-        cacheWriteTokens: (before?.cacheWriteTokens ?? 0) + (usage?.cacheWriteTokens ?? 0),
-        costMicroUsd: (before?.costMicroUsd ?? 0) + (usage?.costMicroUsd ?? 0),
-        pricesAsOf: dates.length === 0 ? null : dates.sort().at(-1)!,
-      });
+    for (const runId of runIds) {
+      const own = this.steps.filter((stored) => stored.runId === runId);
+      if (own.length > 0) {
+        totals.set(runId, UsageTotals.of(own.map((stored) => oneStep(stored.step.usage))).totals);
+      }
     }
     return Promise.resolve(totals);
   }
@@ -677,24 +682,20 @@ export class InMemoryRunRepository implements RunRepository {
         round,
         firstStep: Math.min(keys.get(key)?.firstStep ?? stored.index, stored.index),
       });
-      const usage = stored.step.usage;
-      cells.set(key, [
-        ...(cells.get(key) ?? []),
-        {
-          steps: 1,
-          stepsWithFigures: usage ? 1 : 0,
-          stepsWithCost: usage?.costMicroUsd != null ? 1 : 0,
-          inputTokens: usage?.inputTokens ?? 0,
-          outputTokens: usage?.outputTokens ?? 0,
-          cacheReadTokens: usage?.cacheReadTokens ?? 0,
-          cacheWriteTokens: usage?.cacheWriteTokens ?? 0,
-          costMicroUsd: usage?.costMicroUsd ?? 0,
-          pricesAsOf: usage?.pricesAsOf ?? null,
-        },
-      ]);
+      cells.set(key, [...(cells.get(key) ?? []), oneStep(stored.step.usage)]);
     }
     return Promise.resolve(
       [...cells].map(([key, parts]) => ({ ...keys.get(key)!, ...UsageTotals.of(parts).totals })),
+    );
+  }
+
+  usageByStep(runId: string): Promise<Map<number, StepUsageTotals>> {
+    return Promise.resolve(
+      new Map(
+        this.steps
+          .filter((stored) => stored.runId === runId)
+          .map((stored) => [stored.index, oneStep(stored.step.usage)]),
+      ),
     );
   }
 

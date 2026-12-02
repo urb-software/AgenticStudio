@@ -43,7 +43,10 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
       run.reportState(WORKER, { state: 'running', failure: null }, T0),
     );
   };
-  const reportStep = (outcome: 'done' | 'needs_input') =>
+  const reportStep = (
+    outcome: 'done' | 'needs_input',
+    usage?: { inputTokens: number; outputTokens: number },
+  ) =>
     report.execute({
       runId,
       workerId: WORKER,
@@ -51,6 +54,17 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
       result: {
         outcome,
         summary: 'Reported.',
+        ...(usage
+          ? {
+              usage: {
+                model: 'gpt-5',
+                cacheReadTokens: 0,
+                cacheWriteTokens: 0,
+                reportedCostUsd: 0.25,
+                ...usage,
+              },
+            }
+          : {}),
         ...(outcome === 'needs_input'
           ? { question: { text: 'Which one?' }, sessionRef: 'session-q' }
           : { sessionRef: 'session-1' }),
@@ -135,6 +149,7 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
         finishedAt: minutes(4),
         durationMs: 3 * 60_000,
         outcome: 'done',
+        usage: expect.objectContaining({ complete: false }),
       },
       {
         index: 2,
@@ -142,8 +157,26 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
         finishedAt: null,
         durationMs: null,
         outcome: 'working',
+        usage: null,
       },
     ]);
+  });
+
+  it('carries what each step used: its own figures, none for a step with no row', async () => {
+    await reportStep('needs_input', { inputTokens: 120, outputTokens: 30 });
+    await claim();
+    await reportStep('done');
+
+    const [first, second] = await answer();
+
+    expect(first!.usage).toMatchObject({
+      inputTokens: 120,
+      outputTokens: 30,
+      estimatedCostUsd: 0.25,
+      complete: true,
+      costComplete: true,
+    });
+    expect(second!.usage).toMatchObject({ inputTokens: 0, complete: false });
   });
 
   it('lists no step beyond the Run’s step budget', async () => {
