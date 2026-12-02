@@ -811,6 +811,7 @@ export class PrismaRunRepository implements RunRepository {
         position: number;
         part: number | null;
         round: number | null;
+        first_step: number;
         steps: number;
         steps_with_figures: number;
         steps_with_cost: number;
@@ -823,6 +824,7 @@ export class PrismaRunRepository implements RunRepository {
       }[]
     >`
       SELECT p.position AS position, s.part AS part, s.round AS round,
+        MIN(s.index) AS first_step,
         COUNT(*)::float8 AS steps,
         COUNT(s.usage_model)::float8 AS steps_with_figures,
         COUNT(s.cost_micro_usd)::float8 AS steps_with_cost,
@@ -841,6 +843,7 @@ export class PrismaRunRepository implements RunRepository {
       position: row.position,
       part: row.part,
       round: row.round,
+      firstStep: row.first_step,
       steps: row.steps,
       stepsWithFigures: row.steps_with_figures,
       stepsWithCost: row.steps_with_cost,

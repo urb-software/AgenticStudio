@@ -20,7 +20,7 @@ function isEmpty(usage: RunUsageOutput): boolean {
 }
 
 /** The cost in a list row: an estimate, or why there is none. */
-function inlineCost(usage: RunUsageOutput): string {
+export function inlineCost(usage: RunUsageOutput): string {
   if (usage.estimatedCostUsd === null) return usage.complete ? 'no price' : 'cost incomplete';
   const cost = `est. ${usd(usage.estimatedCostUsd)}`;
   if (usage.costComplete) return cost;

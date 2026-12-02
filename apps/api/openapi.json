@@ -6836,6 +6836,13 @@
               "null"
             ]
           },
+          "checkpointComment": {
+            "description": "What the operator wrote when they continued at the Checkpoint before the Phase, plain text; null for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "agent": {
             "type": "object",
             "properties": {
@@ -6926,6 +6933,7 @@
           "verdict",
           "findings",
           "summary",
+          "checkpointComment",
           "agent",
           "rounds",
           "stepsUsed",
@@ -7111,17 +7119,31 @@
                   "minimum": 1,
                   "maximum": 9007199254740991
                 },
+                "firstStep": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "The Run-wide number of the first Run step of the round: the exact order."
+                },
+                "steps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "The Run steps the round took."
+                },
                 "usage": {
                   "$ref": "#/components/schemas/RunUsage_Output"
                 }
               },
               "required": [
                 "round",
+                "firstStep",
+                "steps",
                 "usage"
               ],
               "additionalProperties": false
             },
-            "description": "The figures of each round, when the Phase ran more than one in the part."
+            "description": "The figures of each round the Phase took a Run step in, in the part."
           }
         },
         "required": [

@@ -648,12 +648,17 @@ export class InMemoryRunRepository implements RunRepository {
 
   usageCells(runId: string): Promise<UsageCell[]> {
     const cells = new Map<string, StepUsageTotals[]>();
-    const keys = new Map<string, Pick<UsageCell, 'position' | 'part' | 'round'>>();
+    const keys = new Map<string, Pick<UsageCell, 'position' | 'part' | 'round' | 'firstStep'>>();
     for (const stored of this.steps.filter((candidate) => candidate.runId === runId)) {
       const position = this.stepPhases.get(stored) ?? 0;
       const { part = null, round = null } = this.stepParts.get(stored) ?? {};
       const key = `${position}/${part}/${round}`;
-      keys.set(key, { position, part, round });
+      keys.set(key, {
+        position,
+        part,
+        round,
+        firstStep: Math.min(keys.get(key)?.firstStep ?? stored.index, stored.index),
+      });
       const usage = stored.step.usage;
       cells.set(key, [
         ...(cells.get(key) ?? []),

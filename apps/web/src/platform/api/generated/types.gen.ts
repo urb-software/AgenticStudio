@@ -851,6 +851,10 @@ export type RunPhaseOutput = {
      * What the Phase's last Run step reported, plain text; null before one.
      */
     summary: string | null;
+    /**
+     * What the operator wrote when they continued at the Checkpoint before the Phase, plain text; null for none.
+     */
+    checkpointComment: string | null;
     agent: {
         name: string;
         /**
@@ -961,10 +965,18 @@ export type RunPhasePartOutput = {
     kind: 'first' | 'follow_up' | 'bring_up_to_date';
     usage: RunUsageOutput;
     /**
-     * The figures of each round, when the Phase ran more than one in the part.
+     * The figures of each round the Phase took a Run step in, in the part.
      */
     rounds: Array<{
         round: number;
+        /**
+         * The Run-wide number of the first Run step of the round: the exact order.
+         */
+        firstStep: number;
+        /**
+         * The Run steps the round took.
+         */
+        steps: number;
         usage: RunUsageOutput;
     }>;
 };

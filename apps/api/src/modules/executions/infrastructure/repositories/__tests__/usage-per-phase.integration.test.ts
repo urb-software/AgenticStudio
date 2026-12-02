@@ -184,7 +184,7 @@ describe('Token usage per Phase, part and round (PostgreSQL + Redis via Testcont
     expect(usage.phase(0)!.totals.inputTokens).toBe(6000);
     expect(usage.parts(0).map((part) => [part.part, part.rounds.length])).toEqual([
       [0, 2],
-      [1, 0],
+      [1, 1],
     ]);
     // The polish Phase ran once, on a model without a price.
     expect(usage.round(1, 0, 1)!.isComplete).toBe(true);
@@ -193,6 +193,24 @@ describe('Token usage per Phase, part and round (PostgreSQL + Redis via Testcont
     expect(usage.parts(1).map((part) => part.part)).toEqual([0]);
     // The review ran twice in the first part, as its own rounds numbered them.
     expect(usage.rounds(2, 0).map((round) => round.round)).toEqual([1, 2]);
+  });
+
+  it('names the Run step each round began at: the Run-wide index, so rounds sort in time', async () => {
+    const id = await played();
+    const run = (await runs().findById(id))!;
+
+    const usage = PhaseUsage.of(run.usageRecording, await runs().usageCells(id));
+
+    // Steps 1..6 are build, polish, review, build again, review again, then the Follow-up's build.
+    expect(usage.rounds(0, 0).map((round) => [round.round, round.firstStep, round.steps])).toEqual([
+      [1, 1, 1],
+      [2, 4, 1],
+    ]);
+    expect(usage.rounds(2, 0).map((round) => [round.round, round.firstStep])).toEqual([
+      [1, 3],
+      [2, 5],
+    ]);
+    expect(usage.rounds(0, 1).map((round) => [round.round, round.firstStep])).toEqual([[1, 6]]);
   });
 
   it('adds up to the same total whether the Run, the Phases or every cell are summed', async () => {

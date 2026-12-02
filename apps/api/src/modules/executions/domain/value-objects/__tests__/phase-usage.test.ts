@@ -11,12 +11,13 @@ function cell(
   position: number,
   part: number | null,
   round: number | null,
-  patch: Partial<StepUsageTotals> = {},
+  patch: Partial<StepUsageTotals> & { firstStep?: number } = {},
 ): UsageCell {
   return {
     position,
     part,
     round,
+    firstStep: 1,
     steps: 1,
     stepsWithFigures: 1,
     stepsWithCost: 1,
@@ -93,14 +94,36 @@ describe('PhaseUsage', () => {
     expect(review.estimatedCostUsd).toBeNull();
   });
 
-  it('lists the parts a Phase took a step in, with the rounds only when a part had several', () => {
+  it('lists the parts a Phase took a step in, each with its rounds, also when it had only one', () => {
     const parts = usage.parts(0);
 
     expect(parts.map((part) => [part.part, part.rounds.map((round) => round.round)])).toEqual([
       [0, [1, 2]],
-      [1, []],
+      [1, [1]],
     ]);
     expect(parts[1]!.usage.totals.inputTokens).toBe(100);
+  });
+
+  it('gives each round the Run-wide index of its first Run step, and how many steps it took', () => {
+    const ordered = PhaseUsage.of(TRACKED, [
+      cell(0, 0, 1, { firstStep: 1 }),
+      cell(1, 0, 1, { firstStep: 2 }),
+      cell(0, 0, 2, { firstStep: 3, steps: 2 }),
+      cell(0, 1, 1, { firstStep: 7 }),
+    ]);
+
+    expect(
+      ordered
+        .parts(0)
+        .map((part) => part.rounds.map(({ round, firstStep, steps }) => [round, firstStep, steps])),
+    ).toEqual([
+      [
+        [1, 1, 1],
+        [2, 3, 2],
+      ],
+      [[1, 7, 1]],
+    ]);
+    expect(ordered.round(1, 0, 1)).toMatchObject({ totals: { steps: 1 } });
   });
 
   it('counts a step stored before parts were recorded in the Phase, in no part', () => {
@@ -113,8 +136,8 @@ describe('PhaseUsage', () => {
   it('adds up to the Run total: the Phases, and every cell, are the same sum', () => {
     const run = RunUsage.of(TRACKED, UsageTotals.of(CELLS).totals);
     const phases = [0, 1].map((position) => usage.phase(position)!.totals);
-    const cells = CELLS.map(({ position, part, round, ...totals }) => {
-      void [position, part, round];
+    const cells = CELLS.map(({ position, part, round, firstStep, ...totals }) => {
+      void [position, part, round, firstStep];
       return totals;
     });
 

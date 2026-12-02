@@ -1983,7 +1983,19 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     verdict: null,
     findings: [],
     summary: text,
-    rounds: [],
+    // The current part's round is listed with its result; the earlier part's report is not kept.
+    rounds:
+      position === 0
+        ? [
+            {
+              round: 1,
+              summary: text,
+              verdict: null,
+              findings: [],
+              usage: figures(2, 0.0617, false),
+            },
+          ]
+        : [],
     agent: {
       name: position === 0 ? agentName : 'helper',
       source: 'definitions',
@@ -1992,14 +2004,25 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
       model: 'default',
       skills: [],
     },
+    checkpointComment: null,
     stepsUsed: position === 0 ? 1 : 0,
     // The first Phase ran twice (a Follow-up); the second has not started, so it has no figures.
     usage: position === 0 ? figures(1, 0.1234, false) : null,
     parts:
       position === 0
         ? [
-            { part: 0, kind: 'first', usage: figures(2, 0.0617, true), rounds: [] },
-            { part: 1, kind: 'follow_up', usage: figures(2, 0.0617, false), rounds: [] },
+            {
+              part: 0,
+              kind: 'first',
+              usage: figures(2, 0.0617, true),
+              rounds: [{ round: 1, firstStep: 1, steps: 1, usage: figures(2, 0.0617, true) }],
+            },
+            {
+              part: 1,
+              kind: 'follow_up',
+              usage: figures(2, 0.0617, false),
+              rounds: [{ round: 1, firstStep: 2, steps: 1, usage: figures(2, 0.0617, false) }],
+            },
           ]
         : [],
   });
@@ -2025,8 +2048,8 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
     createdAt: '2026-11-27T09:00:00.000Z',
     environmentFileSupplied: false,
     limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
-    steps: { used: 1, usedInPart: 0 },
-    followUps: 0,
+    steps: { used: 2, usedInPart: 1 },
+    followUps: 1,
     // A Run step stopped without figures: the sums are marked incomplete, never exact.
     usage: {
       inputTokens: 12000,
@@ -2044,6 +2067,12 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
         kind: 'task',
         text: 'Add a health check',
         at: '2026-11-27T09:00:00.000Z',
+      },
+      {
+        role: 'operator',
+        kind: 'follow_up',
+        text: 'Also add a readiness check.',
+        at: '2026-11-27T09:30:00.000Z',
       },
     ],
   };
@@ -2142,21 +2171,29 @@ test('a Workflow Run: the New run dialog, the Phases and the default card, in bo
 
   await page.goto(`/executions/${runId}`);
   await inBothThemes(async () => {
-    const phases = main.getByRole('region', { name: `Phases of ${flow}` });
-    await expect(phases.getByTestId('run-phase')).toHaveCount(2);
-    await expect(phases.getByTestId('run-phase').nth(1)).toHaveAttribute('aria-current', 'step');
-    await expect(phases.getByTestId('run-phase-summary')).toContainText('u'.repeat(120));
-    // Each Phase shows its usage, the first run and the Follow-up apart, and a Phase that did not
-    // start shows no figures; the Workflow total sits with them.
-    await expect(phases.getByTestId('run-phase-usage').first()).toContainText(
-      '55,500 tokens (incomplete) · est. $0.1234 (incomplete)',
+    const timeline = main.getByRole('region', { name: `Timeline of ${flow}` });
+    // The first run's entry, the Follow-up's mark, its entry, and the Phase that works now.
+    const entries = timeline.getByTestId('run-timeline-entry');
+    await expect(entries).toHaveCount(3);
+    await expect(entries.nth(2)).toHaveAttribute('aria-current', 'step');
+    await expect(timeline.getByTestId('run-timeline-mark')).toContainText('Follow-up 1');
+    await expect(timeline.getByTestId('run-follow-up-text')).toHaveText(
+      'Also add a readiness check.',
     );
-    await expect(phases.getByTestId('run-phase-usage').nth(1)).toContainText('No figures');
-    await expect(phases.getByTestId('run-phase-part')).toHaveText([
-      'First run 27,750 tokens · est. $0.0617',
-      'Follow-up 1 27,750 tokens (incomplete) · est. $0.0617 (incomplete)',
+    // Each entry shows its Estimated cost; one that has not stored a Run step shows no figures.
+    await expect(timeline.getByTestId('run-entry-cost')).toHaveText([
+      'est. $0.0617',
+      'est. $0.0617 (incomplete)',
+      'No figures',
     ]);
-    await expect(phases.getByTestId('run-workflow-usage')).toContainText(
+    // The first run's report is not kept; the Follow-up's is, with its long word kept inside.
+    for (const index of [0, 1]) {
+      const button = entries.nth(index).getByRole('button');
+      if ((await button.getAttribute('aria-expanded')) === 'false') await button.click();
+    }
+    await expect(entries.nth(0).getByTestId('run-entry-no-report')).toHaveText('Report not kept.');
+    await expect(entries.nth(1).getByTestId('run-entry-report')).toContainText('u'.repeat(120));
+    await expect(timeline.getByTestId('run-workflow-usage')).toContainText(
       'Workflow total: 55,500 tokens (incomplete)',
     );
     // The Run page splits the tokens, labels the estimate and says what is incomplete.
@@ -2222,6 +2259,7 @@ test('a Run waiting at a Checkpoint: the card, the Stop confirmation and the Run
         summary: report,
         rounds: [],
         agent: agent('planner'),
+        checkpointComment: null,
         stepsUsed: 1,
         usage: null,
         parts: [],
@@ -2236,6 +2274,7 @@ test('a Run waiting at a Checkpoint: the card, the Stop confirmation and the Run
         summary: null,
         rounds: [],
         agent: agent('builder'),
+        checkpointComment: null,
         stepsUsed: 0,
         usage: null,
         parts: [],
@@ -2386,6 +2425,7 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
         summary: 'Added the handler.',
         rounds: [],
         agent: agent('helper', 'codex'),
+        checkpointComment: null,
         stepsUsed: 1,
         usage: null,
         parts: [],
@@ -2400,6 +2440,7 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
         summary: 'The handler needs work.',
         rounds: [],
         agent: agent('reviewer', 'claude_code'),
+        checkpointComment: null,
         stepsUsed: 1,
         usage: null,
         parts: [],
@@ -2472,8 +2513,10 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
 
   await page.goto(`/executions/${runId}`);
   await inBothThemes(async () => {
-    const phases = main.getByRole('region', { name: 'Phases of implement-review' });
-    const review = phases.getByTestId('run-phase').nth(1);
+    const phases = main.getByRole('region', { name: 'Timeline of implement-review' });
+    // The last review did not pass, so its entry is open.
+    const review = phases.getByTestId('run-timeline-entry').nth(1);
+    await expect(review.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     await expect(review).toContainText('Verdict: Changes requested');
     await expect(review.getByTestId('run-finding')).toHaveCount(4);
     // The reviewer's markup is text, never an element.
@@ -2489,7 +2532,7 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
 
   // By keyboard: focus the finding's file, press Enter, and the Changes tab shows the file.
   const first = main
-    .getByRole('region', { name: 'Phases of implement-review' })
+    .getByRole('region', { name: 'Timeline of implement-review' })
     .getByRole('button', { name: /src\/handler\.ts.*show it on the Changes tab/ });
   await first.focus();
   await page.keyboard.press('Enter');
@@ -2509,7 +2552,7 @@ test('a Run whose review did not pass: the Verdict, the findings and the Runs li
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });
 
-test('a Run whose review sent work back: the send-backs used and every round, in both themes', async ({
+test('a Run whose review sent work back: the timeline with its send-backs, in both themes', async ({
   page,
 }, testInfo) => {
   const runId = '00000000-0000-4000-8000-0000000000c3';
@@ -2588,14 +2631,25 @@ test('a Run whose review sent work back: the send-backs used and every round, in
           },
         ],
         agent: agent('helper', 'codex'),
+        checkpointComment: null,
         stepsUsed: 3,
         usage: { ...used(6000), complete: false, costComplete: false },
+        // The Run steps ran in turn: build, review, build, review, build, review.
         parts: [
           {
             part: 0,
             kind: 'first',
             usage: { ...used(6000), complete: false, costComplete: false },
-            rounds: [],
+            rounds: [
+              { round: 1, firstStep: 1, steps: 1, usage: used(1000) },
+              { round: 2, firstStep: 3, steps: 1, usage: used(2000) },
+              {
+                round: 3,
+                firstStep: 5,
+                steps: 1,
+                usage: { ...used(3000), complete: false, costComplete: false },
+              },
+            ],
           },
         ],
       },
@@ -2631,9 +2685,21 @@ test('a Run whose review sent work back: the send-backs used and every round, in
           },
         ],
         agent: agent('reviewer', 'claude_code'),
+        checkpointComment: null,
         stepsUsed: 3,
         usage: used(600),
-        parts: [{ part: 0, kind: 'first', usage: used(600), rounds: [] }],
+        parts: [
+          {
+            part: 0,
+            kind: 'first',
+            usage: used(600),
+            rounds: [
+              { round: 1, firstStep: 2, steps: 1, usage: used(100) },
+              { round: 2, firstStep: 4, steps: 1, usage: used(200) },
+              { round: 3, firstStep: 6, steps: 1, usage: used(300) },
+            ],
+          },
+        ],
       },
     ],
     task: 'Add a health check',
@@ -2684,48 +2750,57 @@ test('a Run whose review sent work back: the send-backs used and every round, in
     await page.evaluate((value) => localStorage.setItem('theme', value), theme);
     await page.reload();
     await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
-    const phases = main.getByRole('region', { name: 'Phases of implement-review' });
-    await expect(phases.getByTestId('run-send-backs')).toHaveText('Send-backs used: 2 of 2');
-    const [work, review] = [
-      phases.getByTestId('run-phase').nth(0),
-      phases.getByTestId('run-phase').nth(1),
-    ];
-    await expect(work.getByTestId('run-phase-round')).toHaveCount(3);
-    // Each round shows its figures, then their sum; the Workflow total sits with the Phases.
-    await expect(work.getByTestId('run-round-usage')).toHaveText([
-      '1,000 tokens · est. $0.1000',
-      '2,000 tokens · est. $0.2000',
-      '3,000 tokens (incomplete) · est. $0.3000 (incomplete)',
+    const timeline = main.getByRole('region', { name: 'Timeline of implement-review' });
+    await expect(timeline.getByTestId('run-send-backs')).toHaveText('Send-backs used: 2 of 2');
+    // Build and review in turn, each send-back marked between the review and the next build.
+    const entries = timeline.getByTestId('run-timeline-entry');
+    await expect(entries).toHaveCount(6);
+    await expect(timeline.getByTestId('run-timeline-mark')).toHaveText([
+      'Sent back 1 of 2',
+      'Sent back 2 of 2',
     ]);
-    await expect(work.getByTestId('run-rounds-sum')).toContainText(
-      'All rounds: 6,000 tokens (incomplete)',
-    );
-    await expect(phases.getByTestId('run-workflow-usage')).toContainText(
+    await expect(entries.locator('h3')).toHaveText([
+      /^Done implement work Round 1/,
+      /^Done review review Round 1 Verdict: Changes requested/,
+      /^Done implement work Round 2/,
+      /^Done review review Round 2 Verdict: Changes requested/,
+      /^Done implement work Round 3/,
+      /^Done review review Round 3 Verdict: Changes requested/,
+    ]);
+    // Each entry shows its Estimated cost; the Workflow total sits under the timeline.
+    await expect(timeline.getByTestId('run-entry-cost')).toHaveText([
+      'est. $0.1000',
+      'est. $0.0100',
+      'est. $0.2000',
+      'est. $0.0200',
+      'est. $0.3000 (incomplete)',
+      'est. $0.0300',
+    ]);
+    await expect(timeline.getByTestId('run-workflow-usage')).toContainText(
       'Workflow total: 6,600 tokens (incomplete)',
     );
-    await expect(work.getByTestId('run-round-summary')).toHaveText([
-      'Added the handler.',
-      'Fixed the loop.',
-      'Tried once more.',
-    ]);
-    await expect(review.getByTestId('run-phase-round')).toHaveCount(3);
-    await expect(review.getByTestId('run-phase-round').first()).toContainText(
-      'Verdict: Changes requested',
-    );
+    // The review that did not pass is open; the first review opens by keyboard.
+    const last = entries.nth(5);
+    await expect(last.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    await expect(last.getByTestId('review-not-passed')).toBeVisible();
+    await expect(last.getByTestId('run-finding-file').last()).toHaveText('../outside/secret.txt');
+    const earlier = entries.nth(1).getByRole('button');
+    await expect(earlier).toHaveAttribute('aria-expanded', 'false');
+    await earlier.focus();
+    await page.keyboard.press('Enter');
+    await expect(earlier).toHaveAttribute('aria-expanded', 'true');
     // The reviewer's markup is text, never an element; a path outside the copy is only text.
-    await expect(review.getByTestId('run-finding-text').nth(1)).toHaveText(
+    await expect(entries.nth(1).getByTestId('run-finding-text').nth(1)).toHaveText(
       '<img src=x onerror=alert(1)> and **not bold**, [not a link](https://example.test).',
     );
-    await expect(phases.locator('img, a')).toHaveCount(0);
-    await expect(review.getByTestId('run-finding-file').last()).toHaveText('../outside/secret.txt');
-    await expect(phases.getByTestId('review-not-passed')).toBeVisible();
+    await expect(timeline.locator('img, a')).toHaveCount(0);
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolations(page);
   }
 
-  // By keyboard: focus the first finding's file in a round, press Enter, and the Changes tab shows it.
+  // By keyboard: focus the first finding's file in an open entry, press Enter, and the Changes tab shows it.
   const firstFile = main
-    .getByRole('region', { name: 'Phases of implement-review' })
+    .getByRole('region', { name: 'Timeline of implement-review' })
     .getByRole('button', { name: /src\/handler\.ts.*show it on the Changes tab/ })
     .first();
   await firstFile.focus();
@@ -2783,6 +2858,7 @@ test('a Follow-up to a Run whose review did not pass offers the open findings, i
         summary: 'Added the handler.',
         rounds: [],
         agent: agent('helper', 'codex'),
+        checkpointComment: null,
         stepsUsed: 1,
         usage: null,
         parts: [],
@@ -2797,6 +2873,7 @@ test('a Follow-up to a Run whose review did not pass offers the open findings, i
         summary: 'It is not right yet.',
         rounds: [],
         agent: agent('reviewer', 'claude_code'),
+        checkpointComment: null,
         stepsUsed: 1,
         usage: null,
         parts: [],

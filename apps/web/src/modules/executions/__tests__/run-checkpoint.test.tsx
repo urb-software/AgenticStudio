@@ -57,6 +57,7 @@ function atCheckpoint(overrides: Partial<RunOutput> = {}): RunOutput {
         summary: REPORT,
         rounds: [],
         agent: agent('planner'),
+        checkpointComment: null,
         stepsUsed: 1,
         usage: null,
         parts: [],
@@ -71,6 +72,7 @@ function atCheckpoint(overrides: Partial<RunOutput> = {}): RunOutput {
         summary: null,
         rounds: [],
         agent: agent('builder'),
+        checkpointComment: null,
         stepsUsed: 0,
         usage: null,
         parts: [],
@@ -288,14 +290,18 @@ describe('a Run waiting at a Checkpoint', () => {
     );
   });
 
-  it('marks the Checkpoint among the Phases: waiting for you', async () => {
+  it('marks the Checkpoint in the timeline: waiting for you', async () => {
     const run = atCheckpoint();
     fakeRunsApi([run]);
     renderRun(run.id);
     await card();
 
-    const phases = screen.getByRole('region', { name: /Phases of plan-then-build/ });
-    const marker = within(phases).getByTestId('run-checkpoint-item');
+    const timeline = await screen.findByRole(
+      'region',
+      { name: /Timeline of plan-then-build/ },
+      { timeout: 10_000 },
+    );
+    const marker = within(timeline).getByTestId('run-checkpoint-item');
     expect(marker.textContent).toContain('look');
     expect(marker.textContent).toContain('Waiting for you');
   });
