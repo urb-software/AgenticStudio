@@ -900,20 +900,22 @@ export class PrismaRunRepository implements RunRepository {
     const row = await this.db.run.findUnique({
       where: { id },
       select: {
-        stepsBeforePart: true,
+        currentPhase: true,
         limitMaxSteps: true,
         limitMaxTotalSteps: true,
         workflowName: true,
+        phases: { select: { position: true, stepsBeforePart: true } },
       },
     });
-    return row === null
-      ? null
-      : StepBudget.of({
-          stepsBeforePart: row.stepsBeforePart,
-          maxSteps: row.limitMaxSteps,
-          maxTotalSteps: row.limitMaxTotalSteps,
-          inWorkflow: row.workflowName !== null,
-        }).limit;
+    if (row === null) return null;
+    // The part's start is kept on the Phase the Run is in.
+    const current = row.phases.find((phase) => phase.position === row.currentPhase);
+    return StepBudget.of({
+      stepsBeforePart: current?.stepsBeforePart ?? 0,
+      maxSteps: row.limitMaxSteps,
+      maxTotalSteps: row.limitMaxTotalSteps,
+      inWorkflow: row.workflowName !== null,
+    }).limit;
   }
 
   async exists(id: string): Promise<boolean> {
