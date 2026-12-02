@@ -38,7 +38,7 @@ export interface PartUsageView {
   part: number;
   kind: 'first' | 'follow_up' | 'bring_up_to_date';
   usage: RunUsageView;
-  /** Only when the Phase ran more than one round in the part. */
+  /** Every round the Phase took a Run step in, in the part. */
   rounds: readonly RoundUsageView[];
 }
 
@@ -46,6 +46,10 @@ export interface PartUsageView {
 export interface RoundUsageView {
   round: number;
   usage: RunUsageView;
+  /** The Run-wide index of the round's first Run step. */
+  firstStep: number;
+  /** The Run steps the round took. */
+  steps: number;
 }
 
 /** What a Phase used, in all, per part, and per round of the current part; `null`: no figures. */
@@ -196,7 +200,12 @@ function phaseUsageViews(run: Run, cells: readonly UsageCell[] | undefined): Pha
   const usage = PhaseUsage.of(run.usageRecording, cells);
   const viewOf = (figures: RunUsage | null) => (figures === null ? null : figuresOf(figures));
   const roundsOf = (rounds: readonly RoundUsage[]): RoundUsageView[] =>
-    rounds.map(({ round, usage: figures }) => ({ round, usage: figuresOf(figures) }));
+    rounds.map(({ round, usage: figures, firstStep, steps }) => ({
+      round,
+      usage: figuresOf(figures),
+      firstStep,
+      steps,
+    }));
   return run.phases.map((phase) => ({
     usage: viewOf(usage.phase(phase.position)),
     parts: usage.parts(phase.position).map((part) => ({

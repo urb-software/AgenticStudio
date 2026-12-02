@@ -47,12 +47,14 @@ import { RunCommits, RunDelivery } from './run-delivery';
 import { RunFollowUp } from './run-follow-up';
 import { RunAgentInstructions } from './run-agent-instructions';
 import { RunSkills } from './run-skills';
-import { RunPhases } from './run-phases';
 import { RunPullRequest } from './run-pull-request';
 import { ResumeRun } from './run-resume';
 
 // Only a Run waiting at a Checkpoint shows the card, so it stays out of the first load.
 const RunCheckpoint = dynamic(() => import('./run-checkpoint').then((m) => m.RunCheckpoint));
+
+// Only a Workflow Run has a timeline, so a Run with an agent does not load it.
+const RunTimeline = dynamic(() => import('./run-timeline').then((m) => m.RunTimeline));
 
 /** The Run page's tabs: its log and what it changed. */
 const RUN_TABS = [
@@ -437,7 +439,7 @@ export function RunDetail({ runId }: { runId: string }) {
         <RunFollowUp run={run} followUp={run.followUp} />
       ) : null}
 
-      <RunPhases run={run} onShowFile={showFile} />
+      {run.workflow ? <RunTimeline run={run} onShowFile={showFile} /> : null}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
         {/* Once the agent asked, the Task leads the conversation. */}

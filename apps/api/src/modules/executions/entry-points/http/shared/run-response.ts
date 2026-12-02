@@ -240,8 +240,18 @@ export const runPhasePartResponseSchema = z
       .describe('What started the part: the Run itself, a Follow-up, or Bring up to date.'),
     usage: runUsageResponseSchema,
     rounds: z
-      .array(z.object({ round: z.int().min(1), usage: runUsageResponseSchema }))
-      .describe('The figures of each round, when the Phase ran more than one in the part.'),
+      .array(
+        z.object({
+          round: z.int().min(1),
+          firstStep: z
+            .int()
+            .min(1)
+            .describe('The Run-wide number of the first Run step of the round: the exact order.'),
+          steps: z.int().min(1).describe('The Run steps the round took.'),
+          usage: runUsageResponseSchema,
+        }),
+      )
+      .describe('The figures of each round the Phase took a Run step in, in the part.'),
   })
   .meta({ id: 'RunPhasePart' });
 
@@ -264,6 +274,13 @@ export const runPhaseResponseSchema = z
       .string()
       .nullable()
       .describe("What the Phase's last Run step reported, plain text; null before one."),
+    checkpointComment: z
+      .string()
+      .max(20_000)
+      .nullable()
+      .describe(
+        'What the operator wrote when they continued at the Checkpoint before the Phase, plain text; null for none.',
+      ),
     agent: runAgentResponseSchema.omit({ instructions: true }),
     rounds: z
       .array(runPhaseRoundResponseSchema)
@@ -464,6 +481,7 @@ export function toRunResponse(
       verdict: z.infer<typeof runPhaseVerdictSchema> | null;
       findings: readonly { text: string; file?: string; line?: number }[];
       summary: string | null;
+      checkpointComment: string | null;
       /** The rounds before the current one; the current round's result is above. */
       rounds: readonly {
         round: number;
@@ -613,6 +631,7 @@ export function toRunResponse(
         verdict: phase.verdict,
         findings: phase.findings.map((finding) => ({ ...finding })),
         summary: phase.summary,
+        checkpointComment: phase.checkpointComment,
         rounds: [
           ...phase.rounds.map((round) => ({
             ...round,

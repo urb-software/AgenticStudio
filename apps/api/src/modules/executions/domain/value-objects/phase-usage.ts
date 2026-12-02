@@ -31,7 +31,7 @@ export class PhaseUsage {
       return {
         part,
         usage: this.sum(own.filter((cell) => cell.part === part))!,
-        rounds: rounds.length < 2 ? [] : rounds,
+        rounds,
       };
     });
   }
@@ -43,17 +43,28 @@ export class PhaseUsage {
     );
     const numbers = [...new Set(inPart.map((cell) => cell.round!))].sort((a, b) => a - b);
     return numbers.flatMap((round) => {
-      const usage = this.round(position, part, round);
-      return usage === null ? [] : [{ round, usage }];
+      const own = this.cellsOf(position, part, round);
+      const usage = this.sum(own);
+      if (usage === null) return [];
+      return [
+        {
+          round,
+          usage,
+          firstStep: Math.min(...own.map((cell) => cell.firstStep)),
+          steps: own.reduce((sum, cell) => sum + cell.steps, 0),
+        },
+      ];
     });
   }
 
   /** One round of one part of the Phase. */
   round(position: number, part: number, round: number): RunUsage | null {
-    return this.sum(
-      this.cells.filter(
-        (cell) => cell.position === position && cell.part === part && cell.round === round,
-      ),
+    return this.sum(this.cellsOf(position, part, round));
+  }
+
+  private cellsOf(position: number, part: number, round: number): UsageCell[] {
+    return this.cells.filter(
+      (cell) => cell.position === position && cell.part === part && cell.round === round,
     );
   }
 

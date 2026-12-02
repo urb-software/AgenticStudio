@@ -58,6 +58,7 @@ const run = {
       verdict: null,
       findings: [] as { text: string; file?: string; line?: number }[],
       summary: null,
+      checkpointComment: null as string | null,
       rounds: [] as {
         round: number;
         summary: string | null;
@@ -255,6 +256,7 @@ describe('Run response: Phases', () => {
         verdict: null,
         findings: [],
         summary: null,
+        checkpointComment: null,
         rounds: [],
         agent: {
           name: 'default-codex',
@@ -739,14 +741,14 @@ describe('Run response: Token usage per Phase', () => {
             kind: 'first' as const,
             usage: figures(300),
             rounds: [
-              { round: 1, usage: figures(100) },
-              { round: 2, usage: figures(200) },
+              { round: 1, usage: figures(100), firstStep: 1, steps: 1 },
+              { round: 2, usage: figures(200), firstStep: 3, steps: 2 },
             ],
           },
         ],
         currentRounds: [
-          { round: 1, usage: figures(100) },
-          { round: 2, usage: figures(200) },
+          { round: 1, usage: figures(100), firstStep: 1, steps: 1 },
+          { round: 2, usage: figures(200), firstStep: 3, steps: 2 },
         ],
       },
     ],
@@ -761,6 +763,38 @@ describe('Run response: Token usage per Phase', () => {
       [1, 100],
       [2, 200],
     ]);
+  });
+
+  it('names the Run step each round of a part began at, so entries can be put in time order', () => {
+    const [phase] = runResponseSchema.parse(toRunResponse(twoRounds)).phases!;
+
+    expect(
+      phase!.parts[0]!.rounds.map(({ round, firstStep, steps }) => [round, firstStep, steps]),
+    ).toEqual([
+      [1, 1, 1],
+      [2, 3, 2],
+    ]);
+  });
+
+  it('carries what the operator wrote at the Checkpoint before a Phase, as plain text', () => {
+    const told = {
+      ...twoRounds,
+      phases: [{ ...twoRounds.phases[0]!, checkpointComment: '<b>Keep it short.</b>' }],
+    };
+
+    const [phase] = runResponseSchema.parse(toRunResponse(told)).phases!;
+
+    expect(phase!.checkpointComment).toBe('<b>Keep it short.</b>');
+  });
+
+  it('bounds the Checkpoint comment at what the Run keeps', () => {
+    const long = (length: number) => ({
+      ...twoRounds,
+      phases: [{ ...twoRounds.phases[0]!, checkpointComment: 'x'.repeat(length) }],
+    });
+
+    expect(runResponseSchema.safeParse(toRunResponse(long(20_000))).success).toBe(true);
+    expect(runResponseSchema.safeParse(toRunResponse(long(20_001))).success).toBe(false);
   });
 
   it('says a Phase without figures has none: null, and no parts, not zeros', () => {

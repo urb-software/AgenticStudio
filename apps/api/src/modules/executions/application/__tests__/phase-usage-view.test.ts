@@ -36,10 +36,11 @@ function finished(): Run {
   return run;
 }
 
-const cell = (position: number, part: number, round: number): UsageCell => ({
+const cell = (position: number, part: number, round: number, firstStep = 1): UsageCell => ({
   position,
   part,
   round,
+  firstStep,
   steps: 1,
   stepsWithFigures: 1,
   stepsWithCost: 1,
@@ -75,6 +76,38 @@ describe('the Token usage a single-Run answer shows per Phase', () => {
     ]);
     expect(view.phaseUsage[2]!.parts[1]!.rounds.map((round) => round.round)).toEqual([1, 2]);
     expect(view.phaseUsage[0]!.usage).toMatchObject({ inputTokens: 200, estimatedCostUsd: 2 });
+  });
+
+  it('lists the rounds of every part, with the Run step each began at, over a send-back and a Follow-up', () => {
+    const run = finished();
+    run.followUp('Add a test too.', AT, AVAILABLE);
+    const cells = [
+      cell(0, 0, 1, 1),
+      cell(1, 0, 1, 2),
+      cell(0, 0, 2, 3),
+      cell(1, 0, 2, 4),
+      cell(0, 1, 1, 5),
+    ];
+
+    const view = runView(run, { preparedFollowUp: false, usageCells: cells });
+
+    const rounds = (position: number) =>
+      view.phaseUsage[position]!.parts.map((part) =>
+        part.rounds.map(({ round, firstStep, steps }) => [part.part, round, firstStep, steps]),
+      );
+    expect(rounds(0)).toEqual([
+      [
+        [0, 1, 1, 1],
+        [0, 2, 3, 1],
+      ],
+      [[1, 1, 5, 1]],
+    ]);
+    expect(rounds(1)).toEqual([
+      [
+        [0, 1, 2, 1],
+        [0, 2, 4, 1],
+      ],
+    ]);
   });
 
   it('has no figures, not zeros, for a Phase without a Run step', () => {

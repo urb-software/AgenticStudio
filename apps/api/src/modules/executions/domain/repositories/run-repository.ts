@@ -70,6 +70,8 @@ export interface UsageCell extends StepUsageTotals {
   /** `null` for a step stored before parts and rounds were recorded. */
   part: number | null;
   round: number | null;
+  /** The Run-wide index of the first Run step in the cell. */
+  firstStep: number;
 }
 
 /** The session total the latest step of a Run's current Phase left behind. */

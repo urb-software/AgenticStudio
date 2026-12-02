@@ -217,6 +217,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
             verdict: null,
             findings: [],
             summary: null,
+            checkpointComment: null,
             rounds: [],
             agent: {
               name: 'default-codex',
