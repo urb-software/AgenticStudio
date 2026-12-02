@@ -168,6 +168,7 @@
       "findLimitedRuns": { "kind": "query" },
       "listSteps": { "kind": "query" },
       "listStepPlacements": { "kind": "query" },
+      "findStepBudget": { "kind": "query" },
       "listDueForDailyRefresh": { "kind": "query" },
       "failStaleClaims": {
         "kind": "set-wide",

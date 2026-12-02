@@ -44,6 +44,7 @@ export interface GetRunStep {
   round?: number;
   startedAt: Date | null;
   finishedAt: Date | null;
+  durationMs: number | null;
   outcome: RunStepOutcome;
 }
 
@@ -103,7 +104,7 @@ export class GetRunHandler {
     // Two reads for all the steps, never one per step.
     const [placements, markers] = await Promise.all([
       this.runs.listStepPlacements(run.id),
-      this.log.listStepMarkers(run.id, 2 * run.stepBudget),
+      this.log.listStepMarkers(run.id, 8 * run.stepBudget),
     ]);
     return {
       run: runView(run, {

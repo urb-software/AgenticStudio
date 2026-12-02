@@ -536,7 +536,7 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
         event(4, { stepIndex: 2, kind: 'step_started', text: 'Run step 2 started' }),
         event(5, { stepIndex: 2, text: 'dropped' }),
         event(6, { stepIndex: 2, kind: 'step_finished', text: 'Run step 2 finished: done' }),
-        event(7, { stepIndex: 2, kind: 'step_started', text: 'a duplicate' }),
+        event(7, { stepIndex: 2, kind: 'step_finished', text: 'a duplicate' }),
         event(8, { stepIndex: 2_000_000_000, kind: 'step_started', text: 'x'.repeat(5_000) }),
       ]);
 
@@ -582,6 +582,7 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
           index: 2,
           startedAt: '2026-11-15T12:00:00.000Z',
           finishedAt: null,
+          durationMs: null,
           outcome: 'working',
         },
       ]);

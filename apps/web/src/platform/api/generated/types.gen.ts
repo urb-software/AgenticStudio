@@ -1008,6 +1008,10 @@ export type RunStepSummaryOutput = {
      */
     finishedAt: string | null;
     /**
+     * The attempts of the step that ended, added up without the time between them (a step cut by the usage limit runs again); null when none ended.
+     */
+    durationMs: number | null;
+    /**
      * done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; waiting while the Run is queued for a worker to run it again; not_recorded when it ended before it was stored.
      */
     outcome: 'done' | 'question' | 'usage_limit' | 'failed' | 'timed_out' | 'cancelled' | 'working' | 'waiting' | 'not_recorded';

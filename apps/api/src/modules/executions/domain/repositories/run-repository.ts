@@ -122,6 +122,9 @@ export interface RunRepository {
 
   exists(id: string): Promise<boolean>;
 
+  /** The highest step number the Run may take, without loading the Run; `null` for no such Run. */
+  findStepBudget(id: string): Promise<number | null>;
+
   /**
    * Only for a caller that holds the Run's row lock, so what it decided from the Run holds until
    * the save.

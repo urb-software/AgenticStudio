@@ -7229,6 +7229,19 @@
             ],
             "description": "When that attempt ended; null while working and when not recorded."
           },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The attempts of the step that ended, added up without the time between them (a step cut by the usage limit runs again); null when none ended."
+          },
           "outcome": {
             "type": "string",
             "enum": [
@@ -7249,6 +7262,7 @@
           "index",
           "startedAt",
           "finishedAt",
+          "durationMs",
           "outcome"
         ],
         "additionalProperties": false

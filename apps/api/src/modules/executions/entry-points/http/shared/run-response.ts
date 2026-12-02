@@ -329,6 +329,13 @@ export const runStepSummarySchema = z
       .datetime()
       .nullable()
       .describe('When that attempt ended; null while working and when not recorded.'),
+    durationMs: z
+      .int()
+      .min(0)
+      .nullable()
+      .describe(
+        'The attempts of the step that ended, added up without the time between them (a step cut by the usage limit runs again); null when none ended.',
+      ),
     outcome: z
       .enum(RUN_STEP_OUTCOMES)
       .describe(
@@ -772,6 +779,7 @@ export function toRunResponse(
             ...(step.part === undefined ? {} : { part: step.part }),
             startedAt: step.startedAt?.toISOString() ?? null,
             finishedAt: step.finishedAt?.toISOString() ?? null,
+            durationMs: step.durationMs,
             outcome: step.outcome,
           })),
         }

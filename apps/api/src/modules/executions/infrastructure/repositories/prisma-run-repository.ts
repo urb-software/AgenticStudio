@@ -21,6 +21,7 @@ import type {
 } from '../../domain/value-objects/run-phase.js';
 import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
 import { isRunStepResultOutcome } from '../../domain/value-objects/run-step-result-outcome.js';
+import { StepBudget } from '../../domain/value-objects/step-budget.js';
 import type { StepPlacement } from '../../domain/repositories/run-repository.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
@@ -893,6 +894,26 @@ export class PrismaRunRepository implements RunRepository {
   async findById(id: string): Promise<Run | null> {
     const row = await this.db.run.findUnique({ where: { id }, select: RUN_FIELDS });
     return row ? toRun(row) : null;
+  }
+
+  async findStepBudget(id: string): Promise<number | null> {
+    const row = await this.db.run.findUnique({
+      where: { id },
+      select: {
+        stepsBeforePart: true,
+        limitMaxSteps: true,
+        limitMaxTotalSteps: true,
+        workflowName: true,
+      },
+    });
+    return row === null
+      ? null
+      : StepBudget.of({
+          stepsBeforePart: row.stepsBeforePart,
+          maxSteps: row.limitMaxSteps,
+          maxTotalSteps: row.limitMaxTotalSteps,
+          inWorkflow: row.workflowName !== null,
+        }).limit;
   }
 
   async exists(id: string): Promise<boolean> {

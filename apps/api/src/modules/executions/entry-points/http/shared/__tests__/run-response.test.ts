@@ -863,9 +863,10 @@ describe('Run response: Run steps', () => {
       round: 1,
       startedAt: T0,
       finishedAt: T1,
+      durationMs: 300_000,
       outcome: 'done' as const,
     },
-    { index: 2, startedAt: T1, finishedAt: null, outcome: 'working' as const },
+    { index: 2, startedAt: T1, finishedAt: null, durationMs: null, outcome: 'working' as const },
   ];
 
   it('lists the steps with ISO times, leaving out what a step has no row for', () => {
@@ -879,9 +880,16 @@ describe('Run response: Run steps', () => {
         round: 1,
         startedAt: T0.toISOString(),
         finishedAt: T1.toISOString(),
+        durationMs: 300_000,
         outcome: 'done',
       },
-      { index: 2, startedAt: T1.toISOString(), finishedAt: null, outcome: 'working' },
+      {
+        index: 2,
+        startedAt: T1.toISOString(),
+        finishedAt: null,
+        durationMs: null,
+        outcome: 'working',
+      },
     ]);
   });
 

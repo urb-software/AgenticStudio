@@ -36,14 +36,17 @@ export interface RunStepTimelineStep {
   phase?: number;
   part?: number;
   round?: number;
+  /** The start and end of the step's last attempt. */
   startedAt: Date | null;
   finishedAt: Date | null;
+  /** The closed attempts added up, without the time between them; `null` when none is closed. */
+  durationMs: number | null;
   outcome: RunStepOutcome;
 }
 
 /**
- * The Run steps of one Run: the union of the stored rows and the steps its log marks. Times are
- * those of the step's last attempt (a step cut by the usage limit runs again under its number).
+ * The Run steps of one Run: the union of the stored rows and the steps its log marks. A step cut by the
+ * usage limit runs again under its number: its start and end are the last attempt's.
  */
 export class RunStepTimeline {
   private constructor(private readonly facts: RunStepTimelineFacts) {}
@@ -55,30 +58,39 @@ export class RunStepTimeline {
   steps(): RunStepTimelineStep[] {
     const { run, placements, markers } = this.facts;
     const rows = new Map(placements.map((row) => [row.index, row]));
-    const times = new Map<number, { startedAt: Date; finishedAt: Date | null }>();
+    const attempts = new Map<number, { startedAt: Date; finishedAt: Date | null }[]>();
     for (const marker of markers) {
-      if (marker.stepIndex < 1) continue;
+      const list = attempts.get(marker.stepIndex) ?? [];
+      attempts.set(marker.stepIndex, list);
       if (marker.kind === 'step_started') {
-        times.set(marker.stepIndex, { startedAt: marker.at, finishedAt: null });
+        list.push({ startedAt: marker.at, finishedAt: null });
       } else {
-        const attempt = times.get(marker.stepIndex);
-        if (attempt) attempt.finishedAt = marker.at;
+        const last = list.at(-1);
+        if (last && last.finishedAt === null) last.finishedAt = marker.at;
       }
     }
-    const indexes = [...new Set([...rows.keys(), ...times.keys()])]
+    const valid = (index: number) => index >= 1 && index <= run.limit;
+    const indexes = [...new Set([...rows.keys(), ...attempts.keys()])]
+      .filter(valid)
       .sort((a, b) => a - b)
       .slice(-Math.max(0, run.limit));
     const latest = indexes.at(-1);
     return indexes.map((index) => {
       const row = rows.get(index);
-      const attempt = times.get(index);
+      const list = attempts.get(index) ?? [];
+      const last = list.at(-1);
+      const closed = list.filter((attempt) => attempt.finishedAt !== null);
       return {
         index,
         ...(row === undefined ? {} : { phase: row.position }),
         ...(row?.part == null ? {} : { part: row.part }),
         ...(row?.round == null ? {} : { round: row.round }),
-        startedAt: attempt?.startedAt ?? null,
-        finishedAt: attempt?.finishedAt ?? null,
+        startedAt: last?.startedAt ?? null,
+        finishedAt: last?.finishedAt ?? null,
+        durationMs:
+          closed.length === 0
+            ? null
+            : closed.reduce((sum, a) => sum + (a.finishedAt!.getTime() - a.startedAt.getTime()), 0),
         outcome: row === undefined ? this.unstored(index === latest) : this.stored(row.reported),
       };
     });

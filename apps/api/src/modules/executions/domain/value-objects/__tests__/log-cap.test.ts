@@ -123,20 +123,51 @@ describe('the per-Run log cap', () => {
       expect(plan.store.map((stored) => stored.seq)).toEqual([13]);
     });
 
-    it('stores at most one of each kind per step after the cap, also against stored ones', () => {
+    it('admits a repeat start only after the step’s finish, up to four attempts', () => {
+      const attempt = (seq: number, stepIndex = 3) => [
+        marker(seq, 'step_started', stepIndex),
+        marker(seq + 1, 'step_finished', stepIndex),
+      ];
       const plan = capped().plan(
         [
           marker(10, 'step_started', 3),
           marker(11, 'step_started', 3),
           marker(12, 'step_finished', 3),
           marker(13, 'step_finished', 3),
-          marker(14, 'step_started', 4),
+          ...attempt(14),
+          ...attempt(16),
+          ...attempt(18),
+          ...attempt(20),
         ],
         5,
-        bound(10, [{ kind: 'step_started', stepIndex: 4 }]),
+        bound(),
       );
 
-      expect(plan.store.map((stored) => stored.seq)).toEqual([10, 12]);
+      // The repeats of an open or closed attempt are dropped; the fifth attempt is too.
+      expect(plan.store.map((stored) => stored.seq)).toEqual([10, 12, 14, 15, 16, 17, 18, 19]);
+    });
+
+    it('counts the markers already stored for the step', () => {
+      const plan = capped().plan(
+        [marker(14, 'step_started', 4), marker(15, 'step_finished', 4)],
+        5,
+        bound(10, [
+          { kind: 'step_started', stepIndex: 4 },
+          { kind: 'step_finished', stepIndex: 4 },
+          { kind: 'step_started', stepIndex: 4 },
+          { kind: 'step_finished', stepIndex: 4 },
+          { kind: 'step_started', stepIndex: 4 },
+          { kind: 'step_finished', stepIndex: 4 },
+          { kind: 'step_started', stepIndex: 4 },
+          { kind: 'step_finished', stepIndex: 4 },
+        ]),
+      );
+
+      expect(plan.store).toEqual([]);
+    });
+
+    it('drops a finish of a step that was never started', () => {
+      expect(capped().plan([marker(10, 'step_finished', 2)], 5, bound()).store).toEqual([]);
     });
 
     it('cuts the text of a marker after the cap to 256 bytes and says so', () => {
@@ -150,7 +181,7 @@ describe('the per-Run log cap', () => {
       expect(stored!.truncated).toBe(true);
     });
 
-    it('bounds a flood after the cap to two markers per step of the budget', () => {
+    it('bounds a flood after the cap to four attempts per step of the budget', () => {
       const flood = Array.from({ length: 5000 }, (_, i) =>
         marker(
           100 + i,
@@ -162,7 +193,7 @@ describe('the per-Run log cap', () => {
 
       const plan = capped().plan(flood, 5, bound(10));
 
-      expect(plan.store).toHaveLength(20);
+      expect(plan.store).toHaveLength(80);
       expect(plan.store.every((stored) => Buffer.byteLength(stored.text) <= 256)).toBe(true);
     });
   });

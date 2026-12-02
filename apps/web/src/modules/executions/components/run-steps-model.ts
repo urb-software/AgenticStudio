@@ -32,12 +32,18 @@ export function stepsOfEntry(
   );
 }
 
-/** Milliseconds a step took; `null` when a time is missing. A working step counts to `now`. */
+/**
+ * Milliseconds a step took, its attempts added up; `null` when a time is missing. While it works,
+ * the running attempt counts to `now`.
+ */
 export function stepMillis(step: RunStepFacts, now: number): number | null {
-  if (step.startedAt === null) return null;
-  const started = Date.parse(step.startedAt);
-  if (step.outcome === 'working') return Math.max(0, now - started);
-  return step.finishedAt === null ? null : Math.max(0, Date.parse(step.finishedAt) - started);
+  const ended = step.durationMs ?? 0;
+  if (step.outcome === 'working' && step.finishedAt === null) {
+    return step.startedAt === null ? null : ended + Math.max(0, now - Date.parse(step.startedAt));
+  }
+  // An attempt that never ended leaves the total unknown.
+  if (step.finishedAt === null || step.startedAt === null) return null;
+  return step.durationMs ?? Math.max(0, Date.parse(step.finishedAt) - Date.parse(step.startedAt));
 }
 
 /**

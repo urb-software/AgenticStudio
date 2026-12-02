@@ -27,6 +27,7 @@ const step = (index: number, patch: Partial<RunStepSummaryOutput> = {}): RunStep
   index,
   startedAt: null,
   finishedAt: null,
+  durationMs: null,
   outcome: 'done',
   ...patch,
 });
@@ -134,6 +135,47 @@ describe('Run steps in a timeline entry', () => {
     const build = await openEntry(0);
 
     expect(build.getByTestId('run-entry-duration').textContent).toBe('at least 1m 30s');
+  });
+
+  it('shows the attempts of a step added up, not the last attempt alone', async () => {
+    const run = played({
+      runSteps: [
+        step(1, {
+          phase: 0,
+          part: 0,
+          round: 1,
+          startedAt: at('10:30:00'),
+          finishedAt: at('10:33:00'),
+          durationMs: 4 * 60_000,
+        }),
+      ],
+    });
+    renderRun(run);
+
+    const build = await openEntry(0);
+
+    expect(rowsOf(build)[0]!.textContent).toMatch(/Run step 1[\s\S]*4m 0s/);
+    expect(build.getByTestId('run-entry-duration').textContent).toBe('4m 0s');
+  });
+
+  it('adds the running attempt to the attempts that ended while a step works', async () => {
+    const run = played({
+      runSteps: [
+        step(3, {
+          phase: 1,
+          part: 0,
+          round: 1,
+          startedAt: at('10:16:20'),
+          durationMs: 120_000,
+          outcome: 'working',
+        }),
+      ],
+    });
+    renderRun(run);
+
+    const review = await openEntry(1);
+
+    expect(rowsOf(review)[0]!.textContent).toMatch(/Run step 3[\s\S]*2m 40s so far/);
   });
 
   it('says a step of a Run that waits for a worker is waiting for one', async () => {

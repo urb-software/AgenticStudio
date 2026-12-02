@@ -77,6 +77,7 @@ describe('RunStepTimeline', () => {
       index: 1,
       startedAt: at(0),
       finishedAt: null,
+      durationMs: null,
       outcome: 'working',
     });
   });
@@ -93,6 +94,7 @@ describe('RunStepTimeline', () => {
       phase: 2,
       startedAt: null,
       finishedAt: null,
+      durationMs: null,
       outcome: 'done',
     });
   });
@@ -138,6 +140,48 @@ describe('RunStepTimeline', () => {
     expect(step).toMatchObject({ startedAt: at(30), finishedAt: at(32) });
   });
 
+  it('adds up the attempts of a step that ran again, leaving out the time between them', () => {
+    const [step] = RunStepTimeline.of({
+      run: { state: 'succeeded', failureCode: null, limit: 20 },
+      placements: [placed(1, 0, 0, 1)],
+      markers: [started(1, at(0)), finished(1, at(1)), started(1, at(30)), finished(1, at(33))],
+    }).steps();
+
+    expect(step).toMatchObject({ startedAt: at(30), finishedAt: at(33), durationMs: 4 * 60_000 });
+  });
+
+  it('gives the duration of the closed attempts while the last one works, and none without one', () => {
+    const working = RunStepTimeline.of({
+      run: RUNNING,
+      placements: [],
+      markers: [started(1, at(0)), finished(1, at(2)), started(1, at(30))],
+    }).steps()[0];
+    expect(working).toMatchObject({ outcome: 'working', finishedAt: null, durationMs: 2 * 60_000 });
+
+    const open = RunStepTimeline.of({
+      run: RUNNING,
+      placements: [],
+      markers: [started(1, at(0))],
+    }).steps();
+    expect(open[0]!.durationMs).toBeNull();
+  });
+
+  it('ignores a step number outside 1 to the limit, so it cannot push out a real step', () => {
+    const steps = RunStepTimeline.of({
+      run: { state: 'running', failureCode: null, limit: 3 },
+      placements: [],
+      markers: [
+        started(1, at(0)),
+        started(2, at(1)),
+        started(1_000_000_000, at(2)),
+        started(0, at(3)),
+      ],
+    }).steps();
+
+    expect(steps.map((step) => step.index)).toEqual([1, 2]);
+    expect(steps[1]!.outcome).toBe('working');
+  });
+
   it('keeps a finish only when it follows the start of the same attempt', () => {
     const [step] = RunStepTimeline.of({
       run: RUNNING,
@@ -148,7 +192,7 @@ describe('RunStepTimeline', () => {
     expect(step).toMatchObject({ startedAt: at(30), finishedAt: null, outcome: 'working' });
   });
 
-  it('is bounded by the Run step budget, keeping the newest steps and the one working', () => {
+  it('lists only the steps from 1 to the Run step budget', () => {
     const markers = Array.from({ length: 5 }, (_, i) => started(i + 1, at(i)));
 
     const steps = RunStepTimeline.of({
@@ -158,9 +202,9 @@ describe('RunStepTimeline', () => {
     }).steps();
 
     expect(steps.map((step) => [step.index, step.outcome])).toEqual([
-      [3, 'not_recorded'],
-      [4, 'not_recorded'],
-      [5, 'working'],
+      [1, 'not_recorded'],
+      [2, 'not_recorded'],
+      [3, 'working'],
     ]);
   });
 

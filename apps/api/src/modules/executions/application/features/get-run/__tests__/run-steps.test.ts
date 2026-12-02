@@ -133,17 +133,24 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
         round: 1,
         startedAt: minutes(1),
         finishedAt: minutes(4),
+        durationMs: 3 * 60_000,
         outcome: 'done',
       },
-      { index: 2, startedAt: minutes(5), finishedAt: null, outcome: 'working' },
+      {
+        index: 2,
+        startedAt: minutes(5),
+        finishedAt: null,
+        durationMs: null,
+        outcome: 'working',
+      },
     ]);
   });
 
-  it('reads a bounded number of markers and keeps the newest steps', async () => {
+  it('lists no step beyond the Run’s step budget', async () => {
     const flood = Array.from({ length: 30 }, (_, i) => mark(i + 1, 'step_started', minutes(i)));
     await log.append(runId, WORKER, flood, 1_000_000, 20);
 
-    expect((await answer()).map((step) => step.index)).toEqual([26, 27, 28, 29, 30]);
+    expect((await answer()).map((step) => step.index)).toEqual([1, 2, 3, 4, 5]);
   });
 
   it('says a step that ended with a question asked one', async () => {
