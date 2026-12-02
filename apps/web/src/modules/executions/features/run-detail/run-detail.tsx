@@ -33,10 +33,9 @@ import { RunLog, type RunLogHandle } from '../run-log/run-log';
 import { RunLogSource } from '../run-log/run-log-source';
 import { RunMergeReview } from '../run-merge-review/run-merge-review';
 import { AnswerQuestion, RunConversation } from './run-conversation';
-import { RunCommits, RunDeliveryRetry } from './run-delivery';
+import { RunCommits, RunDeliveryAttention } from './run-delivery';
 import { RunFollowUp } from './run-follow-up';
 import type { TimelineHandle } from './run-timeline';
-import { RunDetails } from './run-details';
 import { RunPullRequest } from './run-pull-request';
 import { ResumeRun } from './run-resume';
 
@@ -48,6 +47,9 @@ const RunSummaryBar = dynamic(() => import('./run-summary-bar').then((m) => m.Ru
 const RunProgressStrip = dynamic(() =>
   import('./run-progress-strip').then((m) => m.RunProgressStrip),
 );
+
+// Lazy like the rest: the shell imports this module for the Run's title only.
+const RunDetails = dynamic(() => import('./run-details').then((m) => m.RunDetails));
 
 // Only a Workflow Run has a timeline, so a Run with an agent does not load it.
 const RunTimeline = dynamic(() => import('./run-timeline').then((m) => m.RunTimeline));
@@ -272,7 +274,7 @@ export function RunDetail({ runId }: { runId: string }) {
         ) : null}
         {run.failure ? <Failure failure={run.failure} /> : null}
         {run.resumable ? <ResumeRun run={run} /> : null}
-        <RunDeliveryRetry run={run} />
+        <RunDeliveryAttention run={run} />
         {run.pullRequest ? <RunPullRequest run={run} pullRequest={run.pullRequest} /> : null}
 
         {run.workflow ? <RunTimeline run={run} onShowFile={showFile} handle={timeline} /> : null}

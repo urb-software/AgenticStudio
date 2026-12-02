@@ -145,16 +145,21 @@ describe('the summary bar', () => {
       expect(show(run).fact('Working time')).toMatch(/^1m (2[89]|3\d)s so far$/);
     });
 
-    it('is labelled as working time, so it is not read as the time since the start', () => {
+    it('says in words that it is not the time since the start', () => {
       const { bar } = show(workflowRun());
 
-      expect(within(bar).getByText('Working time', { selector: 'dt' }).title).toContain(
-        'not the time since',
-      );
+      const term = within(bar).getByText('Working time', { selector: 'dt' });
+      expect(term.textContent).toContain('Run steps only, not the time since the start');
     });
   });
 
   describe('Run steps', () => {
+    it('counts the Run steps since the start against the budget of the part in a Follow-up', () => {
+      const run = workflowRun({ followUps: 1, steps: { used: 7, usedInPart: 2 }, stepBudget: 17 });
+
+      expect(show(run).fact('Run steps')).toBe('7 of 17');
+    });
+
     it('shows the count alone when the answer carries no budget', () => {
       const run = aRun({ steps: { used: 4, usedInPart: 4 } });
 

@@ -1,5 +1,5 @@
 import type { RunUsageOutput } from '../../../platform/api';
-import { inlineCost, reportedNothing, usageSummary } from './run-usage';
+import { inlineCost, reportedNothing, usageSummary } from './run-usage-model';
 
 /** The usage of a Phase, part or round as text; `null` is "No figures", never zero. */
 export function PhaseUsageLine({

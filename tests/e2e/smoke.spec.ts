@@ -2764,7 +2764,10 @@ test('a Run whose review sent work back: the timeline with its send-backs, in bo
     await page.reload();
     await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
     const timeline = main.getByRole('region', { name: 'Timeline of implement-review' });
-    await expect(main.getByRole('region', { name: 'Summary' })).toContainText('2 of 2');
+    const sentBackFact = main
+      .getByRole('region', { name: 'Summary' })
+      .locator('div', { has: page.locator('dt', { hasText: 'Send-backs' }) });
+    await expect(sentBackFact.locator('dd')).toHaveText('2 of 2');
     // Build and review in turn, each send-back marked between the review and the next build.
     const entries = timeline.getByTestId('run-timeline-entry');
     await expect(entries).toHaveCount(6);
@@ -3348,7 +3351,10 @@ test('a Workflow Run: the summary bar, the progress strip and the Details, in bo
     await expect(summary).toContainText('5 of 12');
     await expect(summary).toContainText('5,000 tokens');
     await expect(summary).toContainText('est. $0.5000');
-    await expect(summary).toContainText('1 of 2');
+    await expect(
+      summary.locator('div', { has: page.locator('dt', { hasText: 'Send-backs' }) }).locator('dd'),
+    ).toHaveText('1 of 2');
+    await expect(summary).toContainText('Run steps only, not the time since the start');
 
     // Nine nodes in the Workflow's order; the one the Run waits at is current.
     const area = main.getByRole('group', { name: 'Phases and Checkpoints in order' });
@@ -3356,6 +3362,7 @@ test('a Workflow Run: the summary bar, the progress strip and the Details, in bo
     await expect(nodes).toHaveCount(9);
     await expect(nodes.nth(3)).toHaveAttribute('aria-current', 'step');
     await expect(nodes.nth(3)).toContainText('Waiting for you');
+    await expect(nodes.nth(3)).toContainText('Current');
     await expect(nodes.nth(2)).toContainText('Sent back 1 time');
     if (testInfo.project.name === 'phone') {
       // The strip scrolls inside its own area; the page does not (checked below).

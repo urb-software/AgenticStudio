@@ -30,6 +30,7 @@ import { RunStepLog } from './run-step-log';
 import {
   durationLabel,
   entryTiming,
+  hasWorkingStep,
   STEP_OUTCOME_WORD,
   stepDurationText,
   stepsOfEntry,
@@ -549,7 +550,7 @@ export function RunTimeline({
       return true;
     },
   }));
-  const now = useNow((run.runSteps ?? []).some((step) => step.outcome === 'working'));
+  const now = useNow(hasWorkingStep(run));
   const { phases, workflow } = run;
   if (!workflow || !phases || phases.length === 0) return null;
   const recorded = run.usage !== null;

@@ -1,7 +1,7 @@
 'use client';
 
 import { BanIcon, ChevronRightIcon, ClockIcon, LockIcon } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useState, useSyncExternalStore } from 'react';
 import { Banner } from '@/shared/components/banner';
 import { formatDuration } from '@/shared/lib/duration';
 import { formatExactTime } from '@/shared/lib/relative-time';
@@ -26,6 +26,8 @@ function readChoice(): boolean {
     return false;
   }
 }
+
+const noSubscription = () => () => undefined;
 
 function writeChoice(open: boolean): void {
   try {
@@ -209,7 +211,10 @@ function usesCodex(run: RunOutput): boolean {
  * Run names its Workflow and commit, never one agent, Provider or model.
  */
 export function RunDetails({ run }: { run: RunOutput }) {
-  const [open, setOpen] = useState(readChoice);
+  // The server snapshot is collapsed, so the first render is the same as the server's.
+  const stored = useSyncExternalStore(noSubscription, readChoice, () => false);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? stored;
   const duration =
     run.startedAt && run.finishedAt
       ? formatDuration(Date.parse(run.finishedAt) - Date.parse(run.startedAt))
@@ -222,7 +227,7 @@ export function RunDetails({ run }: { run: RunOutput }) {
           onClick={(event) => {
             event.preventDefault();
             writeChoice(!open);
-            setOpen(!open);
+            setChosen(!open);
           }}
           className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-3.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
         >

@@ -43,7 +43,7 @@ describe('the progress strip', () => {
 
     expect(nodes()).toEqual([
       { text: 'build work Done', current: false },
-      { text: 'check review Running', current: true },
+      { text: 'check review Running Current', current: true },
       { text: 'before-docs Checkpoint Not reached yet', current: false },
       { text: 'docs work Pending', current: false },
     ]);
@@ -89,7 +89,7 @@ describe('the progress strip', () => {
 
     expect(nodes()).toEqual([
       { text: 'build work Done', current: false },
-      { text: 'check review Running Sent back 1 time', current: true },
+      { text: 'check review Running Current Sent back 1 time', current: true },
     ]);
   });
 
@@ -110,7 +110,7 @@ describe('the progress strip', () => {
     expect(nodes()).toEqual([
       { text: 'build work Done', current: false },
       { text: 'check review Done', current: false },
-      { text: 'before-docs Checkpoint Waiting for you', current: true },
+      { text: 'before-docs Checkpoint Waiting for you Current', current: true },
       { text: 'docs work Pending', current: false },
     ]);
   });
@@ -132,6 +132,59 @@ describe('the progress strip', () => {
       { text: 'before-docs Checkpoint Not reached', current: false },
       { text: 'docs work Pending', current: false },
     ]);
+  });
+
+  it('marks the next Phase as current in words, though nothing happened there yet', () => {
+    const run = aWorkflowRun(
+      [
+        aPhase(0, { parts: [aPart(0, [[1, 1, 1, 0.2]])] }),
+        aPhase(1, { state: 'pending' }),
+        aPhase(2, { state: 'pending' }),
+      ],
+      { state: 'queued' },
+    );
+    render(<RunProgressStrip run={run} onChoose={vi.fn()} />);
+
+    expect(nodes()).toEqual([
+      { text: 'build work Done', current: false },
+      { text: 'check review Pending Current', current: true },
+      { text: 'before-docs Checkpoint Not reached yet', current: false },
+      { text: 'docs work Pending', current: false },
+    ]);
+    const current = screen.getByText('Current').closest('li')!;
+    expect(current.querySelector('[data-current]')!.className).toContain('border-2');
+  });
+
+  it('counts only the send-backs of the current part, so a Follow-up starts again', () => {
+    const run = aWorkflowRun(
+      [
+        aPhase(0, {
+          summary: 'Fixed.',
+          rounds: rounds(0.2),
+          parts: [
+            aPart(0, [
+              [1, 1, 1, 0.2],
+              [2, 3, 1, 0.1],
+            ]),
+            aPart(1, [[1, 5, 1, 0.1]]),
+          ],
+        }),
+        aPhase(1, {
+          state: 'running',
+          parts: [
+            aPart(0, [
+              [1, 2, 1, 0.1],
+              [2, 4, 1, 0.1],
+            ]),
+            aPart(1, [[1, 6, 1, 0.1]]),
+          ],
+        }),
+      ],
+      { followUps: 1, sendBacks: { used: 1, limit: 2 } },
+    );
+    render(<RunProgressStrip run={run} onChoose={vi.fn()} />);
+
+    expect(nodes()[1]!.text).not.toContain('Sent back');
   });
 
   it('scrolls inside its own area, which the keyboard reaches', () => {

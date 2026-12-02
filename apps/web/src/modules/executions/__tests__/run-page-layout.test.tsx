@@ -20,7 +20,12 @@ function renderRun(run: RunOutput) {
   );
 }
 
-const heading = () => screen.findByRole('heading', { level: 1 });
+/** The title, once the lazy Details have loaded too. */
+const heading = async () => {
+  const title = await screen.findByRole('heading', { level: 1 });
+  await screen.findByRole('heading', { level: 2, name: 'Details' }, { timeout: 10_000 });
+  return title;
+};
 const details = () =>
   document.querySelector<HTMLDetailsElement>('[data-slot="run-details"] details')!;
 const toggle = () => screen.getByText('Details', { selector: 'h2' });
@@ -189,7 +194,51 @@ describe('what needs the operator stays above the timeline, without opening anyt
     outside(screen.getByRole('button', { name: 'Retry delivery' }));
   });
 
-  it('the pull request and its merge', async () => {
+  it('the pull request, bringing it up to date, closing it and the merge', async () => {
+    const commit = 'b'.repeat(40);
+    const run = aRun({
+      state: 'succeeded',
+      runBranch: 'agent/x-r1',
+      delivery: 'delivered',
+      pullRequest: {
+        url: 'https://github.com/acme/shop/pull/7',
+        number: 7,
+        state: 'open',
+        behindBy: 3,
+        aheadBy: 1,
+        mergeable: false,
+        refreshedAt: '2026-11-16T12:00:00.000Z',
+      },
+      merge: { available: true },
+      integrationBranch: 'dev',
+      followUp: { allowed: true },
+    });
+    const api = fakeRunsApi([run]);
+    api.setMergeReview(run.id, {
+      state: 'ready',
+      runCommit: commit,
+      integrationCommit: 'a'.repeat(40),
+      truncated: false,
+      files: [{ path: 'src/app.ts', status: 'modified', cut: false }],
+    });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <RunDetail runId={run.id} />
+      </QueryClientProvider>,
+    );
+    await heading();
+
+    outside(screen.getByRole('region', { name: 'Pull request' }));
+    outside(screen.getByRole('button', { name: 'Refresh' }));
+    outside(screen.getByRole('button', { name: 'Bring up to date' }));
+    outside(screen.getByRole('button', { name: 'Close without merging' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Changes' }));
+    outside(await screen.findByRole('button', { name: 'Approve and merge' }));
+  });
+
+  it('a merge that may have gone through unseen, and its record', async () => {
     renderRun(
       aRun({
         state: 'succeeded',
@@ -198,17 +247,69 @@ describe('what needs the operator stays above the timeline, without opening anyt
         pullRequest: {
           url: 'https://github.com/acme/shop/pull/7',
           number: 7,
-          state: 'draft',
+          state: 'merged',
           refreshedAt: '2026-11-16T12:00:00.000Z',
         },
         merge: { available: true },
-        integrationBranch: 'dev',
+        latestMergeApproval: {
+          id: '00000000-0000-4000-8000-0000000000e1',
+          approvedAt: '2026-11-21T12:00:00.000Z',
+          approvedBy: 'operator',
+          commit: 'b'.repeat(40),
+          integrationBranch: 'dev',
+          method: 'squash',
+          checksSeen: [],
+          result: 'not_carried_out',
+          mergeOutcomeUnknown: true,
+          refusal: { code: 'interrupted', reason: 'GitHub could not be reached.' },
+        },
       }),
     );
     await heading();
 
-    outside(screen.getByRole('region', { name: 'Pull request' }));
-    outside(screen.getByRole('button', { name: 'Refresh' }));
+    outside(screen.getByRole('button', { name: 'Record the merge' }));
+  });
+
+  it('the first-delivery reminder and the note about a pull request left open by a cancel', async () => {
+    renderRun(
+      aRun({
+        state: 'succeeded',
+        runBranch: 'agent/x-r1',
+        delivery: 'delivered',
+        pullRequest: { url: 'https://github.com/acme/shop/pull/7', number: 7 },
+      }),
+    );
+    await heading();
+    outside(await screen.findByText('First delivery to this repository.'));
+  });
+
+  it('a cancelled delivery that left a pull request open', async () => {
+    renderRun(
+      aRun({
+        state: 'cancelled',
+        runBranch: 'agent/x-r1',
+        delivery: 'delivered',
+        pullRequest: { url: 'https://github.com/acme/shop/pull/7', number: 7 },
+      }),
+    );
+    await heading();
+
+    outside(screen.getByText(/Cancelled during its delivery/));
+  });
+
+  it('all of them come before the timeline in the page', async () => {
+    renderRun(atCheckpoint());
+    await heading();
+
+    const timeline = await screen.findByRole(
+      'region',
+      { name: 'Timeline of ship' },
+      { timeout: 10_000 },
+    );
+    const before = (element: HTMLElement) =>
+      Boolean(element.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(await screen.findByRole('button', { name: 'Continue' }))).toBe(true);
+    expect(before(screen.getByRole('region', { name: 'Summary' }))).toBe(true);
   });
 
   it('keeps a Follow-up form and the notes that need no action out of the way of the top', async () => {

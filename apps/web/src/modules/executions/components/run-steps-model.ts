@@ -79,6 +79,11 @@ export function waitedAfter(steps: readonly RunStepFacts[], i: number): number |
   return Math.max(0, Date.parse(next.startedAt) - Date.parse(step.finishedAt));
 }
 
+/** Whether a Run step works now: the page then counts its seconds. */
+export function hasWorkingStep(run: RunOutput): boolean {
+  return (run.runSteps ?? []).some((step) => step.outcome === 'working');
+}
+
 /** What an entry's line shows: the sum of its steps, and the time the operator kept it waiting. */
 export function entryTiming(steps: readonly RunStepFacts[], now: number) {
   let known = 0;

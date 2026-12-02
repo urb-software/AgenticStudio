@@ -20,7 +20,12 @@ function renderRun(runId: string) {
   );
 }
 
-const heading = () => screen.findByRole('heading', { level: 1 });
+/** The title, once the lazy Details have loaded too. */
+const heading = async () => {
+  const title = await screen.findByRole('heading', { level: 1 });
+  await screen.findByRole('heading', { level: 2, name: 'Details' }, { timeout: 10_000 });
+  return title;
+};
 const pill = () => document.querySelector<HTMLElement>('[data-slot="status-pill"]')!;
 
 afterEach(() => {

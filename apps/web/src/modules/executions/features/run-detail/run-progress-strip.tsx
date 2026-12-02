@@ -7,6 +7,7 @@ import {
   FlagIcon,
   HourglassIcon,
   LoaderCircleIcon,
+  MapPinIcon,
   Undo2Icon,
   XIcon,
 } from 'lucide-react';
@@ -45,6 +46,12 @@ function NodeBody({ node }: { node: ProgressNode }) {
         <Icon aria-hidden="true" className="size-4 shrink-0" />
         {view.word}
       </span>{' '}
+      {node.current ? (
+        <span className="inline-flex items-center gap-1.5 text-small font-semibold text-brand">
+          <MapPinIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          Current
+        </span>
+      ) : null}{' '}
       {node.sentBack > 0 ? (
         <span className="inline-flex items-center gap-1.5 text-small text-run-awaiting">
           <Undo2Icon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -91,7 +98,11 @@ export function RunProgressStrip({
             >
               {node.target === null ? (
                 <div
-                  className={cn(NODE, 'border-dashed border-border text-text-muted')}
+                  className={cn(
+                    NODE,
+                    'border-dashed border-border text-text-muted',
+                    node.current && 'border-2 border-brand',
+                  )}
                   data-current={node.current || undefined}
                 >
                   <NodeBody node={node} />
@@ -103,7 +114,7 @@ export function RunProgressStrip({
                   className={cn(
                     NODE,
                     'cursor-pointer border-border bg-surface text-text hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11',
-                    node.current && 'border-brand bg-brand-soft',
+                    node.current && 'border-2 border-brand bg-brand-soft',
                   )}
                 >
                   <NodeBody node={node} />
