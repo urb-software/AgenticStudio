@@ -43,7 +43,7 @@ export class PhaseUsage {
     );
     const numbers = [...new Set(inPart.map((cell) => cell.round!))].sort((a, b) => a - b);
     return numbers.flatMap((round) => {
-      const own = inPart.filter((cell) => cell.round === round);
+      const own = this.cellsOf(position, part, round);
       const usage = this.sum(own);
       if (usage === null) return [];
       return [
@@ -59,10 +59,12 @@ export class PhaseUsage {
 
   /** One round of one part of the Phase. */
   round(position: number, part: number, round: number): RunUsage | null {
-    return this.sum(
-      this.cells.filter(
-        (cell) => cell.position === position && cell.part === part && cell.round === round,
-      ),
+    return this.sum(this.cellsOf(position, part, round));
+  }
+
+  private cellsOf(position: number, part: number, round: number): UsageCell[] {
+    return this.cells.filter(
+      (cell) => cell.position === position && cell.part === part && cell.round === round,
     );
   }
 

@@ -126,11 +126,13 @@ function entriesOf(run: RunOutput, phase: Phase): TimelineEntry[] {
   return entries;
 }
 
-/** The group an entry sorts in: see {@link orderOf}. */
+/** The groups an entry sorts in, in this order: see {@link orderOf}. */
+const GROUP = { legacy: 0, stored: 1, current: 2, pending: 3 } as const;
+
 function groupOf(entry: TimelineEntry): number {
-  if (entry.firstStep !== null) return 1;
-  if (entry.state === 'pending') return 3;
-  return entry.state === 'done' ? 0 : 2;
+  if (entry.firstStep !== null) return GROUP.stored;
+  if (entry.state === 'pending') return GROUP.pending;
+  return entry.state === 'done' ? GROUP.legacy : GROUP.current;
 }
 
 /**
@@ -141,8 +143,9 @@ function orderOf(entries: readonly TimelineEntry[]): TimelineEntry[] {
   return [...entries].sort((a, b) => {
     const group = groupOf(a) - groupOf(b);
     if (group !== 0) return group;
-    if (groupOf(a) === 1) return a.firstStep! - b.firstStep!;
-    if (groupOf(a) === 0) return a.part - b.part || a.round - b.round || a.position - b.position;
+    if (groupOf(a) === GROUP.stored) return a.firstStep! - b.firstStep!;
+    if (groupOf(a) === GROUP.legacy)
+      return a.part - b.part || a.round - b.round || a.position - b.position;
     return a.position - b.position || a.part - b.part || a.round - b.round;
   });
 }
@@ -168,15 +171,20 @@ function checkpointsBefore(run: RunOutput, position: number) {
  */
 export function buildTimeline(run: RunOutput): TimelineItem[] {
   const phases = run.phases ?? [];
-  const ordered = orderOf(phases.flatMap((phase) => entriesOf(run, phase)));
+  // A Run that kept no usage has no part or round numbers: one entry per Phase, in its order.
+  const tracked = run.usage !== null;
+  const ordered = tracked
+    ? orderOf(phases.flatMap((phase) => entriesOf(run, phase)))
+    : phases.map((phase) => entriesOf(run, phase).sort((a, b) => b.round - a.round)[0]!);
   const followUps = (run.messages ?? []).filter((message) => message.kind === 'follow_up');
   const items: TimelineItem[] = [];
   const partsSeen = new Set<number>();
   const checkpointsSeen = new Set<string>();
+  const sentBacks = new Map<number, number>();
   const final = FINAL_STATES.includes(run.state);
 
   for (const entry of ordered) {
-    if (entry.part >= 1 && !partsSeen.has(entry.part)) {
+    if (tracked && entry.part >= 1 && !partsSeen.has(entry.part)) {
       const message = followUps[entry.part - 1];
       items.push({
         kind: 'follow_up',
@@ -217,18 +225,38 @@ export function buildTimeline(run: RunOutput): TimelineItem[] {
 
     items.push(entry);
 
-    // A later round in the same part exists only because this review sent work back.
+    // A review runs again only after it sent work back; an earlier part keeps no Verdict.
     const sentBack =
       entry.phase.kind === 'review' &&
-      ordered.some((other) => other.part === entry.part && other.round > entry.round);
+      (entry.verdict === 'changes_requested' || !entry.reportKept) &&
+      ordered.some(
+        (other) =>
+          other.position === entry.position &&
+          other.part === entry.part &&
+          other.round === entry.round + 1,
+      );
     if (sentBack) {
+      const number = (sentBacks.get(entry.part) ?? 0) + 1;
+      sentBacks.set(entry.part, number);
       items.push({
         kind: 'send_back',
-        key: `send-back-${entry.part}-${entry.round}`,
-        number: entry.round,
+        key: `send-back-${entry.part}-${number}`,
+        number,
         limit: run.sendBacks?.limit ?? null,
       });
     }
+  }
+  if (!tracked) {
+    followUps.forEach((message, index) => {
+      items.push({
+        kind: 'follow_up',
+        key: `follow-up-${index + 1}`,
+        number: index + 1,
+        text: message.text,
+        bringUp: message.source === 'bring_up_to_date',
+        findingsHanded: message.findingsHanded ?? null,
+      });
+    });
   }
   return items;
 }

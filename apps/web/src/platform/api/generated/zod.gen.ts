@@ -625,7 +625,7 @@ export const zRunPhaseOutput = z.object({
     verdict: z.enum(['approved', 'changes_requested']).nullable(),
     findings: z.array(zRunPhaseFindingOutput),
     summary: z.string().nullable(),
-    checkpointComment: z.string().nullable(),
+    checkpointComment: z.string().max(20000).nullable(),
     agent: z.object({
         name: z.string(),
         source: z.enum(['built_in', 'definitions']),

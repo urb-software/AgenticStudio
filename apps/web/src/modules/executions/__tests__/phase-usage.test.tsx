@@ -61,7 +61,9 @@ describe('the Token usage of a Phase, a part or a round', () => {
 
   it('shows only the Estimated cost on a collapsed line, in the same states', () => {
     const only = (usage: RunUsageOutput | null, recorded = true) => {
-      const { container } = render(<PhaseUsageLine usage={usage} recorded={recorded} cost />);
+      const { container } = render(
+        <PhaseUsageLine usage={usage} recorded={recorded} figure="cost" />,
+      );
       return container.textContent;
     };
 

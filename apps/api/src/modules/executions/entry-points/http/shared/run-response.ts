@@ -276,6 +276,7 @@ export const runPhaseResponseSchema = z
       .describe("What the Phase's last Run step reported, plain text; null before one."),
     checkpointComment: z
       .string()
+      .max(20_000)
       .nullable()
       .describe(
         'What the operator wrote when they continued at the Checkpoint before the Phase, plain text; null for none.',

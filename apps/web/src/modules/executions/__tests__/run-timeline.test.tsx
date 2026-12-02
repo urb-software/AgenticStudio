@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { RunDetail } from '..';
+import { RunTimeline } from '../features/run-detail/run-timeline';
 import type { RunOutput } from '../../../platform/api';
 import { aRun, fakeRunsApi } from './fake-runs-api';
 import { aPart, aPhase, aWorkflowRun, figures } from './timeline-fixtures';
@@ -452,7 +453,7 @@ describe('Run page: the timeline of a Workflow Run', () => {
     expect(timeline.getByTestId('run-send-backs').textContent).toBe('Send-backs used: 1 of 1');
   });
 
-  it('marks a Checkpoint the Run waits at, and one that was passed with what the operator wrote', async () => {
+  it('marks a Checkpoint the Run waits at, before the Phase it precedes', async () => {
     const waiting = aWorkflowRun(
       [
         aPhase(0, { summary: 'Built.', parts: [aPart(0, [[1, 1, 1, 0.2]])] }),
@@ -599,7 +600,7 @@ describe('Run page: the timeline of a Workflow Run', () => {
             ],
           }),
         ],
-        { state: 'succeeded', usage: null, sendBacks: { used: 1, limit: 2 } },
+        { state: 'succeeded', sendBacks: { used: 1, limit: 2 } },
       ),
     );
 
@@ -611,7 +612,7 @@ describe('Run page: the timeline of a Workflow Run', () => {
       'Done build work Round ',
       'Done check review Roun',
     ]);
-    expect(order[0]).toContain('Tokens not recorded');
+    expect(order[0]).toContain('No figures');
     expect(order[0]).not.toContain('run step');
   });
 
@@ -776,5 +777,333 @@ describe('Run page: the timeline while work goes back and the figures of a Run',
     expect(within(entries(timeline)[0]!).getByTestId('run-entry-cost').textContent).toBe(
       'est. $0.3000 (incomplete)',
     );
+  });
+});
+
+type Rounds = NonNullable<RunOutput['phases']>[number]['rounds'];
+const round = (
+  n: number,
+  verdict: 'approved' | 'changes_requested' | null = null,
+): Rounds[number] => ({
+  round: n,
+  summary: `Report ${n}.`,
+  verdict,
+  findings:
+    verdict === 'changes_requested' ? [{ text: `Finding of round ${n}.`, file: 'src/a.ts' }] : [],
+  usage: figures(n / 10),
+});
+const twoReviews = (phases: RunOutput['phases'], used: number) =>
+  aWorkflowRun(phases!, {
+    state: 'succeeded',
+    sendBacks: { used, limit: 2 },
+    workflow: {
+      name: 'ship',
+      commit: 'c'.repeat(40),
+      items: [
+        { id: 'build', kind: 'work', agent: 'builder' },
+        { id: 'check', kind: 'review', agent: 'reviewer' },
+        { id: 'audit', kind: 'review', agent: 'auditor' },
+      ],
+    },
+  });
+const reviewB = (patch: Parameters<typeof aPhase>[1]) =>
+  aPhase(2, { kind: 'review', itemId: 'audit', ...patch });
+const texts = (timeline: Timeline) =>
+  [...words(timeline)].map((item) => item.textContent!.replace(/\s+/g, ' ').slice(0, 30));
+
+describe('Run page: send-back marks with several review Phases', () => {
+  it('marks a send-back only after the review that sent work back, not after one that approved', async () => {
+    const { timeline } = await renderRun(
+      twoReviews(
+        [
+          aPhase(0, {
+            summary: 'Report 2.',
+            rounds: [round(1), round(2)],
+            parts: [
+              aPart(0, [
+                [1, 1, 1, 0.1],
+                [2, 4, 1, 0.2],
+              ]),
+            ],
+          }),
+          aPhase(1, {
+            verdict: 'approved',
+            summary: 'Report 2.',
+            rounds: [round(1, 'approved'), round(2, 'approved')],
+            parts: [
+              aPart(0, [
+                [1, 2, 1, 0.1],
+                [2, 5, 1, 0.2],
+              ]),
+            ],
+          }),
+          reviewB({
+            verdict: 'approved',
+            summary: 'Report 2.',
+            rounds: [round(1, 'changes_requested'), round(2, 'approved')],
+            parts: [
+              aPart(0, [
+                [1, 3, 1, 0.1],
+                [2, 6, 1, 0.2],
+              ]),
+            ],
+          }),
+        ],
+        1,
+      ),
+    );
+
+    expect(texts(timeline)).toEqual([
+      'Done build work Round 1 builde',
+      'Done check review Round 1 Verd',
+      'Done audit review Round 1 Verd',
+      'Sent back 1 of 2',
+      'Done build work Round 2 builde',
+      'Done check review Round 2 Verd',
+      'Done audit review Round 2 Verd',
+    ]);
+  });
+
+  it('numbers the marks in their order when both reviews sent work back', async () => {
+    const { timeline } = await renderRun(
+      twoReviews(
+        [
+          aPhase(0, {
+            summary: 'Report 3.',
+            rounds: [round(1), round(2), round(3)],
+            parts: [
+              aPart(0, [
+                [1, 1, 1, 0.1],
+                [2, 3, 1, 0.2],
+                [3, 6, 1, 0.3],
+              ]),
+            ],
+          }),
+          aPhase(1, {
+            verdict: 'approved',
+            summary: 'Report 3.',
+            rounds: [round(1, 'changes_requested'), round(2, 'approved'), round(3, 'approved')],
+            parts: [
+              aPart(0, [
+                [1, 2, 1, 0.1],
+                [2, 4, 1, 0.2],
+                [3, 7, 1, 0.3],
+              ]),
+            ],
+          }),
+          reviewB({
+            verdict: 'approved',
+            summary: 'Report 2.',
+            rounds: [round(1, 'changes_requested'), round(2, 'approved')],
+            parts: [
+              aPart(0, [
+                [1, 5, 1, 0.1],
+                [2, 8, 1, 0.2],
+              ]),
+            ],
+          }),
+        ],
+        2,
+      ),
+    );
+
+    const marks = texts(timeline).filter((line) => line.startsWith('Sent back'));
+    expect(marks).toEqual(['Sent back 1 of 2', 'Sent back 2 of 2']);
+    const order = texts(timeline);
+    expect(order[order.indexOf('Sent back 1 of 2') - 1]).toContain('check review Round 1');
+    expect(order[order.indexOf('Sent back 2 of 2') - 1]).toContain('audit review Round 1');
+  });
+
+  it('restarts the numbering in the part of a Follow-up', async () => {
+    const run = twoReviews(
+      [
+        aPhase(0, {
+          summary: 'Report 2.',
+          rounds: [round(1), round(2)],
+          parts: [
+            aPart(0, [
+              [1, 1, 1, 0.1],
+              [2, 3, 1, 0.2],
+            ]),
+            aPart(1, [
+              [1, 5, 1, 0.1],
+              [2, 7, 1, 0.2],
+            ]),
+          ],
+        }),
+        aPhase(1, {
+          verdict: 'approved',
+          summary: 'Report 2.',
+          rounds: [round(1, 'changes_requested'), round(2, 'approved')],
+          parts: [
+            aPart(0, [
+              [1, 2, 1, 0.1],
+              [2, 4, 1, 0.2],
+            ]),
+            aPart(1, [
+              [1, 6, 1, 0.1],
+              [2, 8, 1, 0.2],
+            ]),
+          ],
+        }),
+      ],
+      1,
+    );
+    run.followUps = 1;
+    run.messages = [
+      { role: 'operator', kind: 'task', text: 'Do it', at: '2026-12-02T10:00:00.000Z' },
+      { role: 'operator', kind: 'follow_up', text: 'Again.', at: '2026-12-02T10:30:00.000Z' },
+    ];
+    const { timeline } = await renderRun(run);
+
+    expect(texts(timeline).filter((line) => line.startsWith('Sent back'))).toEqual([
+      'Sent back 1 of 2',
+      'Sent back 1 of 2',
+    ]);
+  });
+});
+
+describe('Run page: timeline details', () => {
+  it('marks a Checkpoint that was passed, with the comment, in the timeline', async () => {
+    const { timeline } = await renderRun(
+      aWorkflowRun(
+        [
+          aPhase(0, { summary: 'Built.', parts: [aPart(0, [[1, 1, 1, 0.2]])] }),
+          aPhase(1, { verdict: 'approved', summary: 'Fine.', parts: [aPart(0, [[1, 2, 1, 0.1]])] }),
+          aPhase(2, {
+            state: 'running',
+            checkpointComment: 'Keep it short.',
+            rounds: [round(1)],
+            summary: 'Report 1.',
+            parts: [aPart(0, [[1, 3, 1, 0.1]])],
+          }),
+        ],
+        {},
+      ),
+    );
+
+    expect(timeline.getByTestId('run-checkpoint-item').textContent).toContain('Passed');
+    expect(timeline.getByTestId('run-checkpoint-comment').textContent).toBe('Keep it short.');
+  });
+
+  it('announces the entry that works now again when the Run moves on', async () => {
+    const client = new QueryClient();
+    const first = aWorkflowRun(
+      [aPhase(0, { state: 'running' }), aPhase(1, { state: 'pending' })],
+      {},
+    );
+    const later = aWorkflowRun(
+      [
+        aPhase(0, { summary: 'Built.', parts: [aPart(0, [[1, 1, 1, 0.2]])] }),
+        aPhase(1, { state: 'running' }),
+      ],
+      {},
+    );
+    const ui = (run: RunOutput) => (
+      <QueryClientProvider client={client}>
+        <RunTimeline run={run} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(ui(first));
+    expect(screen.getByTestId('run-timeline-live').textContent).toBe(
+      'Working now: build, work, round 1',
+    );
+
+    rerender(ui(later));
+
+    expect(screen.getByTestId('run-timeline-live').textContent).toBe(
+      'Working now: check, review, round 1',
+    );
+  });
+
+  it('says "Review not passed" in words on the collapsed line of the last review', async () => {
+    const { timeline } = await renderRun(
+      aWorkflowRun(
+        [
+          aPhase(0, { summary: 'Built.', parts: [aPart(0, [[1, 1, 1, 0.2]])] }),
+          aPhase(1, {
+            verdict: 'changes_requested',
+            findings: [{ text: 'Open.' }],
+            summary: 'No.',
+            parts: [aPart(0, [[1, 2, 1, 0.1]])],
+          }),
+        ],
+        { state: 'succeeded', reviewNotPassed: true, sendBacks: { used: 2, limit: 2 } },
+      ),
+    );
+    const button = timeline.getAllByRole('button')[1]!;
+    await userEvent.click(button);
+
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.textContent).toContain('Review not passed');
+  });
+
+  it('shows what each round of a sent-back Phase used and reported, and an earlier review with its findings', async () => {
+    const { timeline } = await renderRun(
+      twoReviews(
+        [
+          aPhase(0, {
+            summary: 'Report 2.',
+            rounds: [round(1), round(2)],
+            parts: [
+              aPart(0, [
+                [1, 1, 1, 0.1],
+                [2, 3, 1, 0.2],
+              ]),
+            ],
+          }),
+          aPhase(1, {
+            verdict: 'approved',
+            summary: 'Report 2.',
+            rounds: [round(1, 'changes_requested'), round(2, 'approved')],
+            parts: [
+              aPart(0, [
+                [1, 2, 1, 0.1],
+                [2, 4, 1, 0.2],
+              ]),
+            ],
+          }),
+        ],
+        1,
+      ),
+    );
+    const [work1, review1, work2] = entries(timeline);
+
+    expect(within(work1!).getByTestId('run-entry-cost').textContent).toBe('est. $0.1000');
+    expect(within(work2!).getByTestId('run-entry-cost').textContent).toBe('est. $0.2000');
+    await userEvent.click(within(work2!).getByRole('button'));
+    expect(within(work2!).getByTestId('run-entry-usage').textContent).toBe(
+      '2,000 tokens · est. $0.2000',
+    );
+    expect(within(work2!).getByTestId('run-entry-report').textContent).toBe('Report 2.');
+    await userEvent.click(within(review1!).getByRole('button'));
+    expect(within(review1!).getByTestId('run-finding-text').textContent).toBe(
+      'Finding of round 1.',
+    );
+    expect(within(review1!).getByRole('button', { name: /src\/a\.ts/ })).toBeTruthy();
+  });
+
+  it('shows one entry per Phase in position order for a Run that kept no usage, with the Follow-up after the last', async () => {
+    const run = aWorkflowRun(
+      [
+        aPhase(0, { summary: 'Built.', rounds: [{ ...round(1), usage: null }] }),
+        aPhase(1, { state: 'running' }),
+      ],
+      {
+        usage: null,
+        followUps: 1,
+        messages: [
+          { role: 'operator', kind: 'task', text: 'Do it', at: '2026-12-02T10:00:00.000Z' },
+          { role: 'operator', kind: 'follow_up', text: 'Again.', at: '2026-12-02T10:30:00.000Z' },
+        ],
+      },
+    );
+    const { timeline } = await renderRun(run);
+
+    const lines = texts(timeline);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/^Done build work Round 1/);
+    expect(lines[1]).toMatch(/^Running check review Round 1/);
+    expect(lines[2]).toMatch(/^Follow-up 1 Again\./);
   });
 });

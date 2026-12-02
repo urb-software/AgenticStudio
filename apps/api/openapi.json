@@ -6837,11 +6837,16 @@
             ]
           },
           "checkpointComment": {
-            "description": "What the operator wrote when they continued at the Checkpoint before the Phase, plain text; null for none.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the operator wrote when they continued at the Checkpoint before the Phase, plain text; null for none."
           },
           "agent": {
             "type": "object",

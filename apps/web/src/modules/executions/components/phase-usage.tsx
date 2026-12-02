@@ -6,14 +6,15 @@ export function PhaseUsageLine({
   usage,
   recorded,
   testId,
-  cost = false,
+  figure = 'tokens-and-cost',
 }: {
   usage: RunUsageOutput | null;
   recorded: boolean;
   testId?: string;
-  /** Only the Estimated cost, for a collapsed line; the states are the same. */
-  cost?: boolean;
+  /** `cost` is only the Estimated cost, for a collapsed line; the states are the same. */
+  figure?: 'tokens-and-cost' | 'cost';
 }) {
+  const text = figure === 'cost' ? inlineCost : usageSummary;
   return (
     <span data-slot="phase-usage" data-testid={testId}>
       {usage === null
@@ -22,9 +23,7 @@ export function PhaseUsageLine({
           : 'Tokens not recorded'
         : reportedNothing(usage)
           ? 'No figures reported (incomplete)'
-          : cost
-            ? inlineCost(usage)
-            : usageSummary(usage)}
+          : text(usage)}
     </span>
   );
 }

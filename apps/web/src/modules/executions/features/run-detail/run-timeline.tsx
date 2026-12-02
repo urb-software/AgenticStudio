@@ -159,10 +159,12 @@ function EntryLine({
   entry,
   recorded,
   opened,
+  notPassed,
 }: {
   entry: TimelineEntry;
   recorded: boolean;
   opened: boolean | null;
+  notPassed: boolean;
 }) {
   const { phase } = entry;
   const verdict = entry.verdict === null ? null : VERDICT_VIEW[entry.verdict];
@@ -189,12 +191,20 @@ function EntryLine({
           {verdict.label}
         </StatusPill>
       ) : null}{' '}
+      {notPassed ? (
+        <span className="text-small font-medium text-run-awaiting">Review not passed</span>
+      ) : null}{' '}
       {entry.state === 'pending' ? null : (
         <span className="min-w-0 text-small text-text-muted">
           <span className="font-mono text-code break-all">{phase.agent.name}</span>
           {entry.steps === null ? null : <> · {plural(entry.steps, 'run step', 'run steps')}</>}
           {' · '}
-          <PhaseUsageLine usage={entry.usage} recorded={recorded} cost testId="run-entry-cost" />
+          <PhaseUsageLine
+            usage={entry.usage}
+            recorded={recorded}
+            figure="cost"
+            testId="run-entry-cost"
+          />
         </span>
       )}
     </>
@@ -228,7 +238,7 @@ function Entry({
       {entry.state === 'pending' ? (
         // Nothing has happened yet, so there is nothing to open.
         <div className={cn(row, 'text-text-muted')}>
-          <EntryLine entry={entry} recorded={recorded} opened={null} />
+          <EntryLine entry={entry} recorded={recorded} opened={null} notPassed={false} />
         </div>
       ) : (
         <>
@@ -243,7 +253,7 @@ function Entry({
                 'cursor-pointer border-0 bg-transparent text-text hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11',
               )}
             >
-              <EntryLine entry={entry} recorded={recorded} opened={opened} />
+              <EntryLine entry={entry} recorded={recorded} opened={opened} notPassed={notPassed} />
             </button>
           </h3>
           {opened ? (

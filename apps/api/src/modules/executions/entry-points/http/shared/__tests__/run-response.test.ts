@@ -787,6 +787,16 @@ describe('Run response: Token usage per Phase', () => {
     expect(phase!.checkpointComment).toBe('<b>Keep it short.</b>');
   });
 
+  it('bounds the Checkpoint comment at what the Run keeps', () => {
+    const long = (length: number) => ({
+      ...twoRounds,
+      phases: [{ ...twoRounds.phases[0]!, checkpointComment: 'x'.repeat(length) }],
+    });
+
+    expect(runResponseSchema.safeParse(toRunResponse(long(20_000))).success).toBe(true);
+    expect(runResponseSchema.safeParse(toRunResponse(long(20_001))).success).toBe(false);
+  });
+
   it('says a Phase without figures has none: null, and no parts, not zeros', () => {
     const [phase] = runResponseSchema.parse(toRunResponse(run)).phases!;
 
