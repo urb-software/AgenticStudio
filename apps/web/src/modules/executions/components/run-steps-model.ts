@@ -1,6 +1,5 @@
-import type { RunOutput, RunStepSummaryOutput } from '../../../../platform/api';
+import type { RunOutput, RunStepSummaryOutput } from '../../../platform/api';
 import { formatDuration } from '@/shared/lib/duration';
-import type { TimelineEntry } from './run-timeline-model';
 
 export type RunStepFacts = RunStepSummaryOutput;
 
@@ -13,6 +12,7 @@ export const STEP_OUTCOME_WORD: Record<RunStepFacts['outcome'], string> = {
   timed_out: 'Timed out',
   cancelled: 'Cancelled',
   working: 'Working',
+  waiting: 'Waiting for a worker',
   not_recorded: 'Not recorded',
 };
 
@@ -20,7 +20,10 @@ export const STEP_OUTCOME_WORD: Record<RunStepFacts['outcome'], string> = {
  * The Run steps of an entry, in order. A step with no row (no Phase) belongs to no entry; a Run
  * that keeps no part and round numbers matches by Phase alone.
  */
-export function stepsOfEntry(run: RunOutput, entry: TimelineEntry): RunStepFacts[] {
+export function stepsOfEntry(
+  run: RunOutput,
+  entry: { position: number; part: number; round: number },
+): RunStepFacts[] {
   const tracked = run.usage !== null;
   return (run.runSteps ?? []).filter(
     (step) =>
@@ -37,11 +40,23 @@ export function stepMillis(step: RunStepFacts, now: number): number | null {
   return step.finishedAt === null ? null : Math.max(0, Date.parse(step.finishedAt) - started);
 }
 
-/** `4m 12s`, `40s so far` while working, `not recorded` when a time is missing. */
-export function stepDurationText(step: RunStepFacts, now: number): string {
-  const millis = stepMillis(step, now);
+/**
+ * `4m 12s`; `40s so far` while a step works; `at least 4m 12s` when some time is missing;
+ * `not recorded` when there is none.
+ */
+export function durationLabel(
+  millis: number | null,
+  { working, partial }: { working: boolean; partial: boolean },
+): string {
   if (millis === null) return 'not recorded';
-  return step.outcome === 'working' ? `${formatDuration(millis)} so far` : formatDuration(millis);
+  return `${partial ? 'at least ' : ''}${formatDuration(millis)}${working ? ' so far' : ''}`;
+}
+
+export function stepDurationText(step: RunStepFacts, now: number): string {
+  return durationLabel(stepMillis(step, now), {
+    working: step.outcome === 'working',
+    partial: false,
+  });
 }
 
 /** The heading shows a working step as the word alone, so the heading never changes by itself. */
@@ -62,10 +77,13 @@ export function waitedAfter(steps: readonly RunStepFacts[], i: number): number |
 export function entryTiming(steps: readonly RunStepFacts[], now: number) {
   let known = 0;
   let total = 0;
+  let unknown = 0;
   let waited = 0;
   steps.forEach((step, i) => {
     const millis = stepMillis(step, now);
-    if (millis !== null) {
+    if (millis === null) {
+      unknown += 1;
+    } else {
       known += 1;
       total += millis;
     }
@@ -75,6 +93,8 @@ export function entryTiming(steps: readonly RunStepFacts[], now: number) {
     /** `null` when no step has a duration. */
     totalMillis: known === 0 ? null : total,
     working: steps.some((step) => step.outcome === 'working'),
+    /** Some step has no time, so the total is at least this much. */
+    partial: unknown > 0,
     waitedMillis: waited,
   };
 }

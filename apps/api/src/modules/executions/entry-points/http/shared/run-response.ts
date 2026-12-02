@@ -8,7 +8,8 @@ import type { PhaseUsageView } from '../../../application/run-view.js';
 import type { MergeApprovalView } from '../../../application/merge-approval-view.js';
 import { mergeApprovalResponseSchema, toMergeApprovalResponse } from './merge-approval-response.js';
 import type { RunWaiting } from '../../../domain/value-objects/run-waiting.js';
-import type { TimelineStep } from '../../../domain/value-objects/timeline-step.js';
+import type { GetRunStep } from '../../../application/features/get-run/handler.js';
+import { RUN_STEP_OUTCOMES } from '../../../domain/value-objects/run-step-outcome.js';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
@@ -300,17 +301,6 @@ export const runPhaseResponseSchema = z
   })
   .meta({ id: 'RunPhase' });
 
-export const RUN_STEP_OUTCOMES = [
-  'done',
-  'question',
-  'usage_limit',
-  'failed',
-  'timed_out',
-  'cancelled',
-  'working',
-  'not_recorded',
-] as const;
-
 export const runStepSummarySchema = z
   .object({
     index: z.int().min(1).describe('The Run-wide number of the Run step, from 1.'),
@@ -342,7 +332,7 @@ export const runStepSummarySchema = z
     outcome: z
       .enum(RUN_STEP_OUTCOMES)
       .describe(
-        'done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; not_recorded when it ended before it was stored.',
+        'done and question (the agent asked) from the stored result; usage_limit, failed, timed_out and cancelled for the step the Run ended in; working while a worker runs it; waiting while the Run is queued for a worker to run it again; not_recorded when it ended before it was stored.',
       ),
   })
   .meta({ id: 'RunStepSummary' });
@@ -499,6 +489,18 @@ export class RunListResponseDto extends createZodDto(runListResponseSchema) {}
 
 export type RunResponse = z.infer<typeof runResponseSchema>;
 
+/** What a single-Run answer adds to the Run itself. */
+export interface RunAnswerExtras {
+  followUp?: (
+    { allowed: true } | { allowed: false; reason: z.infer<typeof followUpRefusalSchema> }
+  ) & { openUntil?: Date; removalPending?: true };
+  merge?: z.infer<typeof mergeAvailabilitySchema>;
+  latestMergeApproval?: MergeApprovalView | null;
+  integrationBranch?: string;
+  previewAfterMerge?: PreviewAfterMerge | null;
+  runSteps?: readonly GetRunStep[];
+}
+
 export function toRunResponse(
   run: {
     id: string;
@@ -636,15 +638,10 @@ export function toRunResponse(
         }
     )[];
   },
-  followUp?: (
-    { allowed: true } | { allowed: false; reason: z.infer<typeof followUpRefusalSchema> }
-  ) & { openUntil?: Date; removalPending?: true },
-  merge?: z.infer<typeof mergeAvailabilitySchema>,
-  latestMergeApproval?: MergeApprovalView | null,
-  integrationBranch?: string,
-  previewAfterMerge?: PreviewAfterMerge | null,
-  runSteps?: readonly TimelineStep[],
+  extras: RunAnswerExtras = {},
 ): RunResponse {
+  const { followUp, merge, latestMergeApproval, integrationBranch, previewAfterMerge, runSteps } =
+    extras;
   return {
     id: run.id,
     projectId: run.projectId,

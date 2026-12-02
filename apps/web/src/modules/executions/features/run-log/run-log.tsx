@@ -14,7 +14,7 @@ import type {
 } from '../../../../platform/api';
 import { useRefreshRunSteps, useRunSteps } from '../../api/runs-queries';
 import { UNDER_WAY_STATES } from '../../components/run-states';
-import { headingsOf } from '../run-detail/run-steps-model';
+import { headingsOf } from '../../components/run-steps-model';
 import { LogRowBuilder, stepStartRowKey } from './log-rows';
 import { useRunLogSource } from './run-log-source';
 import type { RunLogStatus } from './use-run-log';

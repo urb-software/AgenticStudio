@@ -9,7 +9,7 @@ import type { RunMessageOutput, RunOutput, RunStepOutput } from '../../../../pla
 import { useRunStepLog, useRunSteps } from '../../api/runs-queries';
 import { LogRowBuilder } from '../run-log/log-rows';
 import { useRunLogSource } from '../run-log/run-log-source';
-import type { RunStepFacts } from './run-steps-model';
+import type { RunStepFacts } from '../../components/run-steps-model';
 
 const NO_STEPS: ReadonlyMap<number, RunStepOutput> = new Map();
 const NO_MESSAGES: readonly RunMessageOutput[] = [];

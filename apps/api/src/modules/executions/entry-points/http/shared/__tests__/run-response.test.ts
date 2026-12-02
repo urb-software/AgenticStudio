@@ -476,20 +476,24 @@ describe('Run response: Follow-ups', () => {
 
   it('carries the eligibility only when given: allowed, or refused with the reason', () => {
     expect(toRunResponse(followedUp).followUp).toBeUndefined();
-    expect(toRunResponse(followedUp, { allowed: true }).followUp).toEqual({ allowed: true });
+    expect(toRunResponse(followedUp, { followUp: { allowed: true } }).followUp).toEqual({
+      allowed: true,
+    });
     const refused = runResponseSchema.parse(
-      toRunResponse(followedUp, { allowed: false, reason: 'step_total_reached' }),
+      toRunResponse(followedUp, { followUp: { allowed: false, reason: 'step_total_reached' } }),
     );
     expect(refused.followUp).toEqual({ allowed: false, reason: 'step_total_reached' });
   });
 
   it('says until when the Run is open to Follow-ups, when it is', () => {
     const open = runResponseSchema.parse(
-      toRunResponse(followedUp, { allowed: true, openUntil: T2 }),
+      toRunResponse(followedUp, { followUp: { allowed: true, openUntil: T2 } }),
     );
     expect(open.followUp).toEqual({ allowed: true, openUntil: T2.toISOString() });
     const waiting = runResponseSchema.parse(
-      toRunResponse(followedUp, { allowed: false, reason: 'worker_unavailable', openUntil: T2 }),
+      toRunResponse(followedUp, {
+        followUp: { allowed: false, reason: 'worker_unavailable', openUntil: T2 },
+      }),
     );
     expect(waiting.followUp).toEqual({
       allowed: false,
@@ -865,9 +869,7 @@ describe('Run response: Run steps', () => {
   ];
 
   it('lists the steps with ISO times, leaving out what a step has no row for', () => {
-    const response = runResponseSchema.parse(
-      toRunResponse(run, undefined, undefined, undefined, undefined, undefined, steps),
-    );
+    const response = runResponseSchema.parse(toRunResponse(run, { runSteps: steps }));
 
     expect(response.runSteps).toEqual([
       {

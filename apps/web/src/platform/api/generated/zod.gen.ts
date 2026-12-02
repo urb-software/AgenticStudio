@@ -655,6 +655,7 @@ export const zRunStepSummaryOutput = z.object({
         'timed_out',
         'cancelled',
         'working',
+        'waiting',
         'not_recorded'
     ])
 });

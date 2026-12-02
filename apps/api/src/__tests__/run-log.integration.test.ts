@@ -524,7 +524,7 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
       expectProblem(await http().get(`/api/runs/${mine}/events?step=1`), 401);
     });
 
-    it('keeps storing the markers of a step after the log reached its cap, without a notice for them', async () => {
+    it('keeps storing the markers of a step after the log reached its cap, and bounds a flood of them', async () => {
       const runId = await runningRun();
       const big = 'x'.repeat(15_000);
       await append(runId, [
@@ -536,6 +536,8 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
         event(4, { stepIndex: 2, kind: 'step_started', text: 'Run step 2 started' }),
         event(5, { stepIndex: 2, text: 'dropped' }),
         event(6, { stepIndex: 2, kind: 'step_finished', text: 'Run step 2 finished: done' }),
+        event(7, { stepIndex: 2, kind: 'step_started', text: 'a duplicate' }),
+        event(8, { stepIndex: 2_000_000_000, kind: 'step_started', text: 'x'.repeat(5_000) }),
       ]);
 
       const kinds = ((await page(runId)).body.events as SentEvent[]).map(({ seq, kind }) => [

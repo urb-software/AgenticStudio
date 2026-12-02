@@ -54,7 +54,7 @@ describe('a Run log, paged and live', () => {
   let run: Run;
 
   const append = async (...seqs: number[]) => {
-    await log.append(run.id, WORKER, seqs.map(event), 1_000_000);
+    await log.append(run.id, WORKER, seqs.map(event), 1_000_000, 20);
     signal.notify(run.id);
   };
   const finish = async () => {

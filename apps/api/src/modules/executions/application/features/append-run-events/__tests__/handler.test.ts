@@ -127,6 +127,28 @@ describe('AppendRunEventsHandler', () => {
     ]);
   });
 
+  it('keeps the markers of the Run’s steps after the cap, and bounds a flood of them', async () => {
+    build(10);
+    const marker = (seq: number, kind: 'step_started' | 'step_finished', stepIndex: number) =>
+      event(seq, 'x'.repeat(4_000), { kind, stepIndex });
+    await append([event(1, '1234567890'), event(2, 'over')]);
+
+    const flood = Array.from({ length: 100 }, (_, i) =>
+      marker(10 + i, i % 2 === 0 ? 'step_started' : 'step_finished', i < 50 ? 2 : 1_000_000),
+    );
+    await append([marker(5, 'step_started', 1), marker(6, 'step_finished', 1), ...flood]);
+
+    const markers = stored().filter((e) => e.kind === 'step_started' || e.kind === 'step_finished');
+    // The Run may take 10 steps: step 1 once per kind, step 2 once per kind, nothing beyond.
+    expect(markers.map((e) => [e.stepIndex, e.kind])).toEqual([
+      [1, 'step_started'],
+      [1, 'step_finished'],
+      [2, 'step_started'],
+      [2, 'step_finished'],
+    ]);
+    expect(markers.every((e) => Buffer.byteLength(e.text) <= 256)).toBe(true);
+  });
+
   it('rejects events from a worker that does not hold the Run, and after it was released', async () => {
     await expect(append([event(1)], OTHER_WORKER)).rejects.toBeInstanceOf(RunNotHeldError);
 

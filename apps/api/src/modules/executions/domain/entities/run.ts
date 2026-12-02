@@ -300,6 +300,12 @@ export class Run {
     return { findings: handed.items.map((finding) => ({ ...finding })), report: handed.report };
   }
 
+  /** The highest step number the Run may still take; a Workflow's total bounds it further. */
+  get stepBudget(): number {
+    const part = this.progress.stepBudget;
+    return this.workflow === null ? part : Math.min(part, this.progress.limits.maxTotalSteps);
+  }
+
   /** What the Run used of its send-backs, out of the limit it recorded; `null` without a Workflow. */
   get sendBack(): { used: number; limit: number } | null {
     return this.workflow === null

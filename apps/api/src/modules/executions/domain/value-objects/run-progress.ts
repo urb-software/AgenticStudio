@@ -93,8 +93,13 @@ export class RunProgress {
     return this.stepCount >= this.limits.maxTotalSteps;
   }
 
+  /** The highest step number the current part may take. */
+  get stepBudget(): number {
+    return this.stepsBeforePart + this.limits.maxSteps;
+  }
+
   allowsStep(index: number): boolean {
-    return index <= this.stepsBeforePart + this.limits.maxSteps;
+    return index <= this.stepBudget;
   }
 
   /** The Run's total allowance, which bounds a Workflow's Phases together. */

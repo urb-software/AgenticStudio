@@ -5,6 +5,7 @@ import type { Run } from '../entities/run.js';
 import type { RunFailure } from '../value-objects/run-failure.js';
 import type { RunState } from '../value-objects/run-state.js';
 import type { RunStepKind } from '../value-objects/run-step-kind.js';
+import type { RunStepResultOutcome } from '../value-objects/run-step-result-outcome.js';
 
 export {
   RunNotHeldError,
@@ -58,7 +59,7 @@ export interface StepPlacement {
   part: number | null;
   round: number | null;
   /** The outcome of the stored result; `null` when it is not one of these. */
-  reported: 'done' | 'needs_input' | null;
+  reported: RunStepResultOutcome | null;
 }
 
 /** What the stored Run steps of one Run add up to. */

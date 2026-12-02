@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AnswerRunRequest,
   api,
+  RUN_EVENTS_PAGE_MAX,
   type BringUpToDateRequest,
   type FollowUpRunRequest,
   type LoadReviewCommentsRequest,
@@ -497,9 +498,6 @@ export function useRefreshRun(runId: string) {
   return () => queryClient.invalidateQueries({ queryKey: runKey(runId) });
 }
 
-/** Events read per page of one Run step's log (the API's largest page). */
-const STEP_LOG_PAGE = 1000;
-
 /**
  * The stored log of one finished Run step, read once with `step=` and kept: it never changes
  * again. A step that is working is read from the page's live log instead (`enabled` false).
@@ -510,7 +508,12 @@ export function useRunStepLog(runId: string, step: number, enabled: boolean) {
     queryFn: async () => {
       const events: RunEventOutput[] = [];
       for (;;) {
-        const page = await api.listRunEvents(runId, events.at(-1)?.seq ?? 0, STEP_LOG_PAGE, step);
+        const page = await api.listRunEvents(
+          runId,
+          events.at(-1)?.seq ?? 0,
+          RUN_EVENTS_PAGE_MAX,
+          step,
+        );
         events.push(...page.events);
         if (page.next === undefined) return events;
       }

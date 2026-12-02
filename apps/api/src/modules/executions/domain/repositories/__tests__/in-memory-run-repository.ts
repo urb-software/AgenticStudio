@@ -37,6 +37,7 @@ import type { RunWorkflowData } from '../../value-objects/run-workflow.js';
 import { Task } from '../../value-objects/task.js';
 import type { PreparedFollowUp } from '../../entities/prepared-follow-up.js';
 import type { ReviewComments } from '../../entities/review-comments.js';
+import { isRunStepResultOutcome } from '../../value-objects/run-step-result-outcome.js';
 import type { StepPlacement } from '../run-repository.js';
 import type {
   LimitedRunView,
@@ -705,7 +706,7 @@ export class InMemoryRunRepository implements RunRepository {
             position: this.stepPhases.get(stored) ?? 0,
             part,
             round,
-            reported: outcome === 'done' || outcome === 'needs_input' ? outcome : null,
+            reported: isRunStepResultOutcome(outcome) ? outcome : null,
           };
         }),
     );

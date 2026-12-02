@@ -44,6 +44,16 @@ describe('RunProgress', () => {
     expect(followUp.allowsStep(21)).toBe(false);
   });
 
+  it('has a step budget: the highest step number the current part may take', () => {
+    expect(started().stepBudget).toBe(10);
+    expect(
+      started().with({ stepCount: 49, stepsBeforePart: 49, followUpCount: 1 }).stepBudget,
+    ).toBe(59);
+    const progress = started().with({ stepsBeforePart: 3 });
+    expect(progress.allowsStep(progress.stepBudget)).toBe(true);
+    expect(progress.allowsStep(progress.stepBudget + 1)).toBe(false);
+  });
+
   it('counts the steps of the current part, never below zero', () => {
     expect(started().with({ stepCount: 4, stepsBeforePart: 3 }).stepsInPart).toBe(1);
     expect(started().with({ stepCount: 2, stepsBeforePart: 3 }).stepsInPart).toBe(0);

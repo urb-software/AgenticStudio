@@ -116,6 +116,40 @@ describe('Run steps in a timeline entry', () => {
     expect(review.queryByTestId('run-entry-waited')).toBeNull();
   });
 
+  it('says an entry’s total is at least what is known when a step has no time', async () => {
+    const run = played({
+      runSteps: [
+        step(1, {
+          phase: 0,
+          part: 0,
+          round: 1,
+          startedAt: at('10:00:00'),
+          finishedAt: at('10:01:30'),
+        }),
+        step(2, { phase: 0, part: 0, round: 1 }),
+      ],
+    });
+    renderRun(run);
+
+    const build = await openEntry(0);
+
+    expect(build.getByTestId('run-entry-duration').textContent).toBe('at least 1m 30s');
+  });
+
+  it('says a step of a Run that waits for a worker is waiting for one', async () => {
+    const run = played({
+      state: 'queued',
+      runSteps: [
+        step(3, { phase: 1, part: 0, round: 1, startedAt: at('10:16:20'), outcome: 'waiting' }),
+      ],
+    });
+    renderRun(run);
+
+    const review = await openEntry(1);
+
+    expect(rowsOf(review)[0]!.textContent).toMatch(/Run step 3[\s\S]*Waiting for a worker/);
+  });
+
   it('lists the steps of an opened entry in order with number, duration and outcome in words', async () => {
     renderRun(played());
 

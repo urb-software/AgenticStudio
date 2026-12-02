@@ -30,10 +30,21 @@ import { MergeAvailabilityRule } from '../../../domain/value-objects/merge-avail
 import { RunNotFoundError } from '../../../domain/errors/run-errors.js';
 import { RUN_LOG, type RunLog } from '../../ports/run-log.js';
 import { RunStepTimeline } from '../../../domain/value-objects/run-step-timeline.js';
-import type { TimelineStep } from '../../../domain/value-objects/timeline-step.js';
+import type { RunStepOutcome } from '../../../domain/value-objects/run-step-outcome.js';
 
 export interface GetRunInput {
   runId: string;
+}
+
+/** One of the Run's Run steps; a step with no stored row has no Phase, part or round. */
+export interface GetRunStep {
+  index: number;
+  phase?: number;
+  part?: number;
+  round?: number;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+  outcome: RunStepOutcome;
 }
 
 export interface GetRunResult {
@@ -48,7 +59,7 @@ export interface GetRunResult {
   /** Set only when the latest approval was carried out; `null` when the Preview cannot be read. */
   previewAfterMerge: { projectId: string; state: PreviewOfMergeState } | null;
   /** The Run's Run steps, oldest first. */
-  runSteps: TimelineStep[];
+  runSteps: GetRunStep[];
 }
 
 /** Throws {@link RunNotFoundError}, also for a non-UUID id. */
@@ -92,7 +103,7 @@ export class GetRunHandler {
     // Two reads for all the steps, never one per step.
     const [placements, markers] = await Promise.all([
       this.runs.listStepPlacements(run.id),
-      this.log.listStepMarkers(run.id),
+      this.log.listStepMarkers(run.id, 2 * run.stepBudget),
     ]);
     return {
       run: runView(run, {
@@ -115,7 +126,7 @@ export class GetRunHandler {
         run: {
           state: run.lifecycle.state,
           failureCode: run.lifecycle.failure?.code ?? null,
-          limit: run.progress.limits.maxTotalSteps,
+          limit: run.stepBudget,
         },
         placements,
         markers,

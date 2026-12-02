@@ -301,6 +301,9 @@ async function unwrap<T>(
 }
 
 /** Generated operations with shared credentials, typed errors and 401 handling. */
+/** The most events one page of a Run's log holds: the API's maximum for `limit`. */
+export const RUN_EVENTS_PAGE_MAX = 1000;
+
 export const api = {
   getHealth: () => unwrap(sdk.getHealth()),
   getSession: (): Promise<SessionResponseOutput> => unwrap(sdk.getSession()),

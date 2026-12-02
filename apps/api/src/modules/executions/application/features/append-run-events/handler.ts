@@ -43,9 +43,8 @@ export class AppendRunEventsHandler {
   ) {}
 
   async execute(input: AppendRunEventsInput): Promise<AppendRunEventsResult> {
-    if (!isRunId(input.runId) || !(await this.runs.exists(input.runId))) {
-      throw new RunNotFoundError();
-    }
+    const run = isRunId(input.runId) ? await this.runs.findById(input.runId) : null;
+    if (!run) throw new RunNotFoundError();
     const redaction = LogRedaction.of(await this.secrets.forRun(input.runId));
     const events = input.events.map((event) =>
       RunEvent.load({ ...event, at: new Date(event.at) }, redaction),
@@ -55,6 +54,7 @@ export class AppendRunEventsHandler {
       input.workerId,
       events,
       this.settings.maxBytes,
+      run.stepBudget,
     );
     if (stored === null) throw new RunNotHeldError();
     if (stored > 0) this.signal.notify(input.runId);

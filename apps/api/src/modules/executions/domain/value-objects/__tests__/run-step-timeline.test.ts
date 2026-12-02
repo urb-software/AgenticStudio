@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { StepPlacement } from '../../repositories/run-repository.js';
-import { RunStepTimeline } from '../run-step-timeline.js';
-import type { StepMarker } from '../step-marker.js';
+import { RunStepTimeline, type RunStepTimelineFacts } from '../run-step-timeline.js';
+
+type StepMarker = RunStepTimelineFacts['markers'][number];
+type StepPlacement = RunStepTimelineFacts['placements'][number];
 
 const at = (minute: number, second = 0) => new Date(Date.UTC(2026, 11, 1, 10, minute, second));
 const started = (stepIndex: number, when: Date): StepMarker => ({
@@ -101,6 +102,7 @@ describe('RunStepTimeline', () => {
     ['timed_out', null, 'timed_out'],
     ['failed', 'usage_limit', 'usage_limit'],
     ['failed', 'agent_failed', 'failed'],
+    ['queued', null, 'waiting'],
     ['succeeded', null, 'not_recorded'],
     ['waiting_for_operator', null, 'not_recorded'],
   ] as const)(
@@ -146,18 +148,20 @@ describe('RunStepTimeline', () => {
     expect(step).toMatchObject({ startedAt: at(30), finishedAt: null, outcome: 'working' });
   });
 
-  it('is bounded by the Run step limit', () => {
+  it('is bounded by the Run step budget, keeping the newest steps and the one working', () => {
     const markers = Array.from({ length: 5 }, (_, i) => started(i + 1, at(i)));
 
-    expect(
-      RunStepTimeline.of({
-        run: { state: 'succeeded', failureCode: null, limit: 3 },
-        placements: [],
-        markers,
-      })
-        .steps()
-        .map((step) => step.index),
-    ).toEqual([1, 2, 3]);
+    const steps = RunStepTimeline.of({
+      run: { state: 'running', failureCode: null, limit: 3 },
+      placements: [],
+      markers,
+    }).steps();
+
+    expect(steps.map((step) => [step.index, step.outcome])).toEqual([
+      [3, 'not_recorded'],
+      [4, 'not_recorded'],
+      [5, 'working'],
+    ]);
   });
 
   it('is empty for a Run with no step', () => {

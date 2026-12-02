@@ -119,10 +119,11 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
       WORKER,
       [mark(1, 'step_started', minutes(1)), mark(1, 'step_finished', minutes(4))],
       1_000_000,
+      20,
     );
     await reportStep('done');
     await claim();
-    await log.append(runId, WORKER, [mark(2, 'step_started', minutes(5))], 1_000_000);
+    await log.append(runId, WORKER, [mark(2, 'step_started', minutes(5))], 1_000_000, 20);
 
     expect(await answer()).toEqual([
       {
@@ -138,12 +139,20 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
     ]);
   });
 
+  it('reads a bounded number of markers and keeps the newest steps', async () => {
+    const flood = Array.from({ length: 30 }, (_, i) => mark(i + 1, 'step_started', minutes(i)));
+    await log.append(runId, WORKER, flood, 1_000_000, 20);
+
+    expect((await answer()).map((step) => step.index)).toEqual([26, 27, 28, 29, 30]);
+  });
+
   it('says a step that ended with a question asked one', async () => {
     await log.append(
       runId,
       WORKER,
       [mark(1, 'step_started', minutes(1)), mark(1, 'step_finished', minutes(2))],
       1_000_000,
+      20,
     );
     await reportStep('needs_input');
 

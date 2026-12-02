@@ -20,6 +20,7 @@ import type {
   RunPhaseVerdict,
 } from '../../domain/value-objects/run-phase.js';
 import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
+import { isRunStepResultOutcome } from '../../domain/value-objects/run-step-result-outcome.js';
 import type { StepPlacement } from '../../domain/repositories/run-repository.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
@@ -1291,7 +1292,7 @@ export class PrismaRunRepository implements RunRepository {
         position: row.phase.position,
         part: row.part,
         round: row.round,
-        reported: outcome === 'done' || outcome === 'needs_input' ? outcome : null,
+        reported: isRunStepResultOutcome(outcome) ? outcome : null,
       };
     });
   }

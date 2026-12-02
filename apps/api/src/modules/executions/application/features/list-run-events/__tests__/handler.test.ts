@@ -53,6 +53,7 @@ describe('ListRunEventsHandler', () => {
       WORKER,
       [event(1, 1), event(2, 2), event(3, 1), event(4, 2), event(5, 1)],
       1_000_000,
+      20,
     );
 
     const first = await handler.execute({ runId, after: 0, limit: 2, step: 1 });
@@ -65,7 +66,7 @@ describe('ListRunEventsHandler', () => {
 
   it('reads every event without a step, and nothing for a step the Run has no events for', async () => {
     const runId = await startRun();
-    await log.append(runId, WORKER, [event(1, 1), event(2, 2)], 1_000_000);
+    await log.append(runId, WORKER, [event(1, 1), event(2, 2)], 1_000_000, 20);
 
     expect((await handler.execute({ runId, after: 0, limit: 10 })).events).toHaveLength(2);
     expect((await handler.execute({ runId, after: 0, limit: 10, step: 9 })).events).toEqual([]);
@@ -73,7 +74,7 @@ describe('ListRunEventsHandler', () => {
 
   it('never reads the step of another Run through this Run', async () => {
     const mine = await startRun();
-    await log.append(mine, WORKER, [event(1, 1)], 1_000_000);
+    await log.append(mine, WORKER, [event(1, 1)], 1_000_000, 20);
     const other = (
       await runs.start({
         projectId: '4a3c9d2f-5e6b-4c7d-8e9f-0a1b2c3d4e5f',

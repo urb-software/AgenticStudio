@@ -50,24 +50,8 @@ export class ContinueFromCheckpointEndpoint {
         ...(parsed.data.comment === undefined ? {} : { comment: parsed.data.comment }),
         ...(parsed.data.checkpoint === undefined ? {} : { checkpoint: parsed.data.checkpoint }),
       });
-      const {
-        run,
-        followUp,
-        merge,
-        latestMergeApproval,
-        integrationBranch,
-        previewAfterMerge,
-        runSteps,
-      } = await this.getRun.execute({ runId });
-      return toRunResponse(
-        run,
-        followUp,
-        merge,
-        latestMergeApproval,
-        integrationBranch,
-        previewAfterMerge,
-        runSteps,
-      );
+      const { run, ...extras } = await this.getRun.execute({ runId });
+      return toRunResponse(run, extras);
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();
       if (error instanceof RunNotAtCheckpointError) throw runNotAtCheckpoint();

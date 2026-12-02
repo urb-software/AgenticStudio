@@ -1,3 +1,4 @@
+import { LogMarkerBound } from '../../../domain/value-objects/log-marker-bound.js';
 import { LogCap } from '../../../domain/value-objects/log-cap.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
 import { LogAppendRule } from '../../../domain/value-objects/log-append-rule.js';
@@ -21,6 +22,7 @@ export class InMemoryRunLog implements RunLog {
     workerId: string,
     events: readonly RunEvent[],
     maxBytes: number,
+    stepBudget: number,
   ): Promise<number | null> {
     const run = this.runs.runs.find((candidate) => candidate.id === runId);
     if (!run || !LogAppendRule.for(workerId).allows(run)) {
@@ -28,9 +30,11 @@ export class InMemoryRunLog implements RunLog {
     }
     const stored = this.events.get(runId) ?? [];
     const seqs = new Set(stored.map((event) => event.seq));
+    const markers = stored.filter((e) => e.kind === 'step_started' || e.kind === 'step_finished');
     const plan = LogCap.of(this.caps.get(runId) ?? { bytes: 0, truncated: false }).plan(
       events.filter((event) => !seqs.has(event.seq)),
       maxBytes,
+      LogMarkerBound.of(stepBudget, markers),
     );
     this.caps.set(runId, plan.state);
     this.events.set(

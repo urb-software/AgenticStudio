@@ -1,11 +1,16 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { api, type RunEventOutput, streamRunEvents } from '../../../../platform/api';
+import {
+  api,
+  RUN_EVENTS_PAGE_MAX,
+  type RunEventOutput,
+  streamRunEvents,
+} from '../../../../platform/api';
 import { followStream, type LiveStatus } from '../../../../platform/realtime/follow-stream';
 
 /** Events read per page of the stored log (the API's largest page). */
-export const LOG_PAGE_SIZE = 1000;
+export const LOG_PAGE_SIZE = RUN_EVENTS_PAGE_MAX;
 
 /** Live events are shown at most this often: a busy Run re-renders a few times a second. */
 const PUBLISH_MS = 100;

@@ -92,7 +92,7 @@ describe('the log store follows the rule of the domain (PostgreSQL + Redis via T
         });
         const event = { seq: 1, at: T, stepIndex: 1, kind: 'notice', text: 'x', truncated: false };
 
-        const stored = await log().append(created.id, worker, [event] as never, 1_000_000);
+        const stored = await log().append(created.id, worker, [event] as never, 1_000_000, 10);
 
         const expected = LogAppendRule.for(worker).allows({
           state: created.state as never,

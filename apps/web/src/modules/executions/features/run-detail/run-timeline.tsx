@@ -8,6 +8,7 @@ import {
   CornerDownRightIcon,
   FlagIcon,
   GaugeIcon,
+  HourglassIcon,
   LoaderCircleIcon,
   MessageCircleQuestionMarkIcon,
   TimerOffIcon,
@@ -25,13 +26,14 @@ import { PROVIDER_LABEL } from '../../components/run-presentation';
 import { FindingItem } from './finding-item';
 import { RunStepLog } from './run-step-log';
 import {
+  durationLabel,
   entryTiming,
   STEP_OUTCOME_WORD,
   stepDurationText,
   stepsOfEntry,
   waitedAfter,
   type RunStepFacts,
-} from './run-steps-model';
+} from '../../components/run-steps-model';
 import {
   buildTimeline,
   entryOpenedByDefault,
@@ -115,6 +117,7 @@ const STEP_ICON: Record<RunStepFacts['outcome'], typeof CheckIcon> = {
   timed_out: TimerOffIcon,
   cancelled: BanIcon,
   working: LoaderCircleIcon,
+  waiting: HourglassIcon,
   not_recorded: CircleDashedIcon,
 };
 
@@ -328,9 +331,7 @@ function EntryLine({
             <>
               {' · '}
               <span data-testid="run-entry-duration" className="tabular-nums">
-                {timing.totalMillis === null
-                  ? 'not recorded'
-                  : `${formatDuration(timing.totalMillis)}${timing.working ? ' so far' : ''}`}
+                {durationLabel(timing.totalMillis, timing)}
               </span>
               {timing.waitedMillis > 0 ? (
                 <>
