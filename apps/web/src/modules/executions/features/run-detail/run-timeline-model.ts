@@ -1,4 +1,4 @@
-import type { RunOutput, RunUsageOutput } from '../../../../platform/api';
+import type { RunMessageOutput, RunOutput, RunUsageOutput } from '../../../../platform/api';
 import { FINAL_STATES } from '../../components/run-states';
 
 type Phase = NonNullable<RunOutput['phases']>[number];
@@ -43,7 +43,51 @@ export type TimelineMark =
       text: string | null;
       bringUp: boolean;
       findingsHanded: number | null;
+      /** Where a prepared Follow-up came from, in words; `null` when the operator wrote it. */
+      prepared: string | null;
+      /** The commit a bring up to date merged; `null` when none. */
+      mergedCommit: string | null;
+      at: string | null;
+    }
+  | {
+      kind: 'question';
+      key: string;
+      text: string;
+      options: readonly string[] | null;
+      recommendation: string | null;
+      at: string;
+    }
+  | { kind: 'answer'; key: string; text: string; at: string }
+  | {
+      kind: 'resumed';
+      key: string;
+      text: string;
+      /** The Run step that went on where it stopped; `null` when it is not in the answer. */
+      step: number | null;
+      at: string;
+    }
+  | {
+      kind: 'part_end';
+      key: string;
+      /** 0 for the first part, n for Follow-up n. */
+      part: number;
+      end: NonNullable<RunMessageOutput['end']>;
+      text: string;
+      at: string;
     };
+
+/** Where a prepared Follow-up came from, e.g. "Review comments (3 comments by octocat)". */
+export function followUpSource(message: RunMessageOutput): string | null {
+  if (message.source === 'pull_request_checks') return 'Pull request checks';
+  if (message.source !== 'review_comments') return null;
+  const count = message.sourceCount ?? 0;
+  const authors = message.sourceAuthors ?? [];
+  const by =
+    authors.length <= 1
+      ? (authors[0] ?? 'unknown')
+      : `${authors.slice(0, -1).join(', ')} and ${authors.at(-1)}`;
+  return `Review comments (${count} ${count === 1 ? 'comment' : 'comments'} by ${by})`;
+}
 
 export type TimelineItem = TimelineEntry | TimelineMark;
 
@@ -193,6 +237,9 @@ export function buildTimeline(run: RunOutput): TimelineItem[] {
         text: message?.text ?? null,
         bringUp: message?.source === 'bring_up_to_date',
         findingsHanded: message?.findingsHanded ?? null,
+        prepared: message === undefined ? null : followUpSource(message),
+        mergedCommit: message?.mergedCommit ?? null,
+        at: null,
       });
     }
     partsSeen.add(entry.part);
@@ -255,6 +302,9 @@ export function buildTimeline(run: RunOutput): TimelineItem[] {
         text: message.text,
         bringUp: message.source === 'bring_up_to_date',
         findingsHanded: message.findingsHanded ?? null,
+        prepared: followUpSource(message),
+        mergedCommit: message.mergedCommit ?? null,
+        at: null,
       });
     });
   }

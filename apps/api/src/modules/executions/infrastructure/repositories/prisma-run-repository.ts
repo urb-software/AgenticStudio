@@ -1309,6 +1309,13 @@ export class PrismaRunRepository implements RunRepository {
         round: true,
         result: true,
         phase: { select: { position: true } },
+        usageModel: true,
+        usageInputTokens: true,
+        usageOutputTokens: true,
+        usageCacheReadTokens: true,
+        usageCacheWriteTokens: true,
+        costMicroUsd: true,
+        pricesAsOf: true,
       },
     });
     return rows.map((row) => {
@@ -1319,6 +1326,17 @@ export class PrismaRunRepository implements RunRepository {
         part: row.part,
         round: row.round,
         reported: isRunStepResultOutcome(outcome) ? outcome : null,
+        usage: {
+          steps: 1,
+          stepsWithFigures: row.usageModel === null ? 0 : 1,
+          stepsWithCost: row.costMicroUsd === null ? 0 : 1,
+          inputTokens: row.usageInputTokens ?? 0,
+          outputTokens: row.usageOutputTokens ?? 0,
+          cacheReadTokens: row.usageCacheReadTokens ?? 0,
+          cacheWriteTokens: row.usageCacheWriteTokens ?? 0,
+          costMicroUsd: Number(row.costMicroUsd ?? 0),
+          pricesAsOf: row.pricesAsOf?.toISOString().slice(0, 10) ?? null,
+        },
       };
     });
   }

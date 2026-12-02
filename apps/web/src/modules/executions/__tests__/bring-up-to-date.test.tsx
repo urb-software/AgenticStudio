@@ -114,9 +114,9 @@ describe('Run page: Bring up to date (Issue #147)', () => {
     expect(await screen.findByText('Update requested.')).toBeTruthy();
     expect(api.calls('bringUp')[0]?.body).toEqual({ note: 'Prefer main.' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    const conversation = screen.getByRole('list', { name: 'Conversation' });
-    expect(conversation.textContent).toContain('You · Follow-up 1 · Bring up to date');
-    expect(conversation.textContent).toContain('Prefer main.');
+    const timeline = await screen.findByRole('list', { name: 'Timeline' });
+    expect(timeline.textContent).toContain('Follow-up 1 (bring up to date)');
+    expect(timeline.textContent).toContain('Prefer main.');
   });
 
   it('does not bring the confirm back when the Run is finished again after the update', async () => {
@@ -141,13 +141,13 @@ describe('Run page: Bring up to date (Issue #147)', () => {
 
       expect(await within(card()).findByRole('button', { name: 'Bring up to date' })).toBeTruthy();
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(screen.getByRole('list', { name: 'Conversation' })).toBeTruthy();
+      expect(await screen.findByRole('list', { name: 'Timeline' })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('sends no note when there is none, and the conversation says so', async () => {
+  it('sends no note when there is none, and the timeline says so', async () => {
     const run = behind();
     const api = fakeRunsApi([run]);
     renderRun(run.id);
@@ -159,7 +159,9 @@ describe('Run page: Bring up to date (Issue #147)', () => {
 
     expect(await screen.findByText('Update requested.')).toBeTruthy();
     expect(api.calls('bringUp')[0]?.body).toEqual({});
-    expect(screen.getByRole('list', { name: 'Conversation' }).textContent).toContain('No note.');
+    expect((await screen.findByRole('list', { name: 'Timeline' })).textContent).toContain(
+      'No note.',
+    );
   });
 
   it('can be dismissed without asking anything', async () => {
@@ -225,7 +227,7 @@ describe('Run page: Bring up to date (Issue #147)', () => {
     await expect(document.body).toHaveNoAxeViolations();
   });
 
-  describe('the conversation', () => {
+  describe('the timeline', () => {
     const entry = (extra: object = {}) => ({
       role: 'operator' as const,
       kind: 'follow_up' as const,
@@ -253,12 +255,12 @@ describe('Run page: Bring up to date (Issue #147)', () => {
       renderRun(run.id);
       await heading();
 
-      const conversation = screen.getByRole('list', { name: 'Conversation' });
-      expect(conversation.textContent).toContain('You · Follow-up 1 · Bring up to date');
-      expect(conversation.textContent).toContain('Keep our config.');
-      const commit = within(conversation).getByText(MERGED.slice(0, 7));
+      const timeline = await screen.findByRole('list', { name: 'Timeline' });
+      expect(timeline.textContent).toContain('Follow-up 1 (bring up to date)');
+      expect(timeline.textContent).toContain('Keep our config.');
+      const commit = within(timeline).getByText(MERGED.slice(0, 7));
       expect(commit.getAttribute('title')).toBe(MERGED);
-      expect(conversation.textContent).toContain('Merged the integration branch commit');
+      expect(timeline.textContent).toContain('Merged the integration branch commit');
     });
 
     it('shows a branch that was already up to date as the part ending unchanged', async () => {
@@ -281,10 +283,10 @@ describe('Run page: Bring up to date (Issue #147)', () => {
       renderRun(run.id);
       await heading();
 
-      const conversation = screen.getByRole('list', { name: 'Conversation' });
-      expect(conversation.textContent).toContain('No note.');
-      expect(conversation.textContent).toContain('already has everything dev has');
-      expect(conversation.textContent).not.toContain('Merged the integration branch commit');
+      const timeline = await screen.findByRole('list', { name: 'Timeline' });
+      expect(timeline.textContent).toContain('No note.');
+      expect(timeline.textContent).toContain('already has everything dev has');
+      expect(timeline.textContent).not.toContain('Merged the integration branch commit');
     });
   });
 });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RunDetail } from '..';
 import { RunRows } from '../components/run-rows';
 import { aRun, fakeRunsApi, problem } from './fake-runs-api';
+import { heading } from './run-page-helpers';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -21,13 +22,6 @@ function renderRun(
     </QueryClientProvider>,
   );
 }
-
-/** The title, once the lazy Details have loaded too. */
-const heading = async () => {
-  const title = await screen.findByRole('heading', { level: 1 });
-  await screen.findByRole('heading', { level: 2, name: 'Details' }, { timeout: 10_000 });
-  return title;
-};
 
 afterEach(() => vi.useRealTimers());
 

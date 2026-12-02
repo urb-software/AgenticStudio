@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ExecutionsOverview, RunDetail } from '..';
 import type { PreparedFollowUpOutput, RunOutput } from '../../../platform/api';
 import { aRun, fakeRunsApi, problem } from './fake-runs-api';
+import { heading } from './run-page-helpers';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -19,12 +20,6 @@ function renderWith(ui: React.ReactNode) {
 }
 
 const renderRun = (runId: string) => renderWith(<RunDetail runId={runId} />);
-/** The title, once the lazy Details have loaded too. */
-const heading = async () => {
-  const title = await screen.findByRole('heading', { level: 1 });
-  await screen.findByRole('heading', { level: 2, name: 'Details' }, { timeout: 10_000 });
-  return title;
-};
 const card = () => screen.getByRole('region', { name: 'Pull request' });
 const checksSection = () => within(card()).getByRole('region', { name: 'Pull request checks' });
 

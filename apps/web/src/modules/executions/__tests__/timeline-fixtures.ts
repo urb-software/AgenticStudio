@@ -96,3 +96,22 @@ export function aWorkflowRun(phases: Phase[], more: Partial<RunOutput> = {}): Ru
     ...more,
   });
 }
+
+type RunStep = NonNullable<RunOutput['runSteps']>[number];
+
+/** A Run step of a Run started with an agent: Phase 0, part 0, round 1, `minutes` long. */
+export function aRunStep(index: number, patch: Partial<RunStep> = {}, minutes = 2): RunStep {
+  const startedAt = Date.parse('2026-12-02T10:00:00.000Z') + index * 10 * 60_000;
+  return {
+    index,
+    phase: 0,
+    part: 0,
+    round: 1,
+    startedAt: new Date(startedAt).toISOString(),
+    finishedAt: new Date(startedAt + minutes * 60_000).toISOString(),
+    durationMs: minutes * 60_000,
+    outcome: 'done',
+    usage: figures(0.1),
+    ...patch,
+  };
+}

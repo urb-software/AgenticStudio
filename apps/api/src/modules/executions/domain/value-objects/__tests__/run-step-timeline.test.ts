@@ -15,13 +15,25 @@ const finished = (stepIndex: number, when: Date): StepMarker => ({
   kind: 'step_finished',
   at: when,
 });
+const NO_USAGE: StepPlacement['usage'] = {
+  steps: 1,
+  stepsWithFigures: 0,
+  stepsWithCost: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  costMicroUsd: 0,
+  pricesAsOf: null,
+};
 const placed = (
   index: number,
   position: number,
   part: number | null,
   round: number | null,
   reported: StepPlacement['reported'] = 'done',
-): StepPlacement => ({ index, position, part, round, reported });
+  usage: StepPlacement['usage'] = NO_USAGE,
+): StepPlacement => ({ index, position, part, round, reported, usage });
 
 const RUNNING = { state: 'running', failureCode: null, limit: 20 } as const;
 
@@ -79,6 +91,7 @@ describe('RunStepTimeline', () => {
       finishedAt: null,
       durationMs: null,
       outcome: 'working',
+      usage: null,
     });
   });
 
@@ -96,6 +109,7 @@ describe('RunStepTimeline', () => {
       finishedAt: null,
       durationMs: null,
       outcome: 'done',
+      usage: NO_USAGE,
     });
   });
 
@@ -128,6 +142,17 @@ describe('RunStepTimeline', () => {
     }).steps();
 
     expect(steps.map((step) => step.outcome)).toEqual(['done', 'not_recorded', 'working']);
+  });
+
+  it('carries what each stored step used, and none for a step with no row', () => {
+    const used = { ...NO_USAGE, stepsWithFigures: 1, inputTokens: 120, outputTokens: 30 };
+    const steps = RunStepTimeline.of({
+      run: RUNNING,
+      placements: [placed(1, 0, 0, 1, 'done', used)],
+      markers: [started(1, at(0)), finished(1, at(1)), started(2, at(2))],
+    }).steps();
+
+    expect(steps.map((step) => step.usage)).toEqual([used, null]);
   });
 
   it('takes the last attempt of a step that ran again after a resume', () => {

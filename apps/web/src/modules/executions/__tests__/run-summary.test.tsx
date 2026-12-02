@@ -11,6 +11,7 @@ const step = (index: number, patch: Partial<RunStepSummaryOutput> = {}): RunStep
   finishedAt: '2026-12-01T10:01:00.000Z',
   durationMs: 60_000,
   outcome: 'done',
+  usage: null,
   ...patch,
 });
 

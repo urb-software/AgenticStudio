@@ -223,6 +223,14 @@ function runUsageView(usage: RunUsage): RunUsageView | null {
   return usage.isRecorded ? figuresOf(usage) : null;
 }
 
+/**
+ * What one stored Run step used; `null` for a Run that never recorded Token usage. A step that
+ * reported no figures is not complete.
+ */
+export function stepUsageView(tracked: boolean, totals: StepUsageTotals): RunUsageView | null {
+  return tracked ? figuresOf(RunUsage.of({ tracked: true, stepsWithoutFigures: 0 }, totals)) : null;
+}
+
 function figuresOf(usage: RunUsage): RunUsageView {
   const { totals } = usage;
   return {

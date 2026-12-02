@@ -717,12 +717,24 @@ export class InMemoryRunRepository implements RunRepository {
         .map((stored) => {
           const { part = null, round = null } = this.stepParts.get(stored) ?? {};
           const outcome = (stored.step.result as { outcome?: unknown } | null)?.outcome;
+          const usage = stored.step.usage;
           return {
             index: stored.index,
             position: this.stepPhases.get(stored) ?? 0,
             part,
             round,
             reported: isRunStepResultOutcome(outcome) ? outcome : null,
+            usage: {
+              steps: 1,
+              stepsWithFigures: usage ? 1 : 0,
+              stepsWithCost: usage?.costMicroUsd != null ? 1 : 0,
+              inputTokens: usage?.inputTokens ?? 0,
+              outputTokens: usage?.outputTokens ?? 0,
+              cacheReadTokens: usage?.cacheReadTokens ?? 0,
+              cacheWriteTokens: usage?.cacheWriteTokens ?? 0,
+              costMicroUsd: usage?.costMicroUsd ?? 0,
+              pricesAsOf: usage?.pricesAsOf ?? null,
+            },
           };
         }),
     );

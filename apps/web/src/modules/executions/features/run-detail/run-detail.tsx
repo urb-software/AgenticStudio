@@ -51,8 +51,11 @@ const RunProgressStrip = dynamic(() =>
 // Lazy like the rest: the shell imports this module for the Run's title only.
 const RunDetails = dynamic(() => import('./run-details').then((m) => m.RunDetails));
 
-// Only a Workflow Run has a timeline, so a Run with an agent does not load it.
+// Each kind of Run loads only its own timeline.
 const RunTimeline = dynamic(() => import('./run-timeline').then((m) => m.RunTimeline));
+const AgentRunTimeline = dynamic(() =>
+  import('./agent-run-timeline').then((m) => m.AgentRunTimeline),
+);
 
 /** The Run page's tabs: its log and what it changed. */
 const RUN_TABS = [
@@ -277,15 +280,19 @@ export function RunDetail({ runId }: { runId: string }) {
         <RunDeliveryAttention run={run} />
         {run.pullRequest ? <RunPullRequest run={run} pullRequest={run.pullRequest} /> : null}
 
-        {run.workflow ? <RunTimeline run={run} onShowFile={showFile} handle={timeline} /> : null}
+        {run.workflow ? (
+          <RunTimeline run={run} onShowFile={showFile} handle={timeline} />
+        ) : (
+          <AgentRunTimeline run={run} />
+        )}
 
         {FINAL_STATES.includes(run.state) && run.followUp ? (
           <RunFollowUp run={run} followUp={run.followUp} />
         ) : null}
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
-          {/* Once the agent asked, the Task leads the conversation. */}
-          {run.messages && run.messages.length > 1 ? (
+          {/* A Workflow Run's conversation stays a card; a Run with an agent has it in the timeline. */}
+          {run.workflow && run.messages && run.messages.length > 1 ? (
             <RunConversation runId={run.id} messages={run.messages} onShowStep={showStep} />
           ) : (
             <Card aria-labelledby="run-task-title">

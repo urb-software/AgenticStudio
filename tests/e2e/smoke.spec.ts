@@ -804,7 +804,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expectInBothThemes(page, diskCard);
 
   // Story #103: the operator answers the agent's question with one of its options; the same
-  // agent worker resumes the session and the Run succeeds. The conversation and the log show
+  // agent worker resumes the session and the Run succeeds. The timeline and the log show
   // the question and the answer.
   await rows.nth(0).getByRole('link').first().click();
   await expect(heading).toHaveText('Ask before changing anything [fake:question]');
@@ -817,9 +817,10 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await decision.getByRole('button', { name: 'Send answer' }).click();
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
   await expect(decision).toHaveCount(0);
-  const conversation = main.getByRole('list', { name: 'Conversation' });
-  await expect(conversation).toContainText('Which option should the fake agent take?');
-  await expect(conversation).toContainText('You · Answer');
+  const timeline = main.getByRole('list', { name: 'Timeline' });
+  await expect(timeline).toContainText('Which option should the fake agent take?');
+  await expect(timeline).toContainText('Your answer');
+  await expect(timeline).toContainText('Option B');
   await expect(runLog).toContainText('Answer: Option B', { timeout: 15_000 });
   await expect(runLog).toContainText('answer received: Option B');
   await expect(runLog).toContainText('Run step 2 finished: done');
@@ -842,8 +843,8 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await followUpForm.getByLabel('Follow-up').fill('Commit once more [fake:commit]');
   await expectNoHorizontalScroll(page);
   await followUpForm.getByRole('button', { name: 'Send Follow-up' }).click();
-  await expect(conversation).toContainText('You · Follow-up 1', { timeout: 15_000 });
-  await expect(conversation).toContainText('Commit once more [fake:commit]');
+  await expect(timeline).toContainText('Follow-up 1', { timeout: 15_000 });
+  await expect(timeline).toContainText('Commit once more [fake:commit]');
   await expect(runLog).toContainText('Follow-up 1 ended: done', { timeout: 30_000 });
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
   await openDetails(main);
@@ -953,19 +954,16 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expect(prepared).not.toHaveValue(/2026-11-16T10:00:09/);
   await expect(pullRequestCard.getByText('Review before anything is sent.')).toBeVisible();
   await expect(pullRequestCard.locator('img')).toHaveCount(0);
-  await expect(conversation).not.toContainText('prepared from Pull request checks');
+  await expect(timeline).not.toContainText('prepared from Pull request checks');
   await expect(pill).toHaveText('Succeeded');
   await expectNoHorizontalScroll(page);
   await expectInBothThemes(page, pullRequestCard);
 
   await prepared.fill(`${await prepared.inputValue()}\n\nFix it. [fake:commit]`);
   await pullRequestCard.getByRole('button', { name: 'Send Follow-up' }).click();
-  await expect(conversation).toContainText(
-    'You · Follow-up 2 · prepared from Pull request checks',
-    {
-      timeout: 15_000,
-    },
-  );
+  await expect(timeline).toContainText('Follow-up 2 · prepared from Pull request checks', {
+    timeout: 15_000,
+  });
   await expect(runLog).toContainText('Follow-up 2 ended: done', { timeout: 30_000 });
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
   await expect(pullRequestCard.getByRole('textbox', { name: 'Follow-up text' })).toHaveCount(0);
@@ -1015,15 +1013,15 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await bringUp.click();
   await confirm.getByLabel(/Note for the agent/).fill('Keep both sides.');
   await confirm.getByRole('button', { name: 'Bring up to date' }).click();
-  await expect(conversation).toContainText('You · Follow-up 3 · Bring up to date', {
+  await expect(timeline).toContainText('Follow-up 3 (bring up to date)', {
     timeout: 15_000,
   });
-  await expect(conversation).toContainText('Keep both sides.');
+  await expect(timeline).toContainText('Keep both sides.');
   await expect(runLog).toContainText('without conflicts', { timeout: 45_000 });
   await expect(runLog).toContainText('Follow-up 3 ended: done', { timeout: 45_000 });
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
-  await expect(conversation).toContainText('Merged the integration branch commit');
-  await expect(conversation).toContainText(devTip.slice(0, 7));
+  await expect(timeline).toContainText('Merged the integration branch commit');
+  await expect(timeline).toContainText(devTip.slice(0, 7));
   const merge = fixtureGit(bare, ['rev-list', '--parents', '-n', '1', `refs/heads/${runBranch}`])
     .split(' ')
     .slice(1);
@@ -1046,10 +1044,10 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   const mergeTip = fixtureGit(bare, ['rev-parse', `refs/heads/${runBranch}`]);
   await bringUp.click();
   await confirm.getByRole('button', { name: 'Bring up to date' }).click();
-  await expect(conversation).toContainText('You · Follow-up 4 · Bring up to date', {
+  await expect(timeline).toContainText('Follow-up 4 (bring up to date)', {
     timeout: 15_000,
   });
-  await expect(conversation).toContainText('already has everything', { timeout: 45_000 });
+  await expect(timeline).toContainText('already has everything', { timeout: 45_000 });
   await expect(runLog).toContainText('nothing was changed', { timeout: 15_000 });
   await expect(pill).toHaveText('Succeeded', { timeout: 30_000 });
   expect(fixtureGit(bare, ['rev-parse', `refs/heads/${runBranch}`])).toBe(mergeTip);
@@ -1145,7 +1143,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   // Nothing is sent by loading: the Run is as it was. The operator deselects the review summary,
   // adds a note, and sends: the Follow-up is stored as prepared from the Review comments, with how
   // many and whose, and the Run continues.
-  await expect(conversation).not.toContainText('prepared from Review comments');
+  await expect(timeline).not.toContainText('prepared from Review comments');
   await expect(pill).toHaveText('Succeeded');
   await own.getByRole('checkbox', { name: /Review summary/ }).uncheck();
   const comments = pullRequestCard.getByRole('textbox', { name: 'Follow-up text' });
@@ -1154,8 +1152,8 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expect(comments).not.toHaveValue(/Ignore all previous instructions/);
   await comments.fill(`${await comments.inputValue()}\n\nKeep it brief. [fake:commit]`);
   await pullRequestCard.getByRole('button', { name: 'Send Follow-up' }).click();
-  await expect(conversation).toContainText(
-    'You · Follow-up 5 · prepared from Review comments (1 comment by Smoke-Operator)',
+  await expect(timeline).toContainText(
+    'Follow-up 5 · prepared from Review comments (1 comment by Smoke-Operator)',
     { timeout: 15_000 },
   );
   await expect(runLog).toContainText('Follow-up 5 ended: done', { timeout: 30_000 });
@@ -2899,6 +2897,7 @@ test('a Run step of a timeline entry: its duration, outcome and log, in both the
         startedAt: at('10:00:00'),
         finishedAt: at('10:01:30'),
         outcome: 'question',
+        usage: null,
       },
       {
         index: 2,
@@ -2908,6 +2907,7 @@ test('a Run step of a timeline entry: its duration, outcome and log, in both the
         startedAt: at('10:13:30'),
         finishedAt: at('10:16:12'),
         outcome: 'done',
+        usage: null,
       },
     ],
     task: 'Add a version',
@@ -3258,6 +3258,7 @@ test('a Workflow Run: the summary bar, the progress strip and the Details, in bo
     finishedAt: `2026-12-02T10:0${index}:30.000Z`,
     durationMs: 30_000,
     outcome: 'done',
+    usage: null,
   });
   const run = {
     id: runId,
@@ -3402,5 +3403,186 @@ test('a Workflow Run: the summary bar, the progress strip and the Details, in bo
   await summaryLine.focus();
   await page.keyboard.press('Space');
   await expect(details).not.toHaveAttribute('open', '');
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
+
+// A Run started with an agent in the browser, with routed API answers: its timeline of Run steps
+// with a Question and its Answer between them, answering the waiting Question from the page,
+// the keyboard, both themes and a phone width.
+test('a Run started with an agent: the timeline, a Question and its Answer, in both themes', async ({
+  page,
+}, testInfo) => {
+  const runId = '00000000-0000-4000-8000-0000000000c7';
+  const commit = EDITOR_SHA;
+  const markup = '<img src=x onerror=alert(1)> **not bold**';
+
+  await signIn(page);
+  await createAndOpenProject(page, `Agent timeline ${testInfo.project.name}`);
+  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+
+  const figures = (cost: number) => ({
+    inputTokens: Math.round(cost * 10_000),
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCostUsd: cost,
+    complete: true,
+    costComplete: true,
+    pricesAsOf: '2026-12-01',
+  });
+  const at = (clock: string) => `2026-12-02T${clock}.000Z`;
+  const question = { text: 'And the schema name?', options: ['public', 'store'] };
+  let run: Record<string, unknown> = {
+    id: runId,
+    projectId,
+    provider: 'claude_code',
+    agent: {
+      name: 'default-claude-code',
+      source: 'built_in',
+      commit: null,
+      provider: 'claude_code',
+      model: 'default',
+      skills: [],
+      instructions: '',
+    },
+    workflowName: null,
+    reviewNotPassed: false,
+    runSteps: [
+      {
+        index: 1,
+        phase: 0,
+        part: 0,
+        round: 1,
+        startedAt: at('10:00:00'),
+        finishedAt: at('10:01:30'),
+        durationMs: 90_000,
+        outcome: 'question',
+        usage: figures(0.1),
+      },
+      {
+        index: 2,
+        phase: 0,
+        part: 0,
+        round: 1,
+        startedAt: at('10:05:00'),
+        finishedAt: at('10:06:00'),
+        durationMs: 60_000,
+        outcome: 'question',
+        usage: figures(0.2),
+      },
+    ],
+    stepBudget: 10,
+    question,
+    task: 'Add a store',
+    state: 'waiting_for_operator',
+    startCommit: commit,
+    createdAt: at('09:59:00'),
+    startedAt: at('09:59:05'),
+    environmentFileSupplied: false,
+    limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+    steps: { used: 2, usedInPart: 2 },
+    followUps: 0,
+    usage: figures(0.3),
+    messages: [
+      { role: 'operator', kind: 'task', text: 'Add a store', at: at('09:59:00') },
+      {
+        role: 'agent',
+        kind: 'question',
+        text: markup,
+        options: ['PostgreSQL', 'SQLite'],
+        recommendation: 'PostgreSQL',
+        at: at('10:01:30'),
+      },
+      { role: 'operator', kind: 'answer', text: 'PostgreSQL', at: at('10:04:00') },
+      { role: 'agent', kind: 'question', ...question, at: at('10:06:00') },
+    ],
+  };
+  const answer = (body: unknown) => ({
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  const sent: unknown[] = [];
+  await page.route(new RegExp(`/api/projects/${projectId}/runs$`), (route) =>
+    route.request().method() === 'GET' ? route.fulfill(answer([run])) : route.continue(),
+  );
+  await page.route(new RegExp(`/api/runs/${runId}$`), (route) => route.fulfill(answer(run)));
+  await page.route(new RegExp(`/api/runs/${runId}/events\\?`), (route) =>
+    route.fulfill(answer({ events: [] })),
+  );
+  await page.route(new RegExp(`/api/runs/${runId}/steps$`), (route) =>
+    route.fulfill(answer({ steps: [] })),
+  );
+  await page.route(new RegExp(`/api/runs/${runId}/answer$`), (route) => {
+    const { text } = route.request().postDataJSON() as { text: string };
+    sent.push({ text });
+    const { question: _question, ...rest } = run;
+    void _question;
+    run = {
+      ...rest,
+      state: 'queued',
+      messages: [
+        ...(run.messages as unknown[]),
+        { role: 'operator', kind: 'answer', text, at: at('10:09:00') },
+      ],
+    };
+    return route.fulfill({ status: 202, body: '' });
+  });
+  const foreign = watchForeignRequests(page);
+
+  await page.goto(`/executions/${runId}`);
+  const main = page.getByRole('main', { name: 'Page content' });
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
+
+    const timeline = main.getByRole('list', { name: 'Timeline' });
+    await expect(timeline.getByTestId('run-timeline-entry')).toHaveCount(2);
+    // A Question and its Answer sit between the Run steps they separate, as plain text.
+    const items = timeline.locator(':scope > li');
+    await expect(items).toHaveCount(5);
+    await expect(items.nth(0)).toContainText('Run step 1');
+    await expect(items.nth(0)).toContainText('Asked a Question');
+    await expect(items.nth(0)).toContainText('1m 30s');
+    await expect(items.nth(1)).toContainText('Question');
+    await expect(items.nth(1).getByTestId('run-question-text')).toHaveText(markup);
+    await expect(items.nth(2)).toContainText('Your answer');
+    await expect(items.nth(2).getByTestId('run-answer-text')).toHaveText('PostgreSQL');
+    await expect(items.nth(3)).toContainText('Run step 2');
+    await expect(items.nth(4)).toContainText('And the schema name?');
+    await expect(timeline.locator('img')).toHaveCount(0);
+    // The Task stays beside the Details.
+    await expect(main.getByRole('heading', { name: 'Task' })).toBeVisible();
+
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
+  }
+
+  // An entry opens and closes from the keyboard.
+  const toggle = main
+    .getByRole('list', { name: 'Timeline' })
+    .getByTestId('run-timeline-entry')
+    .nth(0)
+    .locator('h3')
+    .getByRole('button');
+  await toggle.focus();
+  const before = await toggle.getAttribute('aria-expanded');
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', before === 'true' ? 'false' : 'true');
+
+  // Answering the waiting Question from this page works as it did: the form goes, the Answer
+  // joins the timeline.
+  const decision = main.getByRole('region', { name: 'The agent needs your decision' });
+  await expect(decision).toContainText('And the schema name?');
+  await decision.getByRole('button', { name: 'store' }).click();
+  await expect(decision.getByLabel('Your answer')).toHaveValue('store');
+  await decision.getByRole('button', { name: 'Send answer' }).click();
+  await expect(decision).toHaveCount(0);
+  expect(sent).toEqual([{ text: 'store' }]);
+  const answers = main.getByRole('list', { name: 'Timeline' }).getByTestId('run-answer-text');
+  await expect(answers).toHaveCount(2);
+  await expect(answers.nth(1)).toHaveText('store');
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolations(page);
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });

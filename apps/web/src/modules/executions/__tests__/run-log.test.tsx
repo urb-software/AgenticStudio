@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RunDetail } from '..';
 import type { RunStepOutput } from '../../../platform/api';
 import { anEvent, aRun, fakeRunsApi } from './fake-runs-api';
+import { aPhase, aWorkflowRun } from './timeline-fixtures';
 
 // jsdom lays nothing out, so the viewer's height is stubbed (400px: 20 rows in view).
 
@@ -287,7 +288,8 @@ describe('Run log', () => {
 
   it('scrolls the log to a Run step from its "log below" link (Issue #115)', async () => {
     const at = '2026-11-15T10:00:00.000Z';
-    const run = aRun({
+    // A Workflow Run keeps its conversation card, whose link leads to the step in the log.
+    const run = aWorkflowRun([aPhase(0, { state: 'running' })], {
       state: 'waiting_for_operator',
       question: { text: 'And the schema name?' },
       messages: [

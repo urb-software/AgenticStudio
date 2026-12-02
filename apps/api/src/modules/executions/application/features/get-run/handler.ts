@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
-import { runView, type RunView } from '../../run-view.js';
+import { runView, stepUsageView, type RunUsageView, type RunView } from '../../run-view.js';
 import {
   PREPARED_FOLLOW_UP_REPOSITORY,
   type PreparedFollowUpRepository,
@@ -46,6 +46,8 @@ export interface GetRunStep {
   finishedAt: Date | null;
   durationMs: number | null;
   outcome: RunStepOutcome;
+  /** What the step used; `null` for a step with no stored row and for an untracked Run. */
+  usage: RunUsageView | null;
 }
 
 export interface GetRunResult {
@@ -133,7 +135,12 @@ export class GetRunHandler {
         },
         placements,
         markers,
-      }).steps(),
+      })
+        .steps()
+        .map((step) => ({
+          ...step,
+          usage: step.usage === null ? null : stepUsageView(run.usageRecording.tracked, step.usage),
+        })),
       stepBudget: run.stepBudget,
     };
   }

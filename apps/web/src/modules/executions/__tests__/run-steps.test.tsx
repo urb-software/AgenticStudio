@@ -29,6 +29,7 @@ const step = (index: number, patch: Partial<RunStepSummaryOutput> = {}): RunStep
   finishedAt: null,
   durationMs: null,
   outcome: 'done',
+  usage: null,
   ...patch,
 });
 

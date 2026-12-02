@@ -658,7 +658,8 @@ export const zRunStepSummaryOutput = z.object({
         'working',
         'waiting',
         'not_recorded'
-    ])
+    ]),
+    usage: zRunUsageOutput.nullable()
 });
 
 export const zRunWorkflowItemOutput = z.object({

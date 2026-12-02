@@ -60,6 +60,8 @@ export interface StepPlacement {
   round: number | null;
   /** The outcome of the stored result; `null` when it is not one of these. */
   reported: RunStepResultOutcome | null;
+  /** What the step used, as the totals of one step. */
+  usage: StepUsageTotals;
 }
 
 /** What the stored Run steps of one Run add up to. */

@@ -6,6 +6,7 @@ import { ExecutionsOverview, RunDetail } from '..';
 import type { RunOutput } from '../../../platform/api';
 import { formatExactTime } from '@/shared/lib/relative-time';
 import { aRun, fakeRunsApi, problem } from './fake-runs-api';
+import { aRunStep } from './timeline-fixtures';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -40,7 +41,7 @@ function delivered(overrides: Partial<RunOutput> = {}): RunOutput {
 }
 
 describe('Run page: Follow-up (Issue #141)', () => {
-  it('sends a Follow-up: the Run is queued and the conversation shows it', async () => {
+  it('sends a Follow-up: the Run is queued and the timeline shows it', async () => {
     const run = delivered();
     const api = fakeRunsApi([run]);
     const { container } = renderRun(run.id);
@@ -56,10 +57,10 @@ describe('Run page: Follow-up (Issue #141)', () => {
     expect(api.calls('followUp')[0]?.body).toEqual({ text: 'Also handle HEAD.' });
     // The Run is no longer finished: no form, no "Run again".
     expect(screen.queryByRole('region', { name: 'Send a Follow-up' })).toBeNull();
-    const conversation = screen.getByRole('list', { name: 'Conversation' });
-    expect(conversation?.textContent).toContain('You · Follow-up 1');
-    expect(conversation?.textContent).toContain('Follow-up 1 begins');
-    expect(conversation?.textContent).toContain('Also handle HEAD.');
+    const timeline = await screen.findByRole('list', { name: 'Timeline' });
+    const mark = timeline.querySelector('[data-mark-kind="follow_up"]');
+    expect(mark?.textContent).toContain('Follow-up 1');
+    expect(mark?.textContent).toContain('Also handle HEAD.');
     // The pull request stays; the Follow-up updates it when it is done.
     expect(
       screen.getByText('The Follow-up updates the draft pull request when it is done.'),
@@ -293,7 +294,7 @@ describe('Run page: a Run with Follow-ups (Issue #141)', () => {
     reportedAt: at,
   });
 
-  it('keeps every result in the conversation, each part after its Follow-up, with its step', async () => {
+  it('keeps every result in the timeline, each part after its Follow-up, at its step', async () => {
     const run = delivered({
       state: 'failed',
       failure: { code: 'agent_failed', detail: 'It broke.' },
@@ -301,6 +302,11 @@ describe('Run page: a Run with Follow-ups (Issue #141)', () => {
       followUps: 2,
       steps: { used: 3, usedInPart: 0 },
       followUp: { allowed: true },
+      runSteps: [
+        aRunStep(1),
+        aRunStep(2, { part: 1, outcome: 'question' }),
+        aRunStep(3, { part: 1 }),
+      ],
       messages,
     });
     const api = fakeRunsApi([run]);
@@ -312,37 +318,37 @@ describe('Run page: a Run with Follow-ups (Issue #141)', () => {
     const { container } = renderRun(run.id);
     await heading();
 
-    const conversation = screen.getByRole('list', { name: 'Conversation' });
-    await within(conversation).findByText('HEAD answers 204.');
-    const turns = within(conversation)
-      .getAllByRole('listitem')
-      .map((item) => item.textContent ?? '');
-    const order = [
-      'You · Task',
-      'Run step 1 · log below',
-      'Agent · Result',
-      'The first part ended: Succeeded · the draft pull request was delivered',
-      'Follow-up 1 begins',
-      'You · Follow-up 1',
-      'Run step 2 · log below',
-      'Agent · Question',
-      'You · Answer',
-      'Run step 3 · log below',
-      'Agent · Result',
-      'Follow-up 1 ended: Failed',
-      'Follow-up 2 begins',
-      'You · Follow-up 2',
-    ];
-    let at = 0;
-    for (const expected of order) {
-      const found = turns.findIndex((turn, i) => i >= at && turn.includes(expected));
-      expect(found, expected).toBeGreaterThanOrEqual(0);
-      at = found + 1;
-    }
-    expect(within(conversation).getByText('Added GET /health.')).toBeTruthy();
+    const timeline = await screen.findByRole('list', { name: 'Timeline' });
+    // The newest step is open: its report is at its Run step.
+    await within(timeline).findByText('HEAD answers 204.');
+    expect([...timeline.children].map((item) => item.getAttribute('data-timeline-key'))).toEqual([
+      'step-1',
+      'part-end-0',
+      'follow-up-1',
+      'step-2',
+      'question-1',
+      'answer-1',
+      'step-3',
+      'part-end-1',
+      'follow-up-2',
+    ]);
+    const marks = [...timeline.querySelectorAll('[data-testid="run-timeline-mark"]')].map(
+      (mark) => mark.textContent ?? '',
+    );
+    expect(marks[0]).toContain('The first part ended: Succeeded');
+    expect(marks[0]).toContain('the draft pull request was delivered');
+    expect(marks[1]).toContain('Follow-up 1');
+    expect(marks[1]).toContain('Handle HEAD.');
+    expect(marks[2]).toContain('Which status code?');
+    expect(marks[3]).toContain('204');
+    expect(marks[4]).toContain('Follow-up 1 ended: Failed');
+    expect(marks[5]).toContain('Follow-up 2');
+    // The first result is one click away, at the first Run step.
+    expect(within(timeline).queryByText('Added GET /health.')).toBeNull();
+    await userEvent.click(within(timeline).getByRole('button', { name: /Run step 1/ }));
+    expect(await within(timeline).findByText('Added GET /health.')).toBeTruthy();
     // The earlier failure's reason stays visible, as plain text.
-    expect(within(conversation).getByText('The tests did not compile.')).toBeTruthy();
-    // The kept pull request: this Follow-up pushed nothing.
+    expect(within(timeline).getByText('The tests did not compile.')).toBeTruthy();
     expect(screen.getByText('This Follow-up pushed nothing.')).toBeTruthy();
     expect(screen.queryByText('Nothing was pushed.')).toBeNull();
     expect(screen.getByRole('link', { name: /Pull request #7/ })).toBeTruthy();
@@ -591,7 +597,7 @@ describe('Run page: Follow-up to a Run whose review did not pass', () => {
     expect(within(section()).queryByRole('checkbox')).toBeNull();
   });
 
-  it('marks the Follow-up that carried the findings in the conversation, with or without a text', async () => {
+  it('marks the Follow-up that carried the findings in the timeline, with or without a text', async () => {
     const run = {
       ...reviewed(),
       state: 'queued' as const,
@@ -625,9 +631,9 @@ describe('Run page: Follow-up to a Run whose review did not pass', () => {
     renderRun(run.id);
     await heading();
 
-    const conversation = screen.getByRole('list', { name: 'Conversation' });
-    const items = within(conversation).getAllByRole('listitem');
-    const followUps = items.filter((item) => item.dataset.slot === 'run-message').slice(1);
+    const timeline = await screen.findByRole('list', { name: 'Timeline' });
+    const followUps = [...timeline.querySelectorAll<HTMLElement>('[data-mark-kind="follow_up"]')];
+    expect(followUps).toHaveLength(3);
     expect(followUps[0]!.textContent).toContain('Carried the 2 open findings of the review.');
     expect(followUps[1]!.textContent).toContain('Carried the 1 open finding of the review.');
     expect(followUps[2]!.textContent).not.toContain('open finding');
