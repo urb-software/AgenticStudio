@@ -296,3 +296,10 @@ function workflowRunData(run: Run): Parameters<typeof Run.restore>[0] {
     messages: [...run.conversation.messages],
   };
 }
+
+describe('Run step budget', () => {
+  it('is the part’s limit for a Run started with an agent, and the Workflow total at most', () => {
+    expect(workflowRun(30, 20).stepBudget).toBe(20);
+    expect(workflowRun(3, 20).stepBudget).toBe(3);
+  });
+});

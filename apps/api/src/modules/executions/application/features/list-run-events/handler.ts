@@ -11,6 +11,8 @@ export interface ListRunEventsInput {
   runId: string;
   after: number;
   limit: number;
+  /** Only this Run step's events; the Run id still scopes the read. */
+  step?: number;
 }
 
 export interface ListRunEventsResult {
@@ -27,10 +29,10 @@ export class ListRunEventsHandler {
   ) {}
 
   async execute(input: ListRunEventsInput): Promise<ListRunEventsResult> {
-    const { runId, after, limit } = input;
+    const { runId, after, limit, step } = input;
     if (!isRunId(runId) || !(await this.runs.exists(runId))) throw new RunNotFoundError();
     // One more than asked tells whether another page follows.
-    const events = await this.log.listAfter(runId, after, limit + 1);
+    const events = await this.log.listAfter(runId, after, limit + 1, step);
     if (events.length <= limit) return { events };
     const page = events.slice(0, limit);
     return { events: page, next: page.at(-1)!.seq };

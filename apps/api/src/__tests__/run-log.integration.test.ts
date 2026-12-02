@@ -488,6 +488,107 @@ describe('Run log API (PostgreSQL + Redis via Testcontainers)', () => {
     });
   });
 
+  describe('one Run step', () => {
+    const got = (runId: string) => http().get(`/api/runs/${runId}`).set('Cookie', cookie);
+
+    it('reads only the entries of the step asked for, paged and redacted like the whole log', async () => {
+      const runId = await runningRun();
+      await append(runId, [
+        event(1, { stepIndex: 1 }),
+        event(2, { stepIndex: 2, text: `token ${KNOWN_SECRET}` }),
+        event(3, { stepIndex: 1 }),
+        event(4, { stepIndex: 2 }),
+        event(5, { stepIndex: 2 }),
+      ]);
+
+      const first = await page(runId, '?step=2&limit=2');
+      expect(first.status).toBe(200);
+      expect(first.body.events.map((stored: SentEvent) => stored.seq)).toEqual([2, 4]);
+      expect(first.body.next).toBe(4);
+      expect(first.body.events[0].text).toBe(`token ${REDACTED}`);
+      expect(first.body.events[0].redacted).toBe(true);
+      const rest = await page(runId, `?step=2&after=${first.body.next}`);
+      expect(rest.body.events.map((stored: SentEvent) => stored.seq)).toEqual([5]);
+      const whole = (await page(runId)).body.events as SentEvent[];
+      expect(whole.find((stored) => stored.seq === 2)).toEqual(first.body.events[0]);
+    });
+
+    it('reads nothing of a step through another Run, and refuses a bad step or no session', async () => {
+      const mine = await runningRun();
+      await append(mine, [event(1, { stepIndex: 1 })]);
+      const other = await runningRun();
+
+      expect((await page(other, '?step=1')).body.events).toEqual([]);
+      expectProblem(await page(mine, '?step=0'), 400);
+      expectProblem(await page(mine, '?step=abc'), 400);
+      expectProblem(await http().get(`/api/runs/${mine}/events?step=1`), 401);
+    });
+
+    it('keeps storing the markers of a step after the log reached its cap, and bounds a flood of them', async () => {
+      const runId = await runningRun();
+      const big = 'x'.repeat(15_000);
+      await append(runId, [
+        event(1, { text: big }),
+        event(2, { text: big }),
+        event(3, { text: big }),
+      ]);
+      await append(runId, [
+        event(4, { stepIndex: 2, kind: 'step_started', text: 'Run step 2 started' }),
+        event(5, { stepIndex: 2, text: 'dropped' }),
+        event(6, { stepIndex: 2, kind: 'step_finished', text: 'Run step 2 finished: done' }),
+        event(7, { stepIndex: 2, kind: 'step_finished', text: 'a duplicate' }),
+        event(8, { stepIndex: 2_000_000_000, kind: 'step_started', text: 'x'.repeat(5_000) }),
+      ]);
+
+      const kinds = ((await page(runId)).body.events as SentEvent[]).map(({ seq, kind }) => [
+        seq,
+        kind,
+      ]);
+      expect(kinds).toEqual([
+        [1, 'output'],
+        [2, 'output'],
+        [3, 'notice'],
+        [4, 'step_started'],
+        [6, 'step_finished'],
+      ]);
+    });
+
+    it('lists the Run steps in the single-Run answer with their Phase, times and outcome', async () => {
+      const runId = await runningRun();
+      await append(runId, [
+        event(1, { stepIndex: 1, kind: 'step_started', text: 'Run step 1 started' }),
+        event(2, { stepIndex: 1, kind: 'step_finished', text: 'Run step 1 finished: done' }),
+        event(3, { stepIndex: 2, kind: 'step_started', text: 'Run step 2 started' }),
+      ]);
+      await worker(`${runId}/steps`, {
+        workerId: W1,
+        index: 1,
+        kind: 'start',
+        result: { outcome: 'done', summary: 'All good.' },
+        workingCopy: { runBranch: 'agent/x-r1', commits: [], hasUncommittedChanges: false },
+      });
+
+      const { runSteps } = (await got(runId)).body;
+
+      expect(runSteps).toEqual([
+        expect.objectContaining({
+          index: 1,
+          phase: 0,
+          startedAt: '2026-11-15T12:00:00.000Z',
+          finishedAt: '2026-11-15T12:00:00.000Z',
+          outcome: 'done',
+        }),
+        {
+          index: 2,
+          startedAt: '2026-11-15T12:00:00.000Z',
+          finishedAt: null,
+          durationMs: null,
+          outcome: 'working',
+        },
+      ]);
+    });
+  });
+
   describe('rejected requests', () => {
     it('requires the operator session to read the log, live or paged, and the steps', async () => {
       const runId = await runningRun();

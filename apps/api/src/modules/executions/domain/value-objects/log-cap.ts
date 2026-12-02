@@ -1,3 +1,4 @@
+import type { LogMarkerBound } from './log-marker-bound.js';
 import { RunEvent } from './run-event.js';
 
 export const LOG_TRUNCATED_NOTICE =
@@ -18,15 +19,23 @@ export class LogCap {
   }
 
   /**
-   * The first event that does not fit becomes one {@link LOG_TRUNCATED_NOTICE}; it and every later
-   * event are dropped.
+   * The first event that does not fit becomes one {@link LOG_TRUNCATED_NOTICE}; later events are
+   * dropped, except the markers of a Run step that `markers` admits: they carry the times of the
+   * steps, are tiny and bounded, and are not counted.
    */
-  plan(events: readonly RunEvent[], maxBytes: number): { store: RunEvent[]; state: LogCapState } {
-    const { state } = this;
-    if (state.truncated) return { store: [], state };
+  plan(
+    events: readonly RunEvent[],
+    maxBytes: number,
+    markers: LogMarkerBound,
+  ): { store: RunEvent[]; state: LogCapState } {
     const store: RunEvent[] = [];
-    let bytes = state.bytes;
+    let { bytes, truncated } = this.state;
     for (const event of events) {
+      if (truncated) {
+        const admitted = markers.admit(event);
+        if (admitted) store.push(admitted);
+        continue;
+      }
       const size = utf8Length(event.text);
       if (bytes + size > maxBytes) {
         store.push(
@@ -39,11 +48,12 @@ export class LogCap {
             truncated: false,
           }),
         );
-        return { store, state: { bytes, truncated: true } };
+        truncated = true;
+        continue;
       }
       bytes += size;
       store.push(event);
     }
-    return { store, state: { bytes, truncated: false } };
+    return { store, state: { bytes, truncated } };
   }
 }

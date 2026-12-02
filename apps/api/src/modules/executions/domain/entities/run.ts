@@ -66,6 +66,7 @@ import type { RunPhaseState, RunPhaseVerdict } from '../value-objects/run-phase.
 import type { RunPhaseView } from '../value-objects/run-phase-view.js';
 import type { RunWaiting } from '../value-objects/run-waiting.js';
 import { RunWorkflow } from '../value-objects/run-workflow.js';
+import { StepBudget } from '../value-objects/step-budget.js';
 import type { RunUsageRecording } from '../value-objects/run-usage-recording.js';
 import { StepInProgress } from '../value-objects/step-in-progress.js';
 import { RunStep } from './run-step.js';
@@ -298,6 +299,17 @@ export class Run {
       return null;
     }
     return { findings: handed.items.map((finding) => ({ ...finding })), report: handed.report };
+  }
+
+  /** The highest step number the Run may still take; a Workflow's total bounds it further. */
+  get stepBudget(): number {
+    const { stepsBeforePart, limits } = this.progress;
+    return StepBudget.of({
+      stepsBeforePart,
+      maxSteps: limits.maxSteps,
+      maxTotalSteps: limits.maxTotalSteps,
+      inWorkflow: this.workflow !== null,
+    }).limit;
   }
 
   /** What the Run used of its send-backs, out of the limit it recorded; `null` without a Workflow. */

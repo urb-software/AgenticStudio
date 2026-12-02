@@ -388,6 +388,7 @@ describe('ClaimRunHandler', () => {
           truncated: false,
         })),
         1_000_000,
+        10,
       );
       await runs.appendStep(run.id, WORKER, { kind: 'start', result: {} }, WORKING_COPY, [], T0);
       await runs.transitionClaimed({
@@ -529,6 +530,7 @@ describe('ClaimRunHandler', () => {
           truncated: false,
         })),
         1_000_000,
+        10,
       );
       await runs.appendStep(
         run.id,

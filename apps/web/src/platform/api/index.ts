@@ -156,6 +156,7 @@ export type {
   RunsSummaryOutput,
   RunStepListOutput,
   RunStepOutput,
+  RunStepSummaryOutput,
   SavePreviewSettingsRequest,
   SavePreviewSettingsResponseOutput,
   SessionResponseOutput,
@@ -300,6 +301,9 @@ async function unwrap<T>(
 }
 
 /** Generated operations with shared credentials, typed errors and 401 handling. */
+/** The most events one page of a Run's log holds: the API's maximum for `limit`. */
+export const RUN_EVENTS_PAGE_MAX = 1000;
+
 export const api = {
   getHealth: () => unwrap(sdk.getHealth()),
   getSession: (): Promise<SessionResponseOutput> => unwrap(sdk.getSession()),
@@ -541,9 +545,22 @@ export const api = {
   /** The Run's loaded Review comments and the state of the latest load. */
   getRunReviewComments: (runId: string): Promise<ReviewCommentsOutput> =>
     unwrap(sdk.getRunReviewComments({ path: { runId } })),
-  /** One page of a Run's stored log: the events after `after`; `next` while more follow. */
-  listRunEvents: (runId: string, after: number, limit: number): Promise<RunEventPageOutput> =>
-    unwrap(sdk.listRunEvents({ path: { runId }, query: { after, limit } })),
+  /**
+   * One page of a Run's stored log: the events after `after`; `next` while more follow. With
+   * `step`, only that Run step's events.
+   */
+  listRunEvents: (
+    runId: string,
+    after: number,
+    limit: number,
+    step?: number,
+  ): Promise<RunEventPageOutput> =>
+    unwrap(
+      sdk.listRunEvents({
+        path: { runId },
+        query: { after, limit, ...(step === undefined ? {} : { step }) },
+      }),
+    ),
   /** The structured result of each reported Run step. */
   listRunSteps: (runId: string): Promise<RunStepListOutput> =>
     unwrap(sdk.listRunSteps({ path: { runId } })),

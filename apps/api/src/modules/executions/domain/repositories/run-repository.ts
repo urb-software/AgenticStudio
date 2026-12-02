@@ -5,6 +5,7 @@ import type { Run } from '../entities/run.js';
 import type { RunFailure } from '../value-objects/run-failure.js';
 import type { RunState } from '../value-objects/run-state.js';
 import type { RunStepKind } from '../value-objects/run-step-kind.js';
+import type { RunStepResultOutcome } from '../value-objects/run-step-result-outcome.js';
 
 export {
   RunNotHeldError,
@@ -47,6 +48,18 @@ export interface RunStepView {
   kind: RunStepKind;
   result: unknown;
   reportedAt: Date;
+}
+
+/** Where a stored Run step belongs, as the Run step list of a Run needs it. */
+export interface StepPlacement {
+  index: number;
+  /** The position of the Phase the step was taken in. */
+  position: number;
+  /** `null` for a step stored before parts and rounds were recorded. */
+  part: number | null;
+  round: number | null;
+  /** The outcome of the stored result; `null` when it is not one of these. */
+  reported: RunStepResultOutcome | null;
 }
 
 /** What the stored Run steps of one Run add up to. */
@@ -109,6 +122,9 @@ export interface RunRepository {
 
   exists(id: string): Promise<boolean>;
 
+  /** The highest step number the Run may take, without loading the Run; `null` for no such Run. */
+  findStepBudget(id: string): Promise<number | null>;
+
   /**
    * Only for a caller that holds the Run's row lock, so what it decided from the Run holds until
    * the save.
@@ -170,6 +186,9 @@ export interface RunRepository {
 
   /** The steps of a Run in report order. */
   listSteps(runId: string): Promise<RunStepView[]>;
+
+  /** Where each stored step of a Run belongs, in report order, in one query. */
+  listStepPlacements(runId: string): Promise<StepPlacement[]>;
 
   /**
    * Runs whose pull request state is `draft`, `open` or unknown and whose last state lookup was

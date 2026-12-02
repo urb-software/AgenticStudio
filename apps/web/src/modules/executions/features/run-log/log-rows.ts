@@ -6,8 +6,8 @@ const KIND_TONE: Record<RunEventOutput['kind'], LogTone> = {
   command: 'command',
   output: 'tool',
   notice: 'warn',
-  step_started: 'section',
-  step_finished: 'section',
+  step_started: 'dim',
+  step_finished: 'dim',
 };
 
 const CHECK_ROW: Record<RunStepOutput['checks'][number]['result'], [string, LogTone]> = {
@@ -29,7 +29,7 @@ function resultRows(step: RunStepOutput): LogRow[] {
     {
       key: `${key}:outcome`,
       text: step.outcome === 'done' ? 'Result: done' : 'Result: needs input',
-      tone: 'section',
+      tone: 'system',
     },
   ];
   lines(step.summary).forEach((line, i) => {
@@ -89,15 +89,14 @@ type Turn = ReturnType<typeof questionsAndAnswers>['turns'][number];
 const rowKey = (event: RunEventOutput, line: number | 'cut') => `${event.seq}:${line}`;
 
 /**
- * The key of the row that starts Run step `index` (its `step_started` marker), if it is loaded.
- * A step run again after a usage-limit resume has a marker per attempt: the last one is the
- * attempt that produced the step's result.
+ * The key of the row that starts Run step `index` (its first `step_started` marker, the heading
+ * of the step's section), if it is loaded.
  */
 export function stepStartRowKey(
   events: readonly RunEventOutput[],
   index: number,
 ): string | undefined {
-  const event = events.findLast((e) => e.kind === 'step_started' && e.stepIndex === index);
+  const event = events.find((e) => e.kind === 'step_started' && e.stepIndex === index);
   return event ? rowKey(event, 0) : undefined;
 }
 
@@ -109,12 +108,17 @@ interface RowContext {
   resumes: ReadonlyMap<number, readonly string[]>;
   /** `step_started` markers seen so far, per step: a repeated one follows a resume. */
   starts: Map<number, number>;
+  /** The heading each step's section carries; `null`: no sections, the markers are plain rows. */
+  headings: ReadonlyMap<number, string> | null;
+  /** The keys of the section headings laid out so far, in order. */
+  sections: string[];
 }
 
 /** Which turn follows which `needs_input` step: the n-th such step asked the n-th question. */
 function rowContext(
   steps: ReadonlyMap<number, RunStepOutput>,
   messages: readonly RunMessageOutput[],
+  headings: ReadonlyMap<number, string> | null,
 ): RowContext {
   const { turns, resumes } = questionsAndAnswers(messages);
   const turnOfStep = new Map<number, Turn>();
@@ -125,7 +129,7 @@ function rowContext(
       const turn = turns[n];
       if (turn) turnOfStep.set(step.index, turn);
     });
-  return { steps, turnOfStep, resumes, starts: new Map() };
+  return { steps, turnOfStep, resumes, starts: new Map(), headings, sections: [] };
 }
 
 /** One event's rows, followed by its step's result and turn when it ends a known step. */
@@ -146,11 +150,22 @@ function eventRows(event: RunEventOutput, context: RowContext, rows: LogRow[]): 
       );
     }
   }
-  const tone = KIND_TONE[event.kind];
-  lines(event.text).forEach((line, i) => {
-    const text = event.kind === 'command' ? `${i === 0 ? '$' : ' '} ${line}` : line;
-    rows.push({ key: rowKey(event, i), text, tone: toneOf(event, tone) });
-  });
+  const heading =
+    event.kind === 'step_started' && context.starts.get(event.stepIndex) === 1
+      ? context.headings
+      : null;
+  if (heading) {
+    // The first marker of a step opens its section.
+    const key = rowKey(event, 0);
+    context.sections.push(key);
+    rows.push({ key, text: heading.get(event.stepIndex) ?? event.text, tone: 'section' });
+  } else {
+    const tone = KIND_TONE[event.kind];
+    lines(event.text).forEach((line, i) => {
+      const text = event.kind === 'command' ? `${i === 0 ? '$' : ' '} ${line}` : line;
+      rows.push({ key: rowKey(event, i), text, tone: toneOf(event, tone) });
+    });
+  }
   if (event.truncated) {
     rows.push({
       key: rowKey(event, 'cut'),
@@ -175,6 +190,7 @@ export class LogRowBuilder {
         events: readonly RunEventOutput[];
         steps: ReadonlyMap<number, RunStepOutput>;
         messages: readonly RunMessageOutput[];
+        headings: ReadonlyMap<number, string> | null;
         context: RowContext;
         /** How many events the rows cover. */
         count: number;
@@ -182,10 +198,20 @@ export class LogRowBuilder {
       }
     | undefined;
 
+  /** The keys of the section headings in the rows last built, in order. */
+  get sections(): readonly string[] {
+    return this.built?.context.sections ?? [];
+  }
+
+  /**
+   * `headings` (by step number) lays the log out in one section per Run step; `null` leaves the
+   * markers as plain rows. A new `headings` lays the rows out again.
+   */
   build(
     events: readonly RunEventOutput[],
     steps: ReadonlyMap<number, RunStepOutput>,
     messages: readonly RunMessageOutput[],
+    headings: ReadonlyMap<number, string> | null,
   ): readonly LogRow[] {
     const built = this.built;
     const grows =
@@ -193,6 +219,7 @@ export class LogRowBuilder {
       built.events === events &&
       built.steps === steps &&
       built.messages === messages &&
+      built.headings === headings &&
       built.count <= events.length;
     const base = grows
       ? built
@@ -200,7 +227,8 @@ export class LogRowBuilder {
           events,
           steps,
           messages,
-          context: rowContext(steps, messages),
+          headings,
+          context: rowContext(steps, messages, headings),
           count: 0,
           rows: [] as readonly LogRow[],
         };

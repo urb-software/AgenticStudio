@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LOG_ROW_HEIGHT, LogViewer, type LogRow } from '../log-viewer';
+import { LOG_ROW_HEIGHT, LogViewer, type LogRow, type LogViewerHandle } from '../log-viewer';
 
 // jsdom lays nothing out, so the viewer's height is stubbed (400px: 20 rows) and scroll
 // positions are set by hand.
@@ -131,6 +131,54 @@ describe('LogViewer', () => {
     await expect(container).toHaveNoAxeViolations();
     fireEvent.click(section);
     expect(screen.getByText('first')).toBeTruthy();
+  });
+
+  it('starts the sections it is told to collapsed, and keeps what the operator chose', () => {
+    const sections: LogRow[] = [
+      { key: 's1', text: 'Step one', tone: 'section' },
+      { key: 'a', text: 'inside one', tone: 'plain' },
+      { key: 's2', text: 'Step two', tone: 'section' },
+      { key: 'b', text: 'inside two', tone: 'plain' },
+    ];
+    const { rerender } = render(
+      <LogViewer label="Run log" rows={sections} collapsedByDefault={new Set(['s1'])} />,
+    );
+    const one = screen.getByRole('button', { name: /Step one/ });
+    expect(one.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('inside one')).toBeNull();
+
+    fireEvent.click(one);
+    expect(screen.getByText('inside one')).toBeTruthy();
+    // A later default does not close what the operator opened.
+    rerender(
+      <LogViewer label="Run log" rows={sections} collapsedByDefault={new Set(['s1', 's2'])} />,
+    );
+    expect(screen.getByText('inside one')).toBeTruthy();
+    expect(screen.queryByText('inside two')).toBeNull();
+  });
+
+  it('opens a collapsed section when it is asked to show its header', () => {
+    let handle: LogViewerHandle | null = null;
+    render(
+      <LogViewer
+        label="Run log"
+        ref={(value) => {
+          handle = value;
+        }}
+        rows={[
+          { key: 's1', text: 'Step one', tone: 'section' },
+          { key: 'a', text: 'inside one', tone: 'plain' },
+        ]}
+        collapsedByDefault={new Set(['s1'])}
+      />,
+    );
+    expect(screen.queryByText('inside one')).toBeNull();
+
+    act(() => {
+      expect(handle!.scrollToRow('s1')).toBe(true);
+    });
+
+    expect(screen.getByText('inside one')).toBeTruthy();
   });
 
   it('adds appended rows to the open section, also while it is collapsed (Issue #115)', () => {

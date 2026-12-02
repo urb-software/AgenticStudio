@@ -32,6 +32,9 @@ const TONE_CLASS: Record<LogTone, string> = {
   section: 'font-medium text-text-muted',
 };
 
+const NO_KEYS: ReadonlySet<string> = new Set();
+const NO_CHOICES: ReadonlyMap<string, boolean> = new Map();
+
 /** Every row is this tall (the design system's 20px code rows), so long logs can be windowed. */
 export const LOG_ROW_HEIGHT = 20;
 
@@ -124,6 +127,11 @@ type LogViewerProps = {
    * "The log is complete."), since the log itself is not a live region.
    */
   announcement?: string;
+  /**
+   * Sections (by their header's key) that start collapsed; the operator's own opening and closing
+   * is kept on top of it.
+   */
+  collapsedByDefault?: ReadonlySet<string>;
   className?: string;
 };
 
@@ -141,12 +149,22 @@ function LogViewer({
   emptyText,
   toolbarEnd,
   announcement = '',
+  collapsedByDefault = NO_KEYS,
   className,
 }: LogViewerProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const [following, setFollowing] = React.useState(true);
   const followingRef = React.useRef(true);
-  const [collapsed, setCollapsed] = React.useState<ReadonlySet<string>>(new Set());
+  // What the operator opened or closed (key to collapsed) wins over the starting state.
+  const [chosen, setChosen] = React.useState<ReadonlyMap<string, boolean>>(NO_CHOICES);
+  const collapsed = React.useMemo(() => {
+    const keys = new Set(collapsedByDefault);
+    for (const [key, closed] of chosen) {
+      if (closed) keys.add(key);
+      else keys.delete(key);
+    }
+    return keys;
+  }, [collapsedByDefault, chosen]);
 
   // Derived from the previous render's rows in view, so a live batch walks only its own rows.
   const [layout, setLayout] = React.useState<Visible>(() =>
@@ -157,11 +175,7 @@ function LogViewer({
   const visible = current.shown;
 
   const toggle = (key: string) =>
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+    setChosen((current) => new Map(current).set(key, !collapsed.has(key)));
 
   // TanStack Virtual returns functions the React Compiler cannot memoize; it skips this
   // component, which is what windowing needs.
@@ -203,6 +217,8 @@ function LogViewer({
         const element = scrollRef.current;
         const index = visible.findIndex((item) => item.row.key === key);
         if (!element || index === -1) return false;
+        // The header keeps its place when its own rows open.
+        if (collapsed.has(key)) toggle(key);
         // Fixed row heights: the row's offset is its index in view.
         setFollow(false);
         element.scrollTop = index * LOG_ROW_HEIGHT;
@@ -210,7 +226,8 @@ function LogViewer({
         return true;
       },
     }),
-    [visible],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `toggle` only sets state
+    [visible, collapsed],
   );
 
   const jumpToLatest = () => {

@@ -675,7 +675,10 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
       case 'events': {
         const after = Number(searchParams.get('after') ?? 0);
         const limit = Number(searchParams.get('limit') ?? 500);
-        const rest = (logs.get(id!) ?? []).filter((event) => event.seq > after);
+        const step = searchParams.get('step');
+        const rest = (logs.get(id!) ?? []).filter(
+          (event) => event.seq > after && (step === null || event.stepIndex === Number(step)),
+        );
         const events = rest.slice(0, limit);
         return json(200, rest.length > limit ? { events, next: events.at(-1)!.seq } : { events });
       }

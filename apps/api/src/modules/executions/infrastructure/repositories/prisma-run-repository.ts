@@ -20,6 +20,9 @@ import type {
   RunPhaseVerdict,
 } from '../../domain/value-objects/run-phase.js';
 import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
+import { isRunStepResultOutcome } from '../../domain/value-objects/run-step-result-outcome.js';
+import { StepBudget } from '../../domain/value-objects/step-budget.js';
+import type { StepPlacement } from '../../domain/repositories/run-repository.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
   RUN_CANCELLED_BY,
@@ -893,6 +896,31 @@ export class PrismaRunRepository implements RunRepository {
     return row ? toRun(row) : null;
   }
 
+  async findStepBudget(id: string): Promise<number | null> {
+    const row = await this.db.run.findUnique({
+      where: { id },
+      select: {
+        currentPhase: true,
+        limitMaxSteps: true,
+        limitMaxTotalSteps: true,
+        workflowName: true,
+        phases: { select: { position: true, stepsBeforePart: true } },
+      },
+    });
+    if (row === null) return null;
+    // The part's start is kept on the Phase the Run is in.
+    const current = row.phases.find((phase) => phase.position === row.currentPhase);
+    if (current === undefined) {
+      throw new Error(`The run ${id} has no phase at its current position ${row.currentPhase}`);
+    }
+    return StepBudget.of({
+      stepsBeforePart: current.stepsBeforePart,
+      maxSteps: row.limitMaxSteps,
+      maxTotalSteps: row.limitMaxTotalSteps,
+      inWorkflow: row.workflowName !== null,
+    }).limit;
+  }
+
   async exists(id: string): Promise<boolean> {
     if (!isRunId(id)) return false;
     return (await this.db.run.count({ where: { id } })) > 0;
@@ -1268,6 +1296,30 @@ export class PrismaRunRepository implements RunRepository {
         throw new Error(`Unexpected run step kind in the database: ${row.kind}`);
       }
       return { index: row.index, kind: row.kind, result: row.result, reportedAt: row.createdAt };
+    });
+  }
+
+  async listStepPlacements(runId: string): Promise<StepPlacement[]> {
+    const rows = await this.db.runStep.findMany({
+      where: { runId },
+      orderBy: { index: 'asc' },
+      select: {
+        index: true,
+        part: true,
+        round: true,
+        result: true,
+        phase: { select: { position: true } },
+      },
+    });
+    return rows.map((row) => {
+      const outcome = (row.result as { outcome?: unknown } | null)?.outcome;
+      return {
+        index: row.index,
+        position: row.phase.position,
+        part: row.part,
+        round: row.round,
+        reported: isRunStepResultOutcome(outcome) ? outcome : null,
+      };
     });
   }
 

@@ -37,6 +37,9 @@ import type { RunWorkflowData } from '../../value-objects/run-workflow.js';
 import { Task } from '../../value-objects/task.js';
 import type { PreparedFollowUp } from '../../entities/prepared-follow-up.js';
 import type { ReviewComments } from '../../entities/review-comments.js';
+import { isRunStepResultOutcome } from '../../value-objects/run-step-result-outcome.js';
+import { StepBudget } from '../../value-objects/step-budget.js';
+import type { StepPlacement } from '../run-repository.js';
 import type {
   LimitedRunView,
   RunRepository,
@@ -177,6 +180,21 @@ export class InMemoryRunRepository implements RunRepository {
   findById(id: string): Promise<Run | null> {
     const run = this.runs.find((candidate) => candidate.id === id);
     return Promise.resolve(run ? this.view(run) : null);
+  }
+
+  findStepBudget(id: string): Promise<number | null> {
+    const stored = this.runs.find((candidate) => candidate.id === id);
+    const run = stored ? this.view(stored) : null;
+    return Promise.resolve(
+      run === null
+        ? null
+        : StepBudget.of({
+            stepsBeforePart: run.progress.stepsBeforePart,
+            maxSteps: run.progress.limits.maxSteps,
+            maxTotalSteps: run.progress.limits.maxTotalSteps,
+            inWorkflow: run.workflow !== null,
+          }).limit,
+    );
   }
 
   exists(id: string): Promise<boolean> {
@@ -689,6 +707,24 @@ export class InMemoryRunRepository implements RunRepository {
           ...structuredClone(stored.step),
           reportedAt: new Date(Date.UTC(2026, 10, 15, 11, 0, stored.index)),
         })),
+    );
+  }
+
+  listStepPlacements(runId: string): Promise<StepPlacement[]> {
+    return Promise.resolve(
+      this.steps
+        .filter((stored) => stored.runId === runId)
+        .map((stored) => {
+          const { part = null, round = null } = this.stepParts.get(stored) ?? {};
+          const outcome = (stored.step.result as { outcome?: unknown } | null)?.outcome;
+          return {
+            index: stored.index,
+            position: this.stepPhases.get(stored) ?? 0,
+            part,
+            round,
+            reported: isRunStepResultOutcome(outcome) ? outcome : null,
+          };
+        }),
     );
   }
 

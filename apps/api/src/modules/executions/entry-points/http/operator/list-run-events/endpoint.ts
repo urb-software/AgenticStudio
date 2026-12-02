@@ -18,7 +18,7 @@ export class ListRunEventsEndpoint {
   @ApiOperation({ operationId: 'listRunEvents' })
   @ZodResponse({ status: 200, type: RunEventPageDto })
   @ApiProblemResponses({
-    400: 'Invalid after or limit',
+    400: 'Invalid after, limit or step',
     404: `Unknown run (${EXECUTIONS_PROBLEM_TYPES.runNotFound})`,
   })
   async list(@Param('runId') runId: string, @Query() query: ListRunEventsQueryDto) {
@@ -27,6 +27,7 @@ export class ListRunEventsEndpoint {
         runId,
         after: query.after,
         limit: query.limit,
+        ...(query.step === undefined ? {} : { step: query.step }),
       });
       return {
         events: page.events.map((event) =>

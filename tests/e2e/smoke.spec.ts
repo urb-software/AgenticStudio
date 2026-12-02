@@ -602,7 +602,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
 
   // The finished Run's stored log: its step, the commands and the step's result at its end.
   const runLog = main.getByRole('log', { name: 'Run log' });
-  await expect(runLog).toContainText('Run step 1 started');
+  await expect(runLog).toContainText('Run step 1 · default-claude-code · round 1');
   await expect(runLog).toContainText('$ fake-test --all');
   await expect(runLog).toContainText('Result: done');
   await expect(runLog).toContainText('✓ fake check');
@@ -2808,6 +2808,210 @@ test('a Run whose review sent work back: the timeline with its send-backs, in bo
   await expect(main.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true');
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolations(page);
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
+
+test('a Run step of a timeline entry: its duration, outcome and log, in both themes', async ({
+  page,
+}, testInfo) => {
+  const runId = '00000000-0000-4000-8000-0000000000c5';
+  const commit = EDITOR_SHA;
+  const secret = '••••••[redacted]';
+
+  await signIn(page);
+  await createAndOpenProject(page, `Run steps ${testInfo.project.name}`);
+  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1]!;
+
+  const used = {
+    inputTokens: 1000,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    estimatedCostUsd: 0.1,
+    complete: true,
+    costComplete: true,
+    pricesAsOf: '2026-12-01',
+  };
+  const agent = {
+    name: 'builder',
+    source: 'definitions',
+    commit,
+    provider: 'codex',
+    model: 'default',
+    skills: [],
+  };
+  const at = (clock: string) => `2026-12-01T${clock}.000Z`;
+  const run = {
+    id: runId,
+    projectId,
+    provider: 'codex',
+    agent,
+    workflowName: 'ship',
+    reviewNotPassed: false,
+    sendBacks: { used: 0, limit: 2 },
+    workflow: { name: 'ship', commit, items: [{ id: 'build', kind: 'work', agent: 'builder' }] },
+    phases: [
+      {
+        position: 0,
+        itemId: 'build',
+        kind: 'work',
+        state: 'done',
+        verdict: null,
+        findings: [],
+        summary: 'Added it.',
+        rounds: [{ round: 1, summary: 'Added it.', verdict: null, findings: [], usage: used }],
+        agent,
+        checkpointComment: null,
+        stepsUsed: 2,
+        usage: used,
+        parts: [
+          {
+            part: 0,
+            kind: 'first',
+            usage: used,
+            rounds: [{ round: 1, firstStep: 1, steps: 2, usage: used }],
+          },
+        ],
+      },
+    ],
+    runSteps: [
+      {
+        index: 1,
+        phase: 0,
+        part: 0,
+        round: 1,
+        startedAt: at('10:00:00'),
+        finishedAt: at('10:01:30'),
+        outcome: 'question',
+      },
+      {
+        index: 2,
+        phase: 0,
+        part: 0,
+        round: 1,
+        startedAt: at('10:13:30'),
+        finishedAt: at('10:16:12'),
+        outcome: 'done',
+      },
+    ],
+    task: 'Add a version',
+    state: 'succeeded',
+    startCommit: commit,
+    createdAt: '2026-12-01T09:59:00.000Z',
+    environmentFileSupplied: false,
+    limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+    steps: { used: 2, usedInPart: 2 },
+    followUps: 0,
+    usage: used,
+    messages: [
+      { role: 'operator', kind: 'task', text: 'Add a version', at: '2026-12-01T09:59:00.000Z' },
+    ],
+  };
+  const events = [
+    { seq: 1, at: at('10:00:00'), stepIndex: 1, kind: 'step_started', text: 'Run step 1 started' },
+    { seq: 2, at: at('10:00:05'), stepIndex: 1, kind: 'output', text: 'reading the code' },
+    {
+      seq: 3,
+      at: at('10:01:30'),
+      stepIndex: 1,
+      kind: 'step_finished',
+      text: 'Run step 1 finished',
+    },
+    { seq: 4, at: at('10:13:30'), stepIndex: 2, kind: 'step_started', text: 'Run step 2 started' },
+    {
+      seq: 5,
+      at: at('10:13:40'),
+      stepIndex: 2,
+      kind: 'output',
+      text: `TOKEN=${secret}`,
+      redacted: true,
+    },
+    {
+      seq: 6,
+      at: at('10:16:12'),
+      stepIndex: 2,
+      kind: 'step_finished',
+      text: 'Run step 2 finished',
+    },
+  ];
+  const answer = (body: unknown) => ({
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  const stepQueries: string[] = [];
+  await page.route(new RegExp(`/api/runs/${runId}$`), (route) => route.fulfill(answer(run)));
+  await page.route(new RegExp(`/api/runs/${runId}/events\\?`), (route) => {
+    const step = new URL(route.request().url()).searchParams.get('step');
+    if (step !== null) stepQueries.push(step);
+    route.fulfill(
+      answer({
+        events: events.filter((event) => step === null || event.stepIndex === Number(step)),
+      }),
+    );
+  });
+  await page.route(new RegExp(`/api/runs/${runId}/steps$`), (route) =>
+    route.fulfill(answer({ steps: [] })),
+  );
+  await page.route(new RegExp(`/api/runs/${runId}/diff\\?`), (route) =>
+    route.fulfill(
+      answer({
+        scope: 'run',
+        baseCommit: commit,
+        includesUnpushed: true,
+        truncated: false,
+        files: [],
+      }),
+    ),
+  );
+  const foreign = watchForeignRequests(page);
+
+  const main = page.getByRole('main', { name: 'Page content' });
+  await page.goto(`/executions/${runId}`);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
+    const timeline = main.getByRole('region', { name: 'Timeline of ship' });
+    const entry = timeline.getByTestId('run-timeline-entry');
+    // The entry's duration is the sum of its steps; the wait for the answer is apart.
+    await expect(entry.getByTestId('run-entry-duration')).toHaveText('4m 12s');
+    await expect(entry.getByTestId('run-entry-waited')).toHaveText('waited 12m 0s for an answer');
+    await entry.locator('h3').getByRole('button').click();
+    const steps = entry.getByTestId('run-step');
+    await expect(steps).toHaveCount(2);
+    await expect(steps.nth(0)).toContainText('Run step 1');
+    await expect(steps.nth(0)).toContainText('1m 30s');
+    await expect(steps.nth(0)).toContainText('Asked a Question');
+    await expect(steps.nth(0)).toContainText('Waited 12m 0s for an answer');
+    await expect(steps.nth(1)).toContainText('2m 42s');
+    await expect(steps.nth(1)).toContainText('Done');
+
+    // A step opens by keyboard and shows only its own, redacted, lines.
+    const second = steps.nth(1).getByRole('button', { name: /Run step 2/ });
+    await second.focus();
+    await page.keyboard.press('Enter');
+    await expect(second).toHaveAttribute('aria-expanded', 'true');
+    const stepLog = entry.getByRole('log', { name: 'Log of Run step 2' });
+    await expect(stepLog).toContainText(`TOKEN=${secret}`);
+    await expect(stepLog).not.toContainText('reading the code');
+    expect(stepQueries).toContain('2');
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
+
+    // The Log tab holds the same Run in one section per step, headed by Phase, round, time, outcome.
+    const runLog = main.getByRole('log', { name: 'Run log' });
+    await expect(
+      runLog.getByRole('button', {
+        name: /Run step 1 · build · round 1 · 1m 30s · Asked a Question/,
+      }),
+    ).toBeVisible();
+    await expect(
+      runLog.getByRole('button', { name: /Run step 2 · build · round 1 · 2m 42s · Done/ }),
+    ).toBeVisible();
+    await second.focus();
+    await page.keyboard.press('Enter');
+    await expect(second).toHaveAttribute('aria-expanded', 'false');
+  }
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });
 

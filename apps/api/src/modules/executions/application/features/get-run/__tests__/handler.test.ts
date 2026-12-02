@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
+import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
 import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { deliveredRun, T0 } from '../../../../domain/repositories/__tests__/delivered-run.js';
@@ -34,6 +35,7 @@ async function answerWith(
     settings,
     approvals,
     previews,
+    new InMemoryRunLog(runs),
   );
   return handler.execute({ runId: run.id });
 }

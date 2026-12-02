@@ -1,3 +1,4 @@
+import { StepBudget } from './step-budget.js';
 import { RunFailure } from './run-failure.js';
 import type { RunLimits } from './run-limits.js';
 
@@ -93,8 +94,18 @@ export class RunProgress {
     return this.stepCount >= this.limits.maxTotalSteps;
   }
 
+  /** The highest step number the current part may take. */
+  get stepBudget(): number {
+    return StepBudget.of({
+      stepsBeforePart: this.stepsBeforePart,
+      maxSteps: this.limits.maxSteps,
+      maxTotalSteps: this.limits.maxTotalSteps,
+      inWorkflow: false,
+    }).limit;
+  }
+
   allowsStep(index: number): boolean {
-    return index <= this.stepsBeforePart + this.limits.maxSteps;
+    return index <= this.stepBudget;
   }
 
   /** The Run's total allowance, which bounds a Workflow's Phases together. */

@@ -49,16 +49,8 @@ export class StopAtCheckpointEndpoint {
         runId,
         ...(parsed.data.checkpoint === undefined ? {} : { checkpoint: parsed.data.checkpoint }),
       });
-      const { run, followUp, merge, latestMergeApproval, integrationBranch, previewAfterMerge } =
-        await this.getRun.execute({ runId });
-      return toRunResponse(
-        run,
-        followUp,
-        merge,
-        latestMergeApproval,
-        integrationBranch,
-        previewAfterMerge,
-      );
+      const { run, ...extras } = await this.getRun.execute({ runId });
+      return toRunResponse(run, extras);
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();
       if (error instanceof RunNotAtCheckpointError) throw runNotAtCheckpoint();
