@@ -1,7 +1,7 @@
 import { LogCap } from '../../../domain/value-objects/log-cap.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
 import { LogAppendRule } from '../../../domain/value-objects/log-append-rule.js';
-import type { StepMarker } from '../../../domain/value-objects/run-step-timeline.js';
+import type { StepMarker } from '../../../domain/value-objects/step-marker.js';
 import type { RunLog } from '../run-log.js';
 import type { InMemoryRunRepository } from '../../../domain/repositories/__tests__/in-memory-run-repository.js';
 

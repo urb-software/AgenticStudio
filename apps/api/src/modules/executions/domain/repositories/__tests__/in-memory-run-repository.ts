@@ -37,7 +37,7 @@ import type { RunWorkflowData } from '../../value-objects/run-workflow.js';
 import { Task } from '../../value-objects/task.js';
 import type { PreparedFollowUp } from '../../entities/prepared-follow-up.js';
 import type { ReviewComments } from '../../entities/review-comments.js';
-import type { StepPlacement } from '../../value-objects/run-step-timeline.js';
+import type { StepPlacement } from '../run-repository.js';
 import type {
   LimitedRunView,
   RunRepository,

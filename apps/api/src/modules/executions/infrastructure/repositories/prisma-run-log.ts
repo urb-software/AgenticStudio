@@ -7,7 +7,7 @@ import { RUN_EVENT_KINDS, type RunEventKind } from '../../domain/value-objects/r
 import { LogCap } from '../../domain/value-objects/log-cap.js';
 import { LogAppendRule } from '../../domain/value-objects/log-append-rule.js';
 import type { RunLog } from '../../application/ports/run-log.js';
-import type { StepMarker } from '../../domain/value-objects/run-step-timeline.js';
+import type { StepMarker } from '../../domain/value-objects/step-marker.js';
 
 const EVENT_FIELDS = {
   seq: true,

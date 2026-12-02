@@ -29,10 +29,8 @@ import type { MergeUnavailableReason } from '../../../domain/value-objects/merge
 import { MergeAvailabilityRule } from '../../../domain/value-objects/merge-availability-rule.js';
 import { RunNotFoundError } from '../../../domain/errors/run-errors.js';
 import { RUN_LOG, type RunLog } from '../../ports/run-log.js';
-import {
-  RunStepTimeline,
-  type TimelineStep,
-} from '../../../domain/value-objects/run-step-timeline.js';
+import { RunStepTimeline } from '../../../domain/value-objects/run-step-timeline.js';
+import type { TimelineStep } from '../../../domain/value-objects/timeline-step.js';
 
 export interface GetRunInput {
   runId: string;

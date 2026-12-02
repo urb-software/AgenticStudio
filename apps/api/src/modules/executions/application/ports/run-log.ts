@@ -1,5 +1,5 @@
 import type { RunEvent } from '../../domain/value-objects/run-event.js';
-import type { StepMarker } from '../../domain/value-objects/run-step-timeline.js';
+import type { StepMarker } from '../../domain/value-objects/step-marker.js';
 
 export const RUN_LOG = Symbol('RUN_LOG');
 

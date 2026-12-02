@@ -8,7 +8,7 @@ import type { PhaseUsageView } from '../../../application/run-view.js';
 import type { MergeApprovalView } from '../../../application/merge-approval-view.js';
 import { mergeApprovalResponseSchema, toMergeApprovalResponse } from './merge-approval-response.js';
 import type { RunWaiting } from '../../../domain/value-objects/run-waiting.js';
-import type { TimelineStep } from '../../../domain/value-objects/run-step-timeline.js';
+import type { TimelineStep } from '../../../domain/value-objects/timeline-step.js';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 

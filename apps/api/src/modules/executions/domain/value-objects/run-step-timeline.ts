@@ -1,45 +1,8 @@
+import type { StepPlacement } from '../repositories/run-repository.js';
 import type { RunFailureCode } from './run-failure-code.js';
+import type { StepMarker } from './step-marker.js';
+import type { RunStepTimelineOutcome, TimelineStep } from './timeline-step.js';
 import type { RunState } from './run-state.js';
-
-export type RunStepTimelineOutcome =
-  | 'done'
-  | 'question'
-  | 'usage_limit'
-  | 'failed'
-  | 'timed_out'
-  | 'cancelled'
-  | 'working'
-  | 'not_recorded';
-
-/** A stored Run step: where it belongs and the outcome its result reported. */
-export interface StepPlacement {
-  index: number;
-  /** The position of the Phase the step was taken in. */
-  position: number;
-  /** `null` for a step stored before parts and rounds were recorded. */
-  part: number | null;
-  round: number | null;
-  /** The outcome of the stored result; `null` when it is not one of these. */
-  reported: 'done' | 'needs_input' | null;
-}
-
-/** A `step_started` or `step_finished` log event, in log order. */
-export interface StepMarker {
-  stepIndex: number;
-  kind: 'step_started' | 'step_finished';
-  at: Date;
-}
-
-export interface TimelineStep {
-  index: number;
-  /** Absent for a step with no stored row, which belongs to no Phase. */
-  phase?: number;
-  part?: number;
-  round?: number;
-  startedAt: Date | null;
-  finishedAt: Date | null;
-  outcome: RunStepTimelineOutcome;
-}
 
 interface Facts {
   run: { state: RunState; failureCode: RunFailureCode | null; limit: number };
@@ -85,9 +48,14 @@ export class RunStepTimeline {
         ...(row?.round == null ? {} : { round: row.round }),
         startedAt: attempt?.startedAt ?? null,
         finishedAt: attempt?.finishedAt ?? null,
-        outcome: row === undefined ? this.unstored(index === latest) : outcomeOf(row.reported),
+        outcome: row === undefined ? this.unstored(index === latest) : this.stored(row.reported),
       };
     });
+  }
+
+  private stored(reported: StepPlacement['reported']): RunStepTimelineOutcome {
+    if (reported === 'done') return 'done';
+    return reported === 'needs_input' ? 'question' : 'not_recorded';
   }
 
   /** A step with no row: still working, or ended by what ended the Run, or lost. */
@@ -99,9 +67,4 @@ export class RunStepTimeline {
     if (state === 'failed') return failureCode === 'usage_limit' ? 'usage_limit' : 'failed';
     return 'not_recorded';
   }
-}
-
-function outcomeOf(reported: StepPlacement['reported']): RunStepTimelineOutcome {
-  if (reported === 'done') return 'done';
-  return reported === 'needs_input' ? 'question' : 'not_recorded';
 }

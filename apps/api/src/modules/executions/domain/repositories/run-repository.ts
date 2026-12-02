@@ -5,7 +5,6 @@ import type { Run } from '../entities/run.js';
 import type { RunFailure } from '../value-objects/run-failure.js';
 import type { RunState } from '../value-objects/run-state.js';
 import type { RunStepKind } from '../value-objects/run-step-kind.js';
-import type { StepPlacement } from '../value-objects/run-step-timeline.js';
 
 export {
   RunNotHeldError,
@@ -48,6 +47,18 @@ export interface RunStepView {
   kind: RunStepKind;
   result: unknown;
   reportedAt: Date;
+}
+
+/** Where a stored Run step belongs, as the Run step list of a Run needs it. */
+export interface StepPlacement {
+  index: number;
+  /** The position of the Phase the step was taken in. */
+  position: number;
+  /** `null` for a step stored before parts and rounds were recorded. */
+  part: number | null;
+  round: number | null;
+  /** The outcome of the stored result; `null` when it is not one of these. */
+  reported: 'done' | 'needs_input' | null;
 }
 
 /** What the stored Run steps of one Run add up to. */

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { RunStepTimeline, type StepMarker, type StepPlacement } from '../run-step-timeline.js';
+import type { StepPlacement } from '../../repositories/run-repository.js';
+import { RunStepTimeline } from '../run-step-timeline.js';
+import type { StepMarker } from '../step-marker.js';
 
 const at = (minute: number, second = 0) => new Date(Date.UTC(2026, 11, 1, 10, minute, second));
 const started = (stepIndex: number, when: Date): StepMarker => ({

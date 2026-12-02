@@ -20,7 +20,7 @@ import type {
   RunPhaseVerdict,
 } from '../../domain/value-objects/run-phase.js';
 import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
-import type { StepPlacement } from '../../domain/value-objects/run-step-timeline.js';
+import type { StepPlacement } from '../../domain/repositories/run-repository.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
   RUN_CANCELLED_BY,
