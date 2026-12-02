@@ -279,6 +279,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
       const {
         messages: _messages,
         phases: _phases,
+        runSteps: _runSteps,
         workflow: _workflow,
         sendBacks: _sendBacks,
         followUp: _followUp,
@@ -287,6 +288,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         ...listed
       } = read;
       void _phases;
+      void _runSteps;
       void _workflow;
       void _sendBacks;
       void _messages;
