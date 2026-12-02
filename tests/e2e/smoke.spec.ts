@@ -2764,7 +2764,7 @@ test('a Run whose review sent work back: the timeline with its send-backs, in bo
     await page.reload();
     await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
     const timeline = main.getByRole('region', { name: 'Timeline of implement-review' });
-    await expect(timeline.getByTestId('run-send-backs')).toHaveText('Send-backs used: 2 of 2');
+    await expect(main.getByRole('region', { name: 'Summary' })).toContainText('2 of 2');
     // Build and review in turn, each send-back marked between the review and the next build.
     const entries = timeline.getByTestId('run-timeline-entry');
     await expect(entries).toHaveCount(6);

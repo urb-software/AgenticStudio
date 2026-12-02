@@ -208,6 +208,8 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         sendBacks: null,
         reviewNotPassed: false,
         runSteps: [],
+        // The first part's limit, as no step was taken before it.
+        stepBudget: LIMITS.maxSteps,
         // One Phase with that agent; the list leaves the Phases out.
         phases: [
           {
