@@ -910,8 +910,11 @@ export class PrismaRunRepository implements RunRepository {
     if (row === null) return null;
     // The part's start is kept on the Phase the Run is in.
     const current = row.phases.find((phase) => phase.position === row.currentPhase);
+    if (current === undefined) {
+      throw new Error(`The run ${id} has no phase at its current position ${row.currentPhase}`);
+    }
     return StepBudget.of({
-      stepsBeforePart: current?.stepsBeforePart ?? 0,
+      stepsBeforePart: current.stepsBeforePart,
       maxSteps: row.limitMaxSteps,
       maxTotalSteps: row.limitMaxTotalSteps,
       inWorkflow: row.workflowName !== null,

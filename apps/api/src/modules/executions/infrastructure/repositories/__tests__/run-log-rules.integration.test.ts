@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories/run-repository.js';
 import { RUN_LOG, type RunLog } from '../../../application/ports/run-log.js';
 import { LogAppendRule } from '../../../domain/value-objects/log-append-rule.js';
 import {
@@ -103,4 +104,58 @@ describe('the log store follows the rule of the domain (PostgreSQL + Redis via T
       });
     }
   }
+
+  describe('the step budget read', () => {
+    const runs = () => app.get<RunRepository>(RUN_REPOSITORY);
+    async function createRun(stepsBeforePart: number, currentPhase = 0) {
+      const projectName = `Shop ${randomUUID()}`;
+      const [project] = await db().$queryRaw<{ id: string }[]>`
+        INSERT INTO projects (name, name_normalized)
+        VALUES (${projectName}, ${projectName.toLowerCase()}) RETURNING id`;
+      return db().run.create({
+        data: {
+          projectId: project!.id,
+          provider: 'codex',
+          currentPhase,
+          state: 'queued',
+          phases: {
+            create: {
+              position: 0,
+              stepsBeforePart,
+              agentName: 'default-codex',
+              agentSource: 'built_in',
+              agentProvider: 'codex',
+              agentModel: 'default',
+              agentInstructions: '',
+            },
+          },
+          task: 'Add a health check',
+          startCommit: 'a'.repeat(40),
+          remoteUrl: 'https://git.example.test/acme/shop.git',
+          integrationBranch: 'dev',
+          limitStepMinutes: 60,
+          limitMaxSteps: 5,
+          limitWaitingDays: 14,
+        },
+      });
+    }
+
+    it('is the part’s start plus its limit for a Run in a Follow-up, as the Run itself says', async () => {
+      const created = await createRun(7);
+
+      expect(await runs().findStepBudget(created.id)).toBe(12);
+      expect(await runs().findStepBudget(created.id)).toBe(
+        (await runs().findById(created.id))!.stepBudget,
+      );
+    });
+
+    it('is null for no Run, and throws like the Run load when the current Phase is missing', async () => {
+      expect(await runs().findStepBudget(randomUUID())).toBeNull();
+
+      const broken = await createRun(0, 3);
+
+      await expect(runs().findStepBudget(broken.id)).rejects.toThrow(/no phase at its current/);
+      await expect(runs().findById(broken.id)).rejects.toThrow(/no phase at its current/);
+    });
+  });
 });

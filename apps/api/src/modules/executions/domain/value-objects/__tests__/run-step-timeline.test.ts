@@ -166,6 +166,16 @@ describe('RunStepTimeline', () => {
     expect(open[0]!.durationMs).toBeNull();
   });
 
+  it('never gives a negative duration for a finish the worker clock put before its start', () => {
+    const [step] = RunStepTimeline.of({
+      run: { state: 'succeeded', failureCode: null, limit: 20 },
+      placements: [placed(1, 0, 0, 1)],
+      markers: [started(1, at(10)), finished(1, at(5)), started(1, at(30)), finished(1, at(32))],
+    }).steps();
+
+    expect(step!.durationMs).toBe(2 * 60_000);
+  });
+
   it('ignores a step number outside 1 to the limit, so it cannot push out a real step', () => {
     const steps = RunStepTimeline.of({
       run: { state: 'running', failureCode: null, limit: 3 },

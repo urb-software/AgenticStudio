@@ -90,7 +90,10 @@ export class RunStepTimeline {
         durationMs:
           closed.length === 0
             ? null
-            : closed.reduce((sum, a) => sum + (a.finishedAt!.getTime() - a.startedAt.getTime()), 0),
+            : closed.reduce(
+                (sum, a) => sum + Math.max(0, a.finishedAt!.getTime() - a.startedAt.getTime()),
+                0,
+              ),
         outcome: row === undefined ? this.unstored(index === latest) : this.stored(row.reported),
       };
     });
