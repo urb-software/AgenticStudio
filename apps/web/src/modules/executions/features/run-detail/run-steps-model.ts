@@ -1,0 +1,103 @@
+import type { RunOutput, RunStepSummaryOutput } from '../../../../platform/api';
+import { formatDuration } from '@/shared/lib/duration';
+import type { TimelineEntry } from './run-timeline-model';
+
+export type RunStepFacts = RunStepSummaryOutput;
+
+/** What the operator reads for a Run step's outcome. */
+export const STEP_OUTCOME_WORD: Record<RunStepFacts['outcome'], string> = {
+  done: 'Done',
+  question: 'Asked a Question',
+  usage_limit: 'Usage limit',
+  failed: 'Failed',
+  timed_out: 'Timed out',
+  cancelled: 'Cancelled',
+  working: 'Working',
+  not_recorded: 'Not recorded',
+};
+
+/**
+ * The Run steps of an entry, in order. A step with no row (no Phase) belongs to no entry; a Run
+ * that keeps no part and round numbers matches by Phase alone.
+ */
+export function stepsOfEntry(run: RunOutput, entry: TimelineEntry): RunStepFacts[] {
+  const tracked = run.usage !== null;
+  return (run.runSteps ?? []).filter(
+    (step) =>
+      step.phase === entry.position &&
+      (!tracked || (step.part === entry.part && step.round === entry.round)),
+  );
+}
+
+/** Milliseconds a step took; `null` when a time is missing. A working step counts to `now`. */
+export function stepMillis(step: RunStepFacts, now: number): number | null {
+  if (step.startedAt === null) return null;
+  const started = Date.parse(step.startedAt);
+  if (step.outcome === 'working') return Math.max(0, now - started);
+  return step.finishedAt === null ? null : Math.max(0, Date.parse(step.finishedAt) - started);
+}
+
+/** `4m 12s`, `40s so far` while working, `not recorded` when a time is missing. */
+export function stepDurationText(step: RunStepFacts, now: number): string {
+  const millis = stepMillis(step, now);
+  if (millis === null) return 'not recorded';
+  return step.outcome === 'working' ? `${formatDuration(millis)} so far` : formatDuration(millis);
+}
+
+/** The heading shows a working step as the word alone, so the heading never changes by itself. */
+function headingDuration(step: RunStepFacts): string {
+  return step.outcome === 'working' ? 'working' : stepDurationText(step, 0);
+}
+
+/** How long the Run waited for the operator after step `i` asked a Question; `null` if not known. */
+export function waitedAfter(steps: readonly RunStepFacts[], i: number): number | null {
+  const step = steps[i]!;
+  const next = steps[i + 1];
+  if (step.outcome !== 'question' || !next) return null;
+  if (step.finishedAt === null || next.startedAt === null) return null;
+  return Math.max(0, Date.parse(next.startedAt) - Date.parse(step.finishedAt));
+}
+
+/** What an entry's line shows: the sum of its steps, and the time the operator kept it waiting. */
+export function entryTiming(steps: readonly RunStepFacts[], now: number) {
+  let known = 0;
+  let total = 0;
+  let waited = 0;
+  steps.forEach((step, i) => {
+    const millis = stepMillis(step, now);
+    if (millis !== null) {
+      known += 1;
+      total += millis;
+    }
+    waited += waitedAfter(steps, i) ?? 0;
+  });
+  return {
+    /** `null` when no step has a duration. */
+    totalMillis: known === 0 ? null : total,
+    working: steps.some((step) => step.outcome === 'working'),
+    waitedMillis: waited,
+  };
+}
+
+/** The heading of each Run step's section in the Log tab, by the step's number. */
+export function headingsOf(run: RunOutput): Map<number, string> {
+  const phases = run.phases ?? [];
+  return new Map(
+    (run.runSteps ?? []).map((step) => {
+      const phase = step.phase === undefined ? undefined : phases[step.phase];
+      const where = [
+        ...(phase === undefined ? [] : [phase.itemId ?? phase.agent.name]),
+        ...(phase === undefined || step.round === undefined ? [] : [`round ${step.round}`]),
+      ];
+      return [
+        step.index,
+        [
+          `Run step ${step.index}`,
+          ...where,
+          headingDuration(step),
+          STEP_OUTCOME_WORD[step.outcome],
+        ].join(' · '),
+      ];
+    }),
+  );
+}

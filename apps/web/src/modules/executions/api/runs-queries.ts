@@ -10,6 +10,7 @@ import {
   ApiError,
   type RefreshPullRequestRequest,
   type RunDiffOutput,
+  type RunEventOutput,
   type RunOutput,
   type RunsSummaryOutput,
   type RunStepListOutput,
@@ -487,6 +488,36 @@ export function useRunSteps(runId: string) {
     queryKey: runStepsKey(runId),
     queryFn: () => api.listRunSteps(runId),
     select: stepsByIndex,
+  });
+}
+
+/** Reads the Run again, e.g. when the live log shows a step has finished. */
+export function useRefreshRun(runId: string) {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: runKey(runId) });
+}
+
+/** Events read per page of one Run step's log (the API's largest page). */
+const STEP_LOG_PAGE = 1000;
+
+/**
+ * The stored log of one finished Run step, read once with `step=` and kept: it never changes
+ * again. A step that is working is read from the page's live log instead (`enabled` false).
+ */
+export function useRunStepLog(runId: string, step: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['runs', 'step-log', runId, step] as const,
+    queryFn: async () => {
+      const events: RunEventOutput[] = [];
+      for (;;) {
+        const page = await api.listRunEvents(runId, events.at(-1)?.seq ?? 0, STEP_LOG_PAGE, step);
+        events.push(...page.events);
+        if (page.next === undefined) return events;
+      }
+    },
+    enabled,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
   });
 }
 

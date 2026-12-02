@@ -13,11 +13,14 @@ import type {
   RunStepOutput,
 } from '../../../../platform/api';
 import { useRefreshRunSteps, useRunSteps } from '../../api/runs-queries';
-import { FINAL_STATES } from '../../components/run-states';
+import { UNDER_WAY_STATES } from '../../components/run-states';
+import { headingsOf } from '../run-detail/run-steps-model';
 import { LogRowBuilder, stepStartRowKey } from './log-rows';
-import { type RunLogStatus, useRunLog } from './use-run-log';
+import { useRunLogSource } from './run-log-source';
+import type { RunLogStatus } from './use-run-log';
 
 const NO_STEPS: ReadonlyMap<number, RunStepOutput> = new Map();
+const NO_KEYS: ReadonlySet<string> = new Set();
 const NO_MESSAGES: readonly RunMessageOutput[] = [];
 
 /** What a screen reader hears when the live log starts and ends (the log is not a live region). */
@@ -51,9 +54,7 @@ export interface RunLogHandle {
 export function RunLog({ run, ref }: { run: RunOutput; ref?: Ref<RunLogHandle> }) {
   const refreshSteps = useRefreshRunSteps(run.id);
   const { data: steps } = useRunSteps(run.id);
-  const log = useRunLog(run.id, !FINAL_STATES.includes(run.state), {
-    onResultsMayChange: () => void refreshSteps(),
-  });
+  const log = useRunLogSource();
   // The worker sends a step's end marker before it reports the step's result, and then a
   // new state (e.g. waiting for the operator, whose stream does not end): read the results
   // again whenever the polled state changes.
@@ -70,11 +71,25 @@ export function RunLog({ run, ref }: { run: RunOutput; ref?: Ref<RunLogHandle> }
   const { events, version } = log;
   // Appends each live batch's rows instead of rebuilding them all.
   const [builder] = useState(() => new LogRowBuilder());
+  // The sections' headings come with the Run; the same words give the same map, so the rows are
+  // not laid out again for every poll.
+  const headingMap = headingsOf(run);
+  const headingKey = JSON.stringify([...headingMap]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `headingKey` says the map changed
+  const headings = useMemo(() => headingMap, [headingKey]);
   const rows = useMemo(
-    () => builder.build(events, steps ?? NO_STEPS, run.messages ?? NO_MESSAGES),
+    () => builder.build(events, steps ?? NO_STEPS, run.messages ?? NO_MESSAGES, headings),
     // `events` grows in place; `version` says it did.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [builder, events, version, steps, run.messages],
+    [builder, events, version, steps, run.messages, headings],
+  );
+  // While the Run works only its newest section is open: the rest is a click away.
+  const working = UNDER_WAY_STATES.includes(run.state);
+  const sectionCount = builder.sections.length;
+  const collapsedByDefault = useMemo(
+    () => (working ? new Set(builder.sections.slice(0, -1)) : NO_KEYS),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the sections grow in place
+    [builder, working, sectionCount],
   );
 
   const viewer = useRef<LogViewerHandle>(null);
@@ -119,6 +134,7 @@ export function RunLog({ run, ref }: { run: RunOutput; ref?: Ref<RunLogHandle> }
           emptyText={log.status === 'error' ? undefined : emptyText(log.status, run)}
           toolbarEnd={<LogNote status={log.status} events={log.events} />}
           announcement={announcement}
+          collapsedByDefault={collapsedByDefault}
         />
       </CardContent>
     </Card>

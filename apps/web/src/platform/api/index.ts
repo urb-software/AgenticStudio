@@ -156,6 +156,7 @@ export type {
   RunsSummaryOutput,
   RunStepListOutput,
   RunStepOutput,
+  RunStepSummaryOutput,
   SavePreviewSettingsRequest,
   SavePreviewSettingsResponseOutput,
   SessionResponseOutput,
@@ -541,9 +542,22 @@ export const api = {
   /** The Run's loaded Review comments and the state of the latest load. */
   getRunReviewComments: (runId: string): Promise<ReviewCommentsOutput> =>
     unwrap(sdk.getRunReviewComments({ path: { runId } })),
-  /** One page of a Run's stored log: the events after `after`; `next` while more follow. */
-  listRunEvents: (runId: string, after: number, limit: number): Promise<RunEventPageOutput> =>
-    unwrap(sdk.listRunEvents({ path: { runId }, query: { after, limit } })),
+  /**
+   * One page of a Run's stored log: the events after `after`; `next` while more follow. With
+   * `step`, only that Run step's events.
+   */
+  listRunEvents: (
+    runId: string,
+    after: number,
+    limit: number,
+    step?: number,
+  ): Promise<RunEventPageOutput> =>
+    unwrap(
+      sdk.listRunEvents({
+        path: { runId },
+        query: { after, limit, ...(step === undefined ? {} : { step }) },
+      }),
+    ),
   /** The structured result of each reported Run step. */
   listRunSteps: (runId: string): Promise<RunStepListOutput> =>
     unwrap(sdk.listRunSteps({ path: { runId } })),

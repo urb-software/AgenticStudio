@@ -40,6 +40,7 @@ import { CancelRunDialog } from '../cancel-run/cancel-run-dialog';
 import { NewRunDialog } from '../new-run/new-run-dialog';
 import { type FocusedFile, RunChanges } from '../run-changes/run-changes';
 import { RunLog, type RunLogHandle } from '../run-log/run-log';
+import { RunLogSource } from '../run-log/run-log-source';
 import { RunMergeReview } from '../run-merge-review/run-merge-review';
 import { RunUsageFacts } from '../../components/run-usage';
 import { AnswerQuestion, RunConversation } from './run-conversation';
@@ -392,171 +393,178 @@ export function RunDetail({ runId }: { runId: string }) {
       : undefined;
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex min-w-0 flex-col items-start gap-3 md:flex-row md:justify-between">
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className="m-0 min-w-0 text-page-title font-semibold tracking-[-0.015em] break-words">
-              {taskSummary(run.task)}
-            </h1>
-            <StatusPill status={view.pill}>{view.label}</StatusPill>
+    <RunLogSource
+      runId={run.id}
+      generation={run.followUps}
+      live={!FINAL_STATES.includes(run.state)}
+    >
+      <div className="flex flex-col gap-5">
+        <header className="flex min-w-0 flex-col items-start gap-3 md:flex-row md:justify-between">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className="m-0 min-w-0 text-page-title font-semibold tracking-[-0.015em] break-words">
+                {taskSummary(run.task)}
+              </h1>
+              <StatusPill status={view.pill}>{view.label}</StatusPill>
+            </div>
+            <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-text-muted">
+              <span className="font-mono" title={run.id}>
+                {run.id.slice(0, 8)}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <FolderIcon aria-hidden="true" className="size-3.5" />
+                <ProjectLink projectId={run.projectId} />
+              </span>
+            </p>
           </div>
-          <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-text-muted">
-            <span className="font-mono" title={run.id}>
-              {run.id.slice(0, 8)}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <FolderIcon aria-hidden="true" className="size-3.5" />
-              <ProjectLink projectId={run.projectId} />
-            </span>
-          </p>
-        </div>
-        <RunActions run={run} />
-      </header>
+          <RunActions run={run} />
+        </header>
 
-      {isError ? (
-        <StaleBanner what="the run" retrying={isRefetching} onRetry={() => void refetch()} />
-      ) : null}
-      {run.question && run.state === 'waiting_for_operator' ? (
-        <AnswerQuestion run={run} question={run.question} />
-      ) : null}
-      {run.waiting?.reason === 'checkpoint' &&
-      run.waiting.checkpoint &&
-      run.state === 'waiting_for_operator' ? (
-        <RunCheckpoint
-          run={run}
-          checkpoint={run.waiting.checkpoint}
-          onShowChanges={() => setTab('changes')}
-        />
-      ) : null}
-      {run.state === 'queued' ? <QueuedReason run={run} /> : null}
-      {run.failure ? <Failure failure={run.failure} /> : null}
-      {run.resumable ? <ResumeRun run={run} /> : null}
-      <Stopped run={run} />
-      <RunDelivery run={run} />
-      {run.pullRequest ? <RunPullRequest run={run} pullRequest={run.pullRequest} /> : null}
-      {FINAL_STATES.includes(run.state) && run.followUp ? (
-        <RunFollowUp run={run} followUp={run.followUp} />
-      ) : null}
+        {isError ? (
+          <StaleBanner what="the run" retrying={isRefetching} onRetry={() => void refetch()} />
+        ) : null}
+        {run.question && run.state === 'waiting_for_operator' ? (
+          <AnswerQuestion run={run} question={run.question} />
+        ) : null}
+        {run.waiting?.reason === 'checkpoint' &&
+        run.waiting.checkpoint &&
+        run.state === 'waiting_for_operator' ? (
+          <RunCheckpoint
+            run={run}
+            checkpoint={run.waiting.checkpoint}
+            onShowChanges={() => setTab('changes')}
+          />
+        ) : null}
+        {run.state === 'queued' ? <QueuedReason run={run} /> : null}
+        {run.failure ? <Failure failure={run.failure} /> : null}
+        {run.resumable ? <ResumeRun run={run} /> : null}
+        <Stopped run={run} />
+        <RunDelivery run={run} />
+        {run.pullRequest ? <RunPullRequest run={run} pullRequest={run.pullRequest} /> : null}
+        {FINAL_STATES.includes(run.state) && run.followUp ? (
+          <RunFollowUp run={run} followUp={run.followUp} />
+        ) : null}
 
-      {run.workflow ? <RunTimeline run={run} onShowFile={showFile} /> : null}
+        {run.workflow ? <RunTimeline run={run} onShowFile={showFile} /> : null}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
-        {/* Once the agent asked, the Task leads the conversation. */}
-        {run.messages && run.messages.length > 1 ? (
-          <RunConversation runId={run.id} messages={run.messages} onShowStep={showStep} />
-        ) : (
-          <Card aria-labelledby="run-task-title">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_1fr]">
+          {/* Once the agent asked, the Task leads the conversation. */}
+          {run.messages && run.messages.length > 1 ? (
+            <RunConversation runId={run.id} messages={run.messages} onShowStep={showStep} />
+          ) : (
+            <Card aria-labelledby="run-task-title">
+              <CardHeader>
+                <CardTitle id="run-task-title">Task</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="m-0 break-words whitespace-pre-wrap">{run.task}</p>
+              </CardContent>
+            </Card>
+          )}
+          <Card aria-labelledby="run-facts-title">
             <CardHeader>
-              <CardTitle id="run-task-title">Task</CardTitle>
+              <CardTitle id="run-facts-title">Details</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="m-0 break-words whitespace-pre-wrap">{run.task}</p>
-            </CardContent>
-          </Card>
-        )}
-        <Card aria-labelledby="run-facts-title">
-          <CardHeader>
-            <CardTitle id="run-facts-title">Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="m-0 flex flex-col gap-3.5">
-              {run.workflow ? (
-                <Fact term="Workflow">
-                  <span className="font-mono text-code break-all">{run.workflow.name}</span>
+              <dl className="m-0 flex flex-col gap-3.5">
+                {run.workflow ? (
+                  <Fact term="Workflow">
+                    <span className="font-mono text-code break-all">{run.workflow.name}</span>
+                    <span className="block text-small text-text-muted">
+                      At commit {run.workflow.commit.slice(0, 8)}
+                    </span>
+                  </Fact>
+                ) : null}
+                <Fact term="Agent">
+                  <span className="font-mono text-code break-all">{run.agent.name}</span>
                   <span className="block text-small text-text-muted">
-                    At commit {run.workflow.commit.slice(0, 8)}
+                    {run.agent.source === 'built_in'
+                      ? 'Built in'
+                      : 'From the definitions Repository'}
                   </span>
                 </Fact>
-              ) : null}
-              <Fact term="Agent">
-                <span className="font-mono text-code break-all">{run.agent.name}</span>
-                <span className="block text-small text-text-muted">
-                  {run.agent.source === 'built_in' ? 'Built in' : 'From the definitions Repository'}
-                </span>
-              </Fact>
-              {run.agent.commit ? (
-                <Fact term="Agent commit">
-                  <code className="font-mono text-code text-text" title={run.agent.commit}>
-                    {run.agent.commit.slice(0, 8)}
-                  </code>
+                {run.agent.commit ? (
+                  <Fact term="Agent commit">
+                    <code className="font-mono text-code text-text" title={run.agent.commit}>
+                      {run.agent.commit.slice(0, 8)}
+                    </code>
+                  </Fact>
+                ) : null}
+                <Fact term="Provider">{PROVIDER_LABEL[run.provider]}</Fact>
+                <Fact term="Model">
+                  <span className="font-mono text-code break-all">{run.agent.model}</span>
                 </Fact>
-              ) : null}
-              <Fact term="Provider">{PROVIDER_LABEL[run.provider]}</Fact>
-              <Fact term="Model">
-                <span className="font-mono text-code break-all">{run.agent.model}</span>
-              </Fact>
-              <Fact term="Agent instructions">
-                {run.agent.instructions ? (
-                  <RunAgentInstructions instructions={run.agent.instructions} />
-                ) : (
-                  <span className="text-text-dim">None</span>
-                )}
-              </Fact>
-              <Fact term="Skills">
-                <RunSkills skills={run.agent.skills} />
-              </Fact>
-              {run.provider === 'codex' ? <CodexFacts /> : null}
-              <Fact term="Start commit">
-                <span className="font-mono text-code break-all">{run.startCommit}</span>
-              </Fact>
-              {run.runBranch ? (
-                <Fact term="Run branch">
-                  <span className="font-mono text-code break-all">{run.runBranch}</span>
+                <Fact term="Agent instructions">
+                  {run.agent.instructions ? (
+                    <RunAgentInstructions instructions={run.agent.instructions} />
+                  ) : (
+                    <span className="text-text-dim">None</span>
+                  )}
                 </Fact>
-              ) : null}
-              <Fact term="Environment file">
-                <EnvironmentFileFact run={run} />
-              </Fact>
-              <Fact term="Created">
-                <When iso={run.createdAt} />
-              </Fact>
-              <Fact term="Started">
-                <When iso={run.startedAt} />
-              </Fact>
-              <Fact term="Finished">
-                <When iso={run.finishedAt} />
-              </Fact>
-              {duration ? (
-                <Fact term="Duration">
-                  <span className="font-mono text-code tabular-nums">{duration}</span>
+                <Fact term="Skills">
+                  <RunSkills skills={run.agent.skills} />
                 </Fact>
-              ) : null}
-              <Fact term="Run steps">
-                <span className="tabular-nums">{stepsText(run)}</span>
-              </Fact>
-              <RunUsageFacts usage={run.usage} />
-              <Fact term="Limits">{limitsText(run.limits)}</Fact>
-            </dl>
-          </CardContent>
-        </Card>
+                {run.provider === 'codex' ? <CodexFacts /> : null}
+                <Fact term="Start commit">
+                  <span className="font-mono text-code break-all">{run.startCommit}</span>
+                </Fact>
+                {run.runBranch ? (
+                  <Fact term="Run branch">
+                    <span className="font-mono text-code break-all">{run.runBranch}</span>
+                  </Fact>
+                ) : null}
+                <Fact term="Environment file">
+                  <EnvironmentFileFact run={run} />
+                </Fact>
+                <Fact term="Created">
+                  <When iso={run.createdAt} />
+                </Fact>
+                <Fact term="Started">
+                  <When iso={run.startedAt} />
+                </Fact>
+                <Fact term="Finished">
+                  <When iso={run.finishedAt} />
+                </Fact>
+                {duration ? (
+                  <Fact term="Duration">
+                    <span className="font-mono text-code tabular-nums">{duration}</span>
+                  </Fact>
+                ) : null}
+                <Fact term="Run steps">
+                  <span className="tabular-nums">{stepsText(run)}</span>
+                </Fact>
+                <RunUsageFacts usage={run.usage} />
+                <Fact term="Limits">{limitsText(run.limits)}</Fact>
+              </dl>
+            </CardContent>
+          </Card>
+        </div>
+
+        <RunCommits run={run} />
+
+        <Tabs
+          items={RUN_TABS}
+          label="Run"
+          value={tab}
+          onChange={(value) => setTab(value === 'changes' ? 'changes' : 'log')}
+        >
+          {/* Kept mounted while hidden: the live log keeps its stream and its place. */}
+          <TabPanel value="log" forceMount>
+            <RunLog ref={log} run={run} />
+          </TabPanel>
+          <TabPanel value="changes">
+            <div className="flex min-w-0 flex-col gap-8">
+              <RunMergeReview run={run} />
+              <section aria-labelledby="run-diff-title" className="flex min-w-0 flex-col gap-3">
+                <h2 id="run-diff-title" className="m-0 text-body font-semibold text-text">
+                  Run diff, reported by the agent worker
+                </h2>
+                <RunChanges key={`${run.id}-${run.followUps}`} run={run} focus={focusedFile} />
+              </section>
+            </div>
+          </TabPanel>
+        </Tabs>
       </div>
-
-      <RunCommits run={run} />
-
-      <Tabs
-        items={RUN_TABS}
-        label="Run"
-        value={tab}
-        onChange={(value) => setTab(value === 'changes' ? 'changes' : 'log')}
-      >
-        {/* Kept mounted while hidden: the live log keeps its stream and its place. */}
-        <TabPanel value="log" forceMount>
-          {/* A Follow-up reopens a finished Run, so its log opens again, live. */}
-          <RunLog key={`${run.id}-${run.followUps}`} ref={log} run={run} />
-        </TabPanel>
-        <TabPanel value="changes">
-          <div className="flex min-w-0 flex-col gap-8">
-            <RunMergeReview run={run} />
-            <section aria-labelledby="run-diff-title" className="flex min-w-0 flex-col gap-3">
-              <h2 id="run-diff-title" className="m-0 text-body font-semibold text-text">
-                Run diff, reported by the agent worker
-              </h2>
-              <RunChanges key={`${run.id}-${run.followUps}`} run={run} focus={focusedFile} />
-            </section>
-          </div>
-        </TabPanel>
-      </Tabs>
-    </div>
+    </RunLogSource>
   );
 }

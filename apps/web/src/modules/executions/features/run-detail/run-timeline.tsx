@@ -1,16 +1,21 @@
 'use client';
 
 import {
+  BanIcon,
   CheckIcon,
   ChevronRightIcon,
   CircleDashedIcon,
   CornerDownRightIcon,
   FlagIcon,
+  GaugeIcon,
   LoaderCircleIcon,
+  MessageCircleQuestionMarkIcon,
+  TimerOffIcon,
   Undo2Icon,
   XIcon,
 } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
+import { formatDuration } from '@/shared/lib/duration';
 import { StatusPill } from '@/shared/components/status-pill';
 import { cn } from '@/shared/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
@@ -18,6 +23,15 @@ import type { RunOutput } from '../../../../platform/api';
 import { PhaseUsageLine } from '../../components/phase-usage';
 import { PROVIDER_LABEL } from '../../components/run-presentation';
 import { FindingItem } from './finding-item';
+import { RunStepLog } from './run-step-log';
+import {
+  entryTiming,
+  STEP_OUTCOME_WORD,
+  stepDurationText,
+  stepsOfEntry,
+  waitedAfter,
+  type RunStepFacts,
+} from './run-steps-model';
 import {
   buildTimeline,
   entryOpenedByDefault,
@@ -93,13 +107,119 @@ function Label({ children }: { children: ReactNode }) {
   return <h4 className="m-0 text-caption font-medium text-text-dim">{children}</h4>;
 }
 
+const STEP_ICON: Record<RunStepFacts['outcome'], typeof CheckIcon> = {
+  done: CheckIcon,
+  question: MessageCircleQuestionMarkIcon,
+  usage_limit: GaugeIcon,
+  failed: XIcon,
+  timed_out: TimerOffIcon,
+  cancelled: BanIcon,
+  working: LoaderCircleIcon,
+  not_recorded: CircleDashedIcon,
+};
+
+/** The seconds tick only while a Run step works, so a finished Run re-renders nothing. */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+function RunStepRow({
+  run,
+  step,
+  waited,
+  now,
+}: {
+  run: RunOutput;
+  step: RunStepFacts;
+  waited: number | null;
+  now: number;
+}) {
+  const [opened, setOpened] = useState(false);
+  const bodyId = useId();
+  const Icon = STEP_ICON[step.outcome];
+  return (
+    <li data-testid="run-step" className="flex min-w-0 flex-col gap-1.5">
+      <button
+        type="button"
+        aria-expanded={opened}
+        aria-controls={opened ? bodyId : undefined}
+        onClick={() => setOpened(!opened)}
+        className="flex w-full min-w-0 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-sm border-0 bg-transparent p-0 text-left text-small text-text hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+      >
+        <ChevronRightIcon
+          aria-hidden="true"
+          className={cn(
+            'size-4 shrink-0 text-text-dim transition-transform',
+            opened && 'rotate-90',
+          )}
+        />
+        <span className="font-medium">Run step {step.index}</span>
+        <span className="text-text-muted tabular-nums">{stepDurationText(step, now)}</span>
+        <span className="inline-flex items-center gap-1.5 text-text-muted">
+          <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+          {STEP_OUTCOME_WORD[step.outcome]}
+        </span>
+      </button>
+      {waited === null ? null : (
+        <p className="m-0 pl-7 text-small text-text-muted">
+          Waited {formatDuration(waited)} for an answer
+        </p>
+      )}
+      {opened ? (
+        <div id={bodyId} className="min-w-0 pl-7">
+          <RunStepLog run={run} step={step} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function EntrySteps({
+  run,
+  steps,
+  now,
+}: {
+  run: RunOutput;
+  steps: readonly RunStepFacts[];
+  now: number;
+}) {
+  return (
+    <section aria-label="Run steps" className="flex min-w-0 flex-col gap-1.5">
+      <Label>Run steps</Label>
+      <ol className="m-0 flex list-none flex-col gap-2 p-0">
+        {steps.map((step, i) => (
+          <RunStepRow
+            key={step.index}
+            run={run}
+            step={step}
+            waited={waitedAfter(steps, i)}
+            now={now}
+          />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function EntryBody({
+  run,
   entry,
+  steps,
+  now,
   recorded,
   notPassed,
   onShowFile,
 }: {
+  run: RunOutput;
   entry: TimelineEntry;
+  steps: readonly RunStepFacts[];
+  now: number;
   recorded: boolean;
   notPassed: boolean;
   onShowFile: ((path: string) => void) | undefined;
@@ -117,6 +237,7 @@ function EntryBody({
           <PhaseUsageLine usage={entry.usage} recorded={recorded} testId="run-entry-usage" />
         </span>
       </p>
+      {steps.length > 0 ? <EntrySteps run={run} steps={steps} now={now} /> : null}
       <div className="flex min-w-0 flex-col gap-1">
         <Label>Report</Label>
         {!entry.reportKept ? (
@@ -157,15 +278,20 @@ function EntryBody({
 /** The one line of an entry: what it is, where it is in the Run, and its figures. */
 function EntryLine({
   entry,
+  steps,
+  now,
   recorded,
   opened,
   notPassed,
 }: {
   entry: TimelineEntry;
+  steps: readonly RunStepFacts[];
+  now: number;
   recorded: boolean;
   opened: boolean | null;
   notPassed: boolean;
 }) {
+  const timing = steps.length === 0 ? null : entryTiming(steps, now);
   const { phase } = entry;
   const verdict = entry.verdict === null ? null : VERDICT_VIEW[entry.verdict];
   return (
@@ -198,6 +324,24 @@ function EntryLine({
         <span className="min-w-0 text-small text-text-muted">
           <span className="font-mono text-code break-all">{phase.agent.name}</span>
           {entry.steps === null ? null : <> · {plural(entry.steps, 'run step', 'run steps')}</>}
+          {timing === null ? null : (
+            <>
+              {' · '}
+              <span data-testid="run-entry-duration" className="tabular-nums">
+                {timing.totalMillis === null
+                  ? 'not recorded'
+                  : `${formatDuration(timing.totalMillis)}${timing.working ? ' so far' : ''}`}
+              </span>
+              {timing.waitedMillis > 0 ? (
+                <>
+                  {' · '}
+                  <span data-testid="run-entry-waited">
+                    waited {formatDuration(timing.waitedMillis)} for an answer
+                  </span>
+                </>
+              ) : null}
+            </>
+          )}
           {' · '}
           <PhaseUsageLine
             usage={entry.usage}
@@ -212,14 +356,18 @@ function EntryLine({
 }
 
 function Entry({
+  run,
   entry,
+  now,
   recorded,
   opened,
   onToggle,
   notPassed,
   onShowFile,
 }: {
+  run: RunOutput;
   entry: TimelineEntry;
+  now: number;
   recorded: boolean;
   opened: boolean;
   onToggle: () => void;
@@ -227,6 +375,7 @@ function Entry({
   onShowFile: ((path: string) => void) | undefined;
 }) {
   const bodyId = useId();
+  const steps = stepsOfEntry(run, entry);
   const row = 'flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 text-left';
   return (
     <li
@@ -238,7 +387,14 @@ function Entry({
       {entry.state === 'pending' ? (
         // Nothing has happened yet, so there is nothing to open.
         <div className={cn(row, 'text-text-muted')}>
-          <EntryLine entry={entry} recorded={recorded} opened={null} notPassed={false} />
+          <EntryLine
+            entry={entry}
+            steps={steps}
+            now={now}
+            recorded={recorded}
+            opened={null}
+            notPassed={false}
+          />
         </div>
       ) : (
         <>
@@ -253,13 +409,23 @@ function Entry({
                 'cursor-pointer border-0 bg-transparent text-text hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11',
               )}
             >
-              <EntryLine entry={entry} recorded={recorded} opened={opened} notPassed={notPassed} />
+              <EntryLine
+                entry={entry}
+                steps={steps}
+                now={now}
+                recorded={recorded}
+                opened={opened}
+                notPassed={notPassed}
+              />
             </button>
           </h3>
           {opened ? (
             <div id={bodyId}>
               <EntryBody
+                run={run}
                 entry={entry}
+                steps={steps}
+                now={now}
                 recorded={recorded}
                 notPassed={notPassed}
                 onShowFile={onShowFile}
@@ -351,6 +517,7 @@ export function RunTimeline({
   onShowFile?: (path: string) => void;
 }) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const now = useNow((run.runSteps ?? []).some((step) => step.outcome === 'working'));
   const { phases, workflow, sendBacks } = run;
   if (!workflow || !phases || phases.length === 0) return null;
   const recorded = run.usage !== null;
@@ -385,7 +552,9 @@ export function RunTimeline({
             item.kind === 'entry' ? (
               <Entry
                 key={item.key}
+                run={run}
                 entry={item}
+                now={now}
                 recorded={recorded}
                 opened={toggled[item.key] ?? item.key === defaultOpen}
                 onToggle={() =>

@@ -31,6 +31,8 @@ export interface RunLog {
 export function useRunLog(
   runId: string,
   live: boolean,
+  /** Changes when a Follow-up reopens the Run: the log then starts over, live again. */
+  generation: number,
   { onResultsMayChange }: { onResultsMayChange: () => void },
 ): RunLog {
   const [log, setLog] = useState<{ events: RunEventOutput[]; version: number }>({
@@ -42,12 +44,23 @@ export function useRunLog(
   // Whether to stream is decided when the log opens: a Run that ends meanwhile ends the stream
   // itself (the server sends `end`), and a finished Run's log is complete once paged.
   const liveAtOpen = useRef(live);
+  const openedGeneration = useRef(generation);
+  const [seenGeneration, setSeenGeneration] = useState(generation);
+  if (seenGeneration !== generation) {
+    setSeenGeneration(generation);
+    setStatus('loading');
+    setLog({ events: [], version: 0 });
+  }
   const resultsMayChange = useRef(onResultsMayChange);
   useEffect(() => {
     resultsMayChange.current = onResultsMayChange;
   }, [onResultsMayChange]);
 
   useEffect(() => {
+    if (openedGeneration.current !== generation) {
+      openedGeneration.current = generation;
+      liveAtOpen.current = live;
+    }
     const abort = new AbortController();
     const events: RunEventOutput[] = [];
     let last = 0;
@@ -110,7 +123,7 @@ export function useRunLog(
       abort.abort();
       clearTimeout(timer);
     };
-  }, [runId, attempt]);
+  }, [runId, attempt, generation]); // eslint-disable-line react-hooks/exhaustive-deps -- `live` is read once per opening
 
   return {
     events: log.events,
