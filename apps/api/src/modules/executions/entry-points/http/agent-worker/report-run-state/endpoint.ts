@@ -30,6 +30,7 @@ export class ReportRunStateEndpoint {
         bringUpToDateStarted: body.bringUpToDateStarted ?? null,
         unchanged: body.unchanged === true,
         unchangedDetail: body.unchangedDetail ?? null,
+        mcpServers: body.mcpServers ?? null,
       });
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

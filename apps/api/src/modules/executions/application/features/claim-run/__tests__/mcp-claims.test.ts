@@ -6,6 +6,10 @@ import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-s
 import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
 import { FakeProjectMcpServers } from '../../../ports/__tests__/fake-project-mcp-servers.js';
 import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
+import {
+  phaseAgent,
+  WORKFLOW_RECORD,
+} from '../../../../domain/entities/__tests__/workflow-run-fixtures.js';
 import { ClaimRunHandler } from '../handler.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
@@ -166,6 +170,60 @@ describe('the MCP servers a claim carries', () => {
     servers.byProject.set(PROJECT, []);
 
     expect((await runs.findById(queued.id))!.mcpServers.forClaim()).toEqual([DOCS]);
+  });
+
+  it('hands the servers to every Phase of a Workflow Run, whichever Provider the Phase uses', async () => {
+    servers.byProject.set(PROJECT, [DOCS, WIKI]);
+    const queued = await runs.start({
+      projectId: PROJECT,
+      provider: 'codex',
+      agent: phaseAgent('builder'),
+      workflow: {
+        record: {
+          ...WORKFLOW_RECORD,
+          items: [
+            { id: 'build', kind: 'work', agent: 'builder' },
+            { id: 'polish', kind: 'work', agent: 'polisher' },
+            { id: 'finish', kind: 'work', agent: 'finisher' },
+          ],
+        },
+        phaseAgents: [
+          phaseAgent('builder', 'codex'),
+          phaseAgent('polisher', 'claude_code'),
+          phaseAgent('finisher', 'codex'),
+        ],
+      },
+      task: 'Add a health check',
+      startCommit: 'a',
+      remoteUrl: 'https://git.example.test/a.git',
+      integrationBranch: 'dev',
+      limits: { stepMinutes: 60, maxSteps: 3, waitingDays: 14, maxTotalSteps: 20 },
+    });
+    const claims = [];
+    for (let position = 0; position < 3; position++) {
+      claims.push(await handler.execute({ workerId: WORKER }));
+      if (position === 2) break;
+      await runs.change(queued.id, (run) => {
+        run.reportState(WORKER, { state: 'running', failure: null }, T0);
+        run.reportStep(
+          WORKER,
+          {
+            kind: position === 0 ? 'start' : 'resume',
+            index: position + 1,
+            result: { outcome: 'done', summary: `Phase ${position + 1} done.` },
+            sessionRef: `s-${position}`,
+          },
+          { runBranch: 'studio/run', commits: [], hasUncommittedChanges: true },
+          [],
+          T0,
+          { kind: 'phase', position: position + 1 },
+        );
+      });
+    }
+
+    expect(claims.map((claim) => claim?.provider)).toEqual(['codex', 'claude_code', 'codex']);
+    expect(claims.map((claim) => claim?.phase?.position)).toEqual([0, 1, 2]);
+    for (const claim of claims) expect(claim?.mcpServers).toEqual([DOCS, WIKI]);
   });
 
   it('fails the Run with preparation_failed when the servers cannot be read, handing out nothing', async () => {

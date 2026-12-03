@@ -13,8 +13,8 @@ const FOREIGN_KEY_VIOLATION = 'P2003';
 
 /**
  * PostgreSQL adapter of {@link ProjectMcpServersRepository}: the `project_mcp_servers` table only.
- * The foreign keys, not a prior read, decide a server that is not registered, and remove a
- * server from every project when it is deleted.
+ * A read inside the transaction names the ids that are not registered; the foreign keys are the
+ * backstop for one deleted meanwhile, and remove a server from every project when it is deleted.
  */
 @Injectable()
 export class PrismaProjectMcpServersRepository implements ProjectMcpServersRepository {

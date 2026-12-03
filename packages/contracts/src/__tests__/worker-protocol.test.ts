@@ -541,6 +541,36 @@ describe('worker requests', () => {
     ).toBe(false);
   });
 
+  it("carries what the CLI stated of the MCP servers with a failed Run's end, and only then", () => {
+    const failure = { code: 'agent_failed', detail: 'exit 1' };
+    const report = (body: object) =>
+      reportRunStateRequestSchema.safeParse({ workerId: WORKER_ID, ...body }).success;
+    const mcpServers = [
+      { name: 'docs', status: 'failed' },
+      { name: 'wiki', status: 'connected' },
+    ];
+
+    expect(report({ state: 'failed', failure, mcpServers })).toBe(true);
+    expect(report({ state: 'failed', failure, mcpServers: [] })).toBe(true);
+    expect(report({ state: 'running', mcpServers })).toBe(false);
+    expect(report({ state: 'cancelled', mcpServers })).toBe(false);
+    expect(report({ state: 'succeeded', delivery: { outcome: 'none' }, mcpServers })).toBe(false);
+    expect(
+      report({ state: 'failed', failure, mcpServers: [{ name: 'Bad Name', status: 'failed' }] }),
+    ).toBe(false);
+    expect(
+      report({ state: 'failed', failure, mcpServers: [{ name: 'docs', status: 'odd' }] }),
+    ).toBe(false);
+    expect(
+      report({ state: 'failed', failure, mcpServers: [{ name: 'docs', status: 'failed', x: 1 }] }),
+    ).toBe(false);
+    const many = Array.from({ length: MCP_SERVERS_MAX + 1 }, (_, i) => ({
+      name: `s${i}`,
+      status: 'failed',
+    }));
+    expect(report({ state: 'failed', failure, mcpServers: many })).toBe(false);
+  });
+
   it('reports a delivery outcome with succeeded only', () => {
     const report = (body: object) =>
       reportRunStateRequestSchema.safeParse({ workerId: WORKER_ID, ...body }).success;
