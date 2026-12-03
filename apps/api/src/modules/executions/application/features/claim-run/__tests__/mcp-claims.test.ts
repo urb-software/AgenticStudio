@@ -10,6 +10,8 @@ import {
   phaseAgent,
   WORKFLOW_RECORD,
 } from '../../../../domain/entities/__tests__/workflow-run-fixtures.js';
+import { InMemoryEnvironmentFileSnapshots } from '../../../ports/__tests__/in-memory-environment-file-snapshots.js';
+import { RUN_MCP_TOKENS_SECRET_OWNER } from '../../../ports/environment-file-snapshots.js';
 import { ClaimRunHandler } from '../handler.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
@@ -22,6 +24,7 @@ const WIKI = { name: 'wiki', url: 'https://wiki.example.com/mcp' };
 describe('the MCP servers a claim carries', () => {
   let runs: InMemoryRunRepository;
   let servers: FakeProjectMcpServers;
+  let secrets: InMemorySecretStore;
   let handler: ClaimRunHandler;
 
   const queue = (projectId = PROJECT) =>
@@ -38,6 +41,7 @@ describe('the MCP servers a claim carries', () => {
   beforeEach(() => {
     runs = new InMemoryRunRepository();
     servers = new FakeProjectMcpServers();
+    secrets = new InMemorySecretStore();
     handler = new ClaimRunHandler(
       new FakeProjectKinds(),
       runs,
@@ -45,8 +49,8 @@ describe('the MCP servers a claim carries', () => {
       { now: () => T0 },
       { seconds: 60 },
       { forProject: () => Promise.resolve(null) },
-      new InMemorySecretStore(),
-      { releaseFor: () => Promise.resolve() },
+      secrets,
+      new InMemoryEnvironmentFileSnapshots(runs, secrets),
       new InMemoryRunDiffRepository(),
       {
         describe: () => Promise.resolve({ status: 'found', skills: [] }),
@@ -233,6 +237,137 @@ describe('the MCP servers a claim carries', () => {
     expect(await handler.execute({ workerId: WORKER })).toBeNull();
     expect((await runs.findById(queued.id))!).toMatchObject({
       lifecycle: { state: 'failed', failure: { code: 'preparation_failed' } },
+    });
+  });
+
+  describe('their tokens', () => {
+    const DOCS_TOKEN = { ...DOCS, token: 'fake-token-1' };
+    const storedTokens = () =>
+      [...secrets.owners]
+        .filter(([, owner]) => owner === RUN_MCP_TOKENS_SECRET_OWNER)
+        .map(([ref]) => ref);
+
+    it('hands the claiming worker the token of a server that has one, and only that one', async () => {
+      servers.byProject.set(PROJECT, [WIKI, DOCS_TOKEN]);
+      await queue();
+
+      const claimed = await handler.execute({ workerId: WORKER });
+
+      expect(claimed?.mcpServers).toEqual([DOCS_TOKEN, WIKI]);
+      expect(Object.keys(claimed!.mcpServers[1]!)).toEqual(['name', 'url']);
+    });
+
+    it('keeps the tokens in one secret of the Run, and records only which servers had one', async () => {
+      servers.byProject.set(PROJECT, [WIKI, DOCS_TOKEN]);
+      const queued = await queue();
+
+      await handler.execute({ workerId: WORKER });
+
+      const refs = storedTokens();
+      expect(refs).toHaveLength(1);
+      expect(JSON.parse(secrets.values.get(refs[0]!)!)).toEqual({ docs: 'fake-token-1' });
+      expect(await runs.findMcpTokensSecret(queued.id)).toBe(refs[0]);
+      const run = (await runs.findById(queued.id))!;
+      expect(run.mcpServers.toData()).toEqual([
+        { ...DOCS, reachable: null, hasToken: true },
+        { ...WIKI, reachable: null },
+      ]);
+      expect(JSON.stringify(run.mcpServers.toData())).not.toContain('fake-token-1');
+    });
+
+    it('stores no secret for Runs whose servers have no token', async () => {
+      servers.byProject.set(PROJECT, [DOCS, WIKI]);
+      const queued = await queue();
+
+      await handler.execute({ workerId: WORKER });
+
+      expect(storedTokens()).toEqual([]);
+      expect(await runs.findMcpTokensSecret(queued.id)).toBeNull();
+    });
+
+    it('keeps the token for an answer, whatever the Project did with the server since', async () => {
+      servers.byProject.set(PROJECT, [DOCS_TOKEN]);
+      const queued = await queue();
+      await handler.execute({ workerId: WORKER });
+      await finishFirstPart(queued.id, true);
+      await runs.answer(queued.id, 'The first.', T0);
+      servers.byProject.set(PROJECT, [{ ...DOCS, token: 'fake-token-replaced' }]);
+
+      const claimed = await handler.execute({ workerId: WORKER });
+
+      expect(claimed).toMatchObject({ id: queued.id, mcpServers: [DOCS_TOKEN] });
+      expect(storedTokens()).toHaveLength(1);
+    });
+
+    it('keeps the token for an answer when the server was switched off or removed meanwhile', async () => {
+      servers.byProject.set(PROJECT, [DOCS_TOKEN]);
+      const queued = await queue();
+      await handler.execute({ workerId: WORKER });
+      await finishFirstPart(queued.id, true);
+      await runs.answer(queued.id, 'The first.', T0);
+      servers.byProject.set(PROJECT, []);
+
+      expect((await handler.execute({ workerId: WORKER }))?.mcpServers).toEqual([DOCS_TOKEN]);
+    });
+
+    it('takes the tokens again at a Follow-up and deletes the earlier snapshot', async () => {
+      servers.byProject.set(PROJECT, [DOCS_TOKEN]);
+      const queued = await queue();
+      await handler.execute({ workerId: WORKER });
+      const [earlier] = storedTokens();
+      await finishFirstPart(queued.id);
+      await runs.queueFollowUp(queued.id, 'Go on.', T0);
+      servers.byProject.set(PROJECT, [{ ...DOCS, token: 'fake-token-replaced' }]);
+
+      const claimed = await handler.execute({ workerId: WORKER });
+
+      expect(claimed?.mcpServers).toEqual([{ ...DOCS, token: 'fake-token-replaced' }]);
+      const refs = storedTokens();
+      expect(refs).toHaveLength(1);
+      expect(refs[0]).not.toBe(earlier);
+      expect(secrets.values.has(earlier!)).toBe(false);
+      expect(JSON.parse(secrets.values.get(refs[0]!)!)).toEqual({ docs: 'fake-token-replaced' });
+    });
+
+    it('deletes the snapshot at a Follow-up that takes no token any more', async () => {
+      servers.byProject.set(PROJECT, [DOCS_TOKEN]);
+      const queued = await queue();
+      await handler.execute({ workerId: WORKER });
+      await finishFirstPart(queued.id);
+      await runs.queueFollowUp(queued.id, 'Go on.', T0);
+      servers.byProject.set(PROJECT, [DOCS]);
+
+      const claimed = await handler.execute({ workerId: WORKER });
+
+      expect(claimed?.mcpServers).toEqual([DOCS]);
+      expect(storedTokens()).toEqual([]);
+      expect(await runs.findMcpTokensSecret(queued.id)).toBeNull();
+      expect((await runs.findById(queued.id))!.mcpServers.hasTokens).toBe(false);
+    });
+
+    it('fails the Run, handing out nothing, when the token cannot be stored', async () => {
+      servers.byProject.set(PROJECT, [DOCS_TOKEN]);
+      const queued = await queue();
+      secrets.failWith = new Error('The secret store is unavailable.');
+
+      expect(await handler.execute({ workerId: WORKER })).toBeNull();
+      expect((await runs.findById(queued.id))!).toMatchObject({
+        lifecycle: { state: 'failed', failure: { code: 'preparation_failed' } },
+      });
+    });
+
+    it('fails the Run instead of resuming without a token its servers had', async () => {
+      servers.byProject.set(PROJECT, [DOCS_TOKEN]);
+      const queued = await queue();
+      await handler.execute({ workerId: WORKER });
+      await finishFirstPart(queued.id, true);
+      await runs.answer(queued.id, 'The first.', T0);
+      secrets.values.delete((await runs.findMcpTokensSecret(queued.id))!);
+
+      expect(await handler.execute({ workerId: WORKER })).toBeNull();
+      expect((await runs.findById(queued.id))!).toMatchObject({
+        lifecycle: { state: 'failed', failure: { code: 'preparation_failed' } },
+      });
     });
   });
 });

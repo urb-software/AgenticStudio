@@ -58,6 +58,7 @@ import {
 } from '../user-level-files.js';
 import { codexInstallProblem } from './install-check.js';
 import { CODEX_RESULT_JSON_SCHEMA, CODEX_REVIEW_RESULT_JSON_SCHEMA } from './result-schema.js';
+import { codexMcpEnvironment } from './mcp-options.js';
 import { CodexStream, type ResultSource } from './stream.js';
 
 const PROVIDER: Provider = 'codex';
@@ -219,13 +220,17 @@ export class CodexRunner implements Runner {
       stdinFile = files.answerFile;
     }
     signal.throwIfAborted();
-    const env = codexEnvironment({
-      base: this.options.env,
-      tmpDir: files.tmpDir,
-      ...(workspace.env.COMPOSE_PROJECT_NAME
-        ? { composeProjectName: workspace.env.COMPOSE_PROJECT_NAME }
-        : {}),
-    });
+    const env = {
+      ...codexEnvironment({
+        base: this.options.env,
+        tmpDir: files.tmpDir,
+        ...(workspace.env.COMPOSE_PROJECT_NAME
+          ? { composeProjectName: workspace.env.COMPOSE_PROJECT_NAME }
+          : {}),
+      }),
+      // The tokens the options name: in this process only, never an argument or a file.
+      ...codexMcpEnvironment(run.mcpServers),
+    };
     const source = async (): Promise<ResultSource> =>
       resumed === undefined
         ? { kind: 'file', text: await readFile(files.resultFile, 'utf8').catch(() => undefined) }

@@ -227,4 +227,18 @@ export interface RunRepository {
 
   /** Every reference any Run holds; the orphan sweep keeps exactly these. */
   listEnvironmentFileSecretRefs(): Promise<string[]>;
+
+  /** The reference to the Run's snapshot of its servers' tokens; `null` when none or deleted. */
+  findMcpTokensSecret(runId: string): Promise<string | null>;
+
+  /** Released under the same rule as {@link listReleasableEnvironmentFileSecrets}. */
+  listReleasableMcpTokenSecrets(
+    retryableFinishedBefore: Date,
+  ): Promise<{ runId: string; secretRef: string }[]>;
+
+  /** Only if the reference is still `secretRef`. */
+  clearMcpTokensSecret(runId: string, secretRef: string): Promise<void>;
+
+  /** Every token snapshot reference any Run holds; the orphan sweep keeps exactly these. */
+  listMcpTokensSecretRefs(): Promise<string[]>;
 }

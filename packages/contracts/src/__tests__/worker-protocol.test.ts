@@ -65,7 +65,9 @@ import {
   workerStatusRequestSchema,
   mcpServerClaimListSchema,
   mcpServerStatusSchema,
+  mcpServerTokenProblem,
   MCP_SERVERS_MAX,
+  MCP_SERVER_TOKEN_MAX_LENGTH,
 } from '../index.js';
 
 const WORKER_ID = '6f1c2a4e-9b7d-4c3a-8e21-0d5f6a7b8c9d';
@@ -2113,8 +2115,40 @@ describe('the MCP servers of a claim', () => {
     ['a fragment', { ...server, url: 'https://docs.example.test/#x' }],
     ['a local command', { ...server, url: 'npx evil' }],
     ['an extra key', { ...server, headers: { Authorization: 'x' } }],
+    ['a token with white space', { ...server, token: 'two words' }],
+    ['a token with a placeholder', { ...server, token: 'abc${HOME}' }],
+    ['an empty token', { ...server, token: '' }],
+    ['a null token', { ...server, token: null }],
   ])('refuses %s', (_label, entry) => {
     expect(valid([entry])).toBe(false);
+  });
+
+  it('carries a token only when the server has one', () => {
+    expect(valid([{ ...server, token: 'fake-token-1' }])).toBe(true);
+  });
+
+  describe('the token rule', () => {
+    it.each([
+      ['a plain token', 'fake-token-1'],
+      ['a long token', 'a'.repeat(MCP_SERVER_TOKEN_MAX_LENGTH)],
+      ['a dollar sign alone', 'abc$def'],
+      ['a brace alone', 'abc{def}'],
+    ])('accepts %s', (_label, token) => {
+      expect(mcpServerTokenProblem(token)).toBeNull();
+    });
+
+    it.each([
+      ['an empty token', ''],
+      ['a token that is too long', 'a'.repeat(MCP_SERVER_TOKEN_MAX_LENGTH + 1)],
+      ['a space', 'abc def'],
+      ['a tab', 'abc\tdef'],
+      ['a line break', 'abc\ndef'],
+      ['a non-ASCII character', 'abc\u00e9def'],
+      ['a control character', 'abc\u0001def'],
+      ['a placeholder', 'abc${HOME}'],
+    ])('refuses %s', (_label, token) => {
+      expect(mcpServerTokenProblem(token)).not.toBeNull();
+    });
   });
 
   it('refuses a name twice and more than the registry holds', () => {

@@ -32,7 +32,10 @@ export function serverLimitReached(message: string): ProblemException {
 }
 
 /** A refused field of the request: a 400 next to the field. */
-export function refusedField(path: 'name' | 'url', message: string): FieldProblemException {
+export function refusedField(
+  path: 'name' | 'url' | 'token',
+  message: string,
+): FieldProblemException {
   return new FieldProblemException(HttpStatus.BAD_REQUEST, 'The request is invalid.', [
     { path, message },
   ]);

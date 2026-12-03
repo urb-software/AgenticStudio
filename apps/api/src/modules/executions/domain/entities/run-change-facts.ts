@@ -56,4 +56,6 @@ export interface RunChanges {
   steps?: RunStep[];
   followUpEntry?: BringUpDetails;
   environmentFileSecretRef?: string | null;
+  /** The reference to the Run's snapshot of its servers' tokens; `null` clears it. */
+  mcpTokensSecretRef?: string | null;
 }

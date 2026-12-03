@@ -35,9 +35,10 @@ const MCP_TOOL_NAME = /^[A-Za-z0-9_.-]{1,100}$/;
 const MCP_START_FAILURE = /MCP client for `([^`]{1,64})` failed to start\b/i;
 
 /** How a failed call or a failed start says that the server could not be reached or used. */
-const MCP_AUTH_TEXT = /\b401\b|unauthori[sz]ed|authentication|log ?in|needs[ _-]auth/i;
+const MCP_AUTH_TEXT =
+  /\b401\b|unauthori[sz]ed|authentication|(?<![\w/.-])log ?in\b|needs[ _-]auth/i;
 const MCP_CONNECTION_TEXT =
-  /connect|refused|reset|unreachable|resolve|dns|tls|ssl|certificate|transport|network|handshake|timed? ?out|error sending request|channel closed|failed to start|ECONN|ENOTFOUND/i;
+  /connect|refused|reset|unreachable|resolve|dns|tls|ssl|certificate|transport|network|handshake|error sending request|channel closed|failed to start|ECONN|ENOTFOUND/i;
 
 type Json = Record<string, unknown>;
 

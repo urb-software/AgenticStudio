@@ -309,7 +309,27 @@ export function mcpServerUrlProblem(value: string): string | null {
   return null;
 }
 
-/** An MCP server the Run's Project had switched on when its claim was made. */
+/** Longest token of an MCP server. */
+export const MCP_SERVER_TOKEN_MAX_LENGTH = 4096;
+
+/**
+ * Why a value is not a token Studio keeps for an MCP server, or `null`: 1 to 4096 printable ASCII
+ * characters, no white space, and no `${` (Claude Code expands it in its MCP file).
+ */
+export function mcpServerTokenProblem(value: string): string | null {
+  if (value.length === 0) return 'Enter the token.';
+  if (value.length > MCP_SERVER_TOKEN_MAX_LENGTH) return 'The token is too long.';
+  if (!/^[!-~]+$/.test(value)) {
+    return 'The token must be printable ASCII characters without spaces.';
+  }
+  if (value.includes('${')) return 'The token must not contain ${, which Claude Code would expand.';
+  return null;
+}
+
+/**
+ * An MCP server the Run's Project had switched on when its claim was made. The token is only on
+ * the claim a worker made itself, and only for a server that has one.
+ */
 export const mcpServerClaimSchema = z.strictObject({
   name: z.string().regex(MCP_SERVER_NAME_PATTERN),
   url: z
@@ -319,6 +339,12 @@ export const mcpServerClaimSchema = z.strictObject({
     .refine((value) => mcpServerUrlProblem(value) === null, {
       message: 'The address is not an https address a worker may use.',
     }),
+  token: z
+    .string()
+    .refine((value) => mcpServerTokenProblem(value) === null, {
+      message: 'The token is not one a worker may use.',
+    })
+    .optional(),
 });
 export type McpServerClaim = z.infer<typeof mcpServerClaimSchema>;
 

@@ -1,8 +1,8 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type FormEvent, type RefObject, useRef } from 'react';
-import { useForm } from 'react-hook-form';
+import { type FormEvent, type RefObject, useRef, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { Banner } from '@/shared/components/banner';
 import { TextField } from '@/shared/components/text-field';
 import { Button } from '@/shared/ui/button';
@@ -37,8 +37,11 @@ function hintMessage(issue: { code?: string }): string | undefined {
 
 const resolver = zodResolver(createMcpServerRequestHint, { error: hintMessage });
 
+const TOKEN_NOTE =
+  'An agent in a Run can read this token, so it should be narrow, read-only and revocable: only what the agent needs from this server.';
+
 /** A server field error (400 or 409 `errors[]`) that this form shows next to its field. */
-function fieldErrorOf(error: unknown, path: 'name' | 'url'): string | undefined {
+function fieldErrorOf(error: unknown, path: 'name' | 'url' | 'token'): string | undefined {
   if (!(error instanceof ApiError)) return undefined;
   return error.problem?.errors?.find((fieldError) => fieldError.path === path)?.message;
 }
@@ -69,17 +72,24 @@ export function ServerFormDialog({
     register,
     handleSubmit,
     setError,
+    setValue,
+    control,
     reset,
     formState: { errors, isSubmitting },
   } = useForm<CreateMcpServerRequest>({
     resolver,
-    defaultValues: { name: server?.name ?? '', url: server?.url ?? '' },
+    defaultValues: { name: server?.name ?? '', url: server?.url ?? '', token: '' },
   });
+  // The token is write only: the form never holds one that is set, only what is typed now.
+  const [removeToken, setRemoveToken] = useState(false);
+  const hasToken = server?.hasToken === true;
+  const typedToken = useWatch({ control, name: 'token' }) ?? '';
   const submitting = isSubmitting || mutation.isPending;
   const inFlight = useRef(false);
 
   function close() {
-    reset({ name: server?.name ?? '', url: server?.url ?? '' });
+    reset({ name: server?.name ?? '', url: server?.url ?? '', token: '' });
+    setRemoveToken(false);
     create.reset();
     update.reset();
     onOpenChange(false);
@@ -107,17 +117,22 @@ export function ServerFormDialog({
         const changes = {
           ...(values.name === server.name ? {} : { name: values.name }),
           ...(values.url === server.url ? {} : { url: values.url }),
+          ...(removeToken ? { token: null } : values.token ? { token: values.token } : {}),
         };
         if (Object.keys(changes).length > 0) await update.mutateAsync(changes);
       } else {
-        onAdded?.(await create.mutateAsync(values));
+        const { token, ...rest } = values;
+        onAdded?.(await create.mutateAsync(token ? { ...rest, token } : rest));
       }
     } catch (cause) {
       inFlight.current = false;
       const name = fieldErrorOf(cause, 'name');
       const url = fieldErrorOf(cause, 'url');
+      const token = fieldErrorOf(cause, 'token');
       if (name) setError('name', { type: 'server', message: name }, { shouldFocus: true });
       if (url) setError('url', { type: 'server', message: url }, { shouldFocus: !name });
+      if (token)
+        setError('token', { type: 'server', message: token }, { shouldFocus: !name && !url });
       return;
     }
     inFlight.current = false;
@@ -129,7 +144,8 @@ export function ServerFormDialog({
   const showBanner =
     mutation.error !== null &&
     !fieldErrorOf(mutation.error, 'name') &&
-    !fieldErrorOf(mutation.error, 'url');
+    !fieldErrorOf(mutation.error, 'url') &&
+    !fieldErrorOf(mutation.error, 'token');
   const verb = server ? 'Save' : 'Add server';
 
   return (
@@ -176,6 +192,40 @@ export function ServerFormDialog({
               readOnly={submitting}
               {...register('url')}
             />
+            <TextField
+              label={hasToken ? 'New token' : 'Token (optional)'}
+              type="password"
+              mono
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              help={
+                hasToken
+                  ? 'A token is set and is never shown. Enter a new one to replace it.'
+                  : "Kept in Studio's secret store and never shown again."
+              }
+              error={errors.token?.message}
+              readOnly={submitting}
+              disabled={removeToken}
+              {...register('token')}
+            />
+            {hasToken ? (
+              <label className="flex items-center gap-2 text-small">
+                <input
+                  type="checkbox"
+                  checked={removeToken}
+                  disabled={submitting}
+                  onChange={(event) => {
+                    setRemoveToken(event.target.checked);
+                    if (event.target.checked) setValue('token', '');
+                  }}
+                />
+                Remove the token
+              </label>
+            ) : null}
+            {typedToken !== '' && !removeToken ? (
+              <Banner tone="warning">{TOKEN_NOTE}</Banner>
+            ) : null}
           </DialogBody>
           <DialogFooter>
             <DialogClose asChild>

@@ -41,8 +41,10 @@ export class InMemoryMcpServerRepository implements McpServerRepository {
     return Promise.resolve(changed);
   }
 
-  remove(id: string): Promise<boolean> {
-    return Promise.resolve(this.servers.delete(id));
+  remove(id: string): Promise<McpServer | null> {
+    const current = this.servers.get(id) ?? null;
+    this.servers.delete(id);
+    return Promise.resolve(current);
   }
 
   private nameTaken(name: string, exceptId: string): boolean {

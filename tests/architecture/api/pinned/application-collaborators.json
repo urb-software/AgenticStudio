@@ -46,6 +46,9 @@
     "agents/application/skills-reader.ts": {
       "reason": "Steps 1 to 5 tried: it reads the Clone and runs the shared validation within a read budget, so it cannot live in the domain (1); it is a sequence of several reads and a judgement, not one infrastructure capability (2); the skills list and detail show the judged skills and the agents judge the skills they name, and handlers never call each other, so no one use case holds it (3); the operator waits for the answer, so it is no job or event (4); copying the reads, the budget and the per-commit memo into the skills and agents handlers would let them drift (5)."
     },
+    "mcp/application/server-tokens.ts": {
+      "reason": "Steps 1 to 5 tried: it calls the SecretStore port, so it cannot live in the domain (1); the secret store already is the infrastructure capability, behind its own port, and this file only fixes the owner label and the failure handling around it (2); add, edit, remove, check and the Run's take of the servers each store, read or delete a token, and handlers never call each other, so no one use case holds it (3); it is no job or event, since the operator waits for the answer (4); copying the owner label and the never-throwing discard into five handlers would let them drift, and a token left in the store by one of them is a secret nothing references (5)."
+    },
     "mcp/application/server-view.ts": {
       "reason": "Steps 1 to 5 tried: the view is a read shape, not a domain concept (1); no infrastructure capability is involved (2); the list, add, edit and check features each answer the server whole or its check whole, and handlers never call each other, so no one use case holds it (3); it is no job or event (4); copying the mapping into four handlers would let the shown fields drift (5)."
     },

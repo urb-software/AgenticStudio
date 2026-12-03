@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
+import { SECRET_STORE, type SecretStore } from '../platform/secrets/index.js';
 import { problemDetailsSchema } from '../platform/http/problem-details.js';
 import { refusedPorts, type RefusedPorts } from './refused-port.js';
 import {
@@ -82,6 +83,7 @@ describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
         name: 'zeta',
         url: 'https://mcp.example.com/',
         lastCheck: null,
+        hasToken: false,
       });
       expect((await add('alpha')).status).toBe(201);
 
@@ -121,7 +123,7 @@ describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
       const response = await asOperator(http().post('/api/mcp/servers')).send({
         name: 'docs',
         url: 'https://a.example.com',
-        token: 'x',
+        headers: { Authorization: 'x' },
       });
 
       expect(response.status).toBe(400);
@@ -349,6 +351,129 @@ describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
       await db().$executeRaw`DELETE FROM projects WHERE id = ${projectId}::uuid`;
 
       expect(await db().projectMcpServer.count()).toBe(0);
+    });
+  });
+
+  describe('the token', () => {
+    const TOKEN = 'fake-token-1';
+    const secretRef = async (id: string) =>
+      (
+        await db().$queryRaw<{ ref: string | null }[]>`
+          SELECT token_secret_id::text AS ref FROM mcp_servers WHERE id = ${id}::uuid`
+      )[0]?.ref ?? null;
+    /** 1 while the secret store still holds the secret, 0 once it is gone. */
+    const secretRows = (reference: string) =>
+      app
+        .get<SecretStore>(SECRET_STORE)
+        .get(reference)
+        .then(
+          () => 1,
+          () => 0,
+        );
+    const addWithToken = (name: string, token: string | undefined) =>
+      asOperator(http().post('/api/mcp/servers')).send({
+        name,
+        url: 'https://mcp.example.com/mcp',
+        ...(token === undefined ? {} : { token }),
+      });
+    const patch = (id: string, body: object) =>
+      asOperator(http().patch(`/api/mcp/servers/${id}`)).send(body);
+
+    it('is kept in the secret store, and no answer shows it again, only that there is one', async () => {
+      const created = await addWithToken('docs', TOKEN);
+
+      expect(created.status).toBe(201);
+      expect(created.body.hasToken).toBe(true);
+      expect(JSON.stringify(created.body)).not.toContain(TOKEN);
+      const ref = await secretRef(created.body.id);
+      expect(ref).toMatch(/^[0-9a-f-]{36}$/);
+      expect(await secretRows(ref!)).toBe(1);
+      const listed = await list();
+      expect(listed.body.items[0].hasToken).toBe(true);
+      expect(JSON.stringify(listed.body)).not.toContain(TOKEN);
+    });
+
+    it('is replaced and removed with PATCH, deleting the earlier secret each time', async () => {
+      const created = await addWithToken('docs', TOKEN);
+      const first = (await secretRef(created.body.id))!;
+
+      const replaced = await patch(created.body.id, { token: 'fake-token-2' });
+      const second = (await secretRef(created.body.id))!;
+
+      expect(replaced.status).toBe(200);
+      expect(replaced.body.hasToken).toBe(true);
+      expect(second).not.toBe(first);
+      expect(await secretRows(first)).toBe(0);
+      expect(await secretRows(second)).toBe(1);
+
+      const kept = await patch(created.body.id, { name: 'manuals' });
+      expect(kept.body.hasToken).toBe(true);
+      expect(await secretRef(created.body.id)).toBe(second);
+
+      const removed = await patch(created.body.id, { token: null });
+      expect(removed.status).toBe(200);
+      expect(removed.body.hasToken).toBe(false);
+      expect(await secretRef(created.body.id)).toBeNull();
+      expect(await secretRows(second)).toBe(0);
+    });
+
+    it('is deleted from the secret store with the server', async () => {
+      const created = await addWithToken('docs', TOKEN);
+      const ref = (await secretRef(created.body.id))!;
+
+      const removed = await asOperator(http().delete(`/api/mcp/servers/${created.body.id}`));
+
+      expect(removed.status).toBe(204);
+      expect(await secretRows(ref)).toBe(0);
+    });
+
+    it.each([
+      ['with a space', 'two words'],
+      ['with a placeholder', 'abc${HOME}'],
+      ['empty', ''],
+      ['with a non-ASCII character', 'caf\u00e9'],
+      ['too long', 'a'.repeat(4097)],
+    ])('refuses a token %s next to the field, without repeating it', async (_label, token) => {
+      const response = await addWithToken('docs', token);
+
+      expect(response.status).toBe(400);
+      const problem = problemDetailsSchema.parse(response.body);
+      expect(problem.errors?.map((error) => error.path)).toContain('token');
+      if (token.length > 3) expect(JSON.stringify(response.body)).not.toContain(token.slice(0, 20));
+      expect((await list()).body.items).toEqual([]);
+    });
+
+    it('refuses an edit with a token of another form and keeps the token it has', async () => {
+      const created = await addWithToken('docs', TOKEN);
+      const ref = (await secretRef(created.body.id))!;
+
+      const response = await patch(created.body.id, { token: 'two words' });
+
+      expect(response.status).toBe(400);
+      expect(await secretRef(created.body.id)).toBe(ref);
+    });
+
+    it('refuses an edit that changes nothing, and a token that is not a string', async () => {
+      const created = await addWithToken('docs', TOKEN);
+
+      expect((await patch(created.body.id, {})).status).toBe(400);
+      expect((await patch(created.body.id, { token: 7 })).status).toBe(400);
+    });
+
+    it('shows a failed check without the token, and keeps none of it in the last check', async () => {
+      const port = await ports.reserve();
+      const created = await asOperator(http().post('/api/mcp/servers')).send({
+        name: 'down',
+        url: `https://127.0.0.1:${port}/mcp`,
+        token: TOKEN,
+      });
+
+      const checked = await asOperator(http().post(`/api/mcp/servers/${created.body.id}/check`));
+
+      expect(checked.status).toBe(200);
+      expect(checked.body.ok).toBe(false);
+      expect(JSON.stringify(checked.body)).not.toContain(TOKEN);
+      expect(JSON.stringify((await list()).body)).not.toContain(TOKEN);
     });
   });
 });

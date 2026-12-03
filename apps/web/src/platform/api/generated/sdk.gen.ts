@@ -421,7 +421,7 @@ export const getWorkflow = <ThrowOnError extends boolean = false>(options: Optio
 export const listMcpServers = <ThrowOnError extends boolean = false>(options?: Options<ListMcpServersData, ThrowOnError>): RequestResult<ListMcpServersResponses, ListMcpServersErrors, ThrowOnError> => (options?.client ?? client).get<ListMcpServersResponses, ListMcpServersErrors, ThrowOnError>({ url: '/api/mcp/servers', ...options });
 
 /**
- * Registers an MCP server by name and https address. It is not contacted: use the check.
+ * Registers an MCP server by name and https address, with an optional token kept in the secret store. It is not contacted: use the check.
  */
 export const createMcpServer = <ThrowOnError extends boolean = false>(options: Options<CreateMcpServerData, ThrowOnError>): RequestResult<CreateMcpServerResponses, CreateMcpServerErrors, ThrowOnError> => (options.client ?? client).post<CreateMcpServerResponses, CreateMcpServerErrors, ThrowOnError>({
     url: '/api/mcp/servers',
@@ -438,7 +438,7 @@ export const createMcpServer = <ThrowOnError extends boolean = false>(options: O
 export const removeMcpServer = <ThrowOnError extends boolean = false>(options: Options<RemoveMcpServerData, ThrowOnError>): RequestResult<RemoveMcpServerResponses, RemoveMcpServerErrors, ThrowOnError> => (options.client ?? client).delete<RemoveMcpServerResponses, RemoveMcpServerErrors, ThrowOnError>({ url: '/api/mcp/servers/{id}', ...options });
 
 /**
- * Changes the name and/or the address; a new address clears the last check.
+ * Changes the name, the address and/or the token; a new address or token clears the last check.
  */
 export const updateMcpServer = <ThrowOnError extends boolean = false>(options: Options<UpdateMcpServerData, ThrowOnError>): RequestResult<UpdateMcpServerResponses, UpdateMcpServerErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMcpServerResponses, UpdateMcpServerErrors, ThrowOnError>({
     url: '/api/mcp/servers/{id}',

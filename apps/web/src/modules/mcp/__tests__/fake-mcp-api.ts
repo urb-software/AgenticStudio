@@ -25,6 +25,7 @@ export function server(
     name,
     url: `https://${name}.example.com/mcp`,
     lastCheck: null,
+    hasToken: false,
     ...overrides,
   };
 }
@@ -114,8 +115,12 @@ export function fakeMcpApi(initial: McpServerOutput[] = [], switchedOn: string[]
           items: [...servers].sort((a, b) => a.name.localeCompare(b.name)),
         });
       }
-      const input = body as { name: string; url: string };
-      const created = server(input.name, { url: input.url }, nextId++);
+      const input = body as { name: string; url: string; token?: string };
+      const created = server(
+        input.name,
+        { url: input.url, hasToken: input.token !== undefined },
+        nextId++,
+      );
       servers.push(created);
       return json(201, created);
     }
@@ -129,7 +134,11 @@ export function fakeMcpApi(initial: McpServerOutput[] = [], switchedOn: string[]
       servers.splice(servers.indexOf(current), 1);
       return json(204, null);
     }
-    const input = body as { name?: string; url?: string };
+    const input = body as { name?: string; url?: string; token?: string | null };
+    if (input.token !== undefined) {
+      current.hasToken = input.token !== null;
+      current.lastCheck = null;
+    }
     if (input.name !== undefined) current.name = input.name;
     if (input.url !== undefined && input.url !== current.url) {
       current.url = input.url;

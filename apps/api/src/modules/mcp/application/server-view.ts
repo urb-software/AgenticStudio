@@ -17,6 +17,8 @@ export interface ServerView {
   url: string;
   /** `null` when the server was never checked, or its address changed since. */
   lastCheck: ConnectionCheckView | null;
+  /** Whether a token is kept for the server; the token itself is never in a view. */
+  hasToken: boolean;
   createdAt: Date;
 }
 
@@ -35,6 +37,7 @@ export function serverView(server: McpServer): ServerView {
     name: server.name.value,
     url: server.url.value,
     lastCheck: server.lastCheck ? connectionCheckView(server.lastCheck) : null,
+    hasToken: server.hasToken,
     createdAt: new Date(server.createdAt),
   };
 }

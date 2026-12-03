@@ -268,6 +268,9 @@ model Run {
   /// The MCP servers the Run had when it started or was last followed up, with what is known of
   /// their reachability: a list of { name, url, reachable }. [] for none.
   mcpServers                    Json                 @default("[]") @map("mcp_servers")
+  /// The secret store's reference to the Run's snapshot of those servers' tokens, kept for log
+  /// redaction and resumes until the Run is final (then deleted and cleared). Never a token.
+  mcpTokensSecretId             String?              @map("mcp_tokens_secret_id") @db.Uuid
   /// The Run steps that stopped (cancelled, timed out, failed) before the CLI reported figures.
   stepsWithoutFigures           Int                  @default(0) @map("steps_without_figures")
   /// A Workflow Run whose next Phase has not been claimed yet: queued, it holds its place and goes
@@ -868,6 +871,9 @@ model McpServer {
   name            String    @unique(map: "mcp_servers_name_key") @db.VarChar(32)
   /// An absolute https address, no user information, no fragment.
   url             String    @db.VarChar(2048)
+  /// The secret store's reference to the server's token; null for a server without one. Never the
+  /// token.
+  tokenSecretId   String?   @map("token_secret_id") @db.Uuid
   /// The last connection check: when, whether it answered and, if not, Studio's reason.
   lastCheckAt     DateTime? @map("last_check_at") @db.Timestamptz(6)
   lastCheckOk     Boolean?  @map("last_check_ok")

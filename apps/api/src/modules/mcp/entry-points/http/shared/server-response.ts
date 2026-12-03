@@ -32,7 +32,10 @@ export const serverResponseSchema = z
     url: z.string().describe('The https address Studio contacts.'),
     lastCheck: connectionCheckResponseSchema
       .nullable()
-      .describe('The last connection check; null when none ran, or the address changed since.'),
+      .describe(
+        'The last connection check; null when none ran, or the address or the token changed since.',
+      ),
+    hasToken: z.boolean().describe('Whether a token is kept for the server; it is never returned.'),
   })
   .meta({ id: 'McpServer' });
 
@@ -57,5 +60,6 @@ export function toServerResponse(server: ServerView): McpServerResponse {
     name: server.name,
     url: server.url,
     lastCheck: server.lastCheck ? toConnectionCheckResponse(server.lastCheck) : null,
+    hasToken: server.hasToken,
   };
 }

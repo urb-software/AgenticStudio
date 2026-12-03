@@ -682,7 +682,8 @@ export const zRunWorkflowOutput = z.object({
 
 export const zRunMcpServerOutput = z.object({
     name: z.string(),
-    reachable: z.boolean().nullable()
+    reachable: z.boolean().nullable(),
+    hasToken: z.boolean()
 });
 
 export const zRunLimitsOutput = z.object({
@@ -1953,7 +1954,8 @@ export const zMcpServerOutput = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
     name: z.string(),
     url: z.string(),
-    lastCheck: zMcpConnectionCheckOutput.nullable()
+    lastCheck: zMcpConnectionCheckOutput.nullable(),
+    hasToken: z.boolean()
 });
 
 export const zMcpServerListOutput = z.object({
@@ -1962,12 +1964,14 @@ export const zMcpServerListOutput = z.object({
 
 export const zCreateMcpServerRequest = z.object({
     name: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
-    url: z.string().min(1).max(2048)
+    url: z.string().min(1).max(2048),
+    token: z.string().max(8192).optional()
 });
 
 export const zUpdateMcpServerRequest = z.object({
     name: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
-    url: z.string().min(1).max(2048).optional()
+    url: z.string().min(1).max(2048).optional(),
+    token: z.string().max(8192).nullish()
 });
 
 export const zProjectMcpServersOutput = z.object({

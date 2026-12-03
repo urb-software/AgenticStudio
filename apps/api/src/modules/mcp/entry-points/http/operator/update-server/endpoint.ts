@@ -8,6 +8,7 @@ import {
   McpServerNotFoundError,
 } from '../../../../domain/errors/mcp-server-errors.js';
 import { InvalidMcpServerNameError } from '../../../../domain/value-objects/mcp-server-name.js';
+import { InvalidMcpServerTokenError } from '../../../../domain/value-objects/mcp-server-token.js';
 import { InvalidMcpServerUrlError } from '../../../../domain/value-objects/mcp-server-url.js';
 import {
   MCP_PROBLEM_TYPES,
@@ -27,7 +28,8 @@ export class UpdateServerEndpoint {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     operationId: 'updateMcpServer',
-    description: 'Changes the name and/or the address; a new address clears the last check.',
+    description:
+      'Changes the name, the address and/or the token; a new address or token clears the last check.',
   })
   @ZodResponse({ status: 200, type: McpServerResponseDto })
   @ApiProblemResponses({
@@ -36,12 +38,20 @@ export class UpdateServerEndpoint {
   })
   async update(@Param('id') id: string, @Body() body: UpdateServerRequestDto) {
     try {
-      return toServerResponse(await this.handler.execute({ id, name: body.name, url: body.url }));
+      return toServerResponse(
+        await this.handler.execute({
+          id,
+          name: body.name,
+          url: body.url,
+          ...(body.token === undefined ? {} : { token: body.token }),
+        }),
+      );
     } catch (error) {
       if (error instanceof McpServerNotFoundError) throw serverNotFound();
       if (error instanceof McpServerNameTakenError) throw nameTaken(error.message);
       if (error instanceof InvalidMcpServerNameError) throw refusedField('name', error.message);
       if (error instanceof InvalidMcpServerUrlError) throw refusedField('url', error.message);
+      if (error instanceof InvalidMcpServerTokenError) throw refusedField('token', error.message);
       throw error;
     }
   }

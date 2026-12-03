@@ -35,6 +35,7 @@ function ServerRow({
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-code font-semibold break-all">{server.name}</span>
+        {server.hasToken ? <span className="text-small text-text-muted">Token set</span> : null}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <Button
             data-focus-target

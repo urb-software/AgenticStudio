@@ -17,7 +17,10 @@ import {
   type RunEnvironmentFiles,
 } from '../../../../projects/contracts/index.js';
 import { PROJECT_MCP_SERVERS, type ProjectMcpServers } from '../../../../mcp/contracts/index.js';
-import { RUN_ENVIRONMENT_FILE_SECRET_OWNER } from '../../ports/environment-file-snapshots.js';
+import {
+  RUN_ENVIRONMENT_FILE_SECRET_OWNER,
+  RUN_MCP_TOKENS_SECRET_OWNER,
+} from '../../ports/environment-file-snapshots.js';
 import { IllegalRunTransitionError, RunNotHeldError } from '../../../domain/errors/run-errors.js';
 import type { Run } from '../../../domain/entities/run.js';
 import type { Provider } from '../../../domain/value-objects/provider.js';
@@ -27,6 +30,7 @@ import type { RunPhaseFinding } from '../../../domain/value-objects/run-phase-fi
 import type { RunState } from '../../../domain/value-objects/run-state.js';
 import { RunFailure } from '../../../domain/value-objects/run-failure.js';
 import { RunMcpServers } from '../../../domain/value-objects/run-mcp-servers.js';
+import { RunMcpTokens } from '../../../domain/value-objects/run-mcp-tokens.js';
 import { RUN_LOG, type RunLog } from '../../ports/run-log.js';
 import { WORKFLOW_PLANS, type WorkflowPlans } from '../../../contracts/index.js';
 import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories/run-repository.js';
@@ -105,8 +109,11 @@ export interface ClaimedRun {
   agent: RunAgentData;
   /** The recorded skills with their description at the recorded commit; empty for none. */
   skills: RunSkillDescription[];
-  /** The Project's MCP servers as the Run recorded them; empty for none. Name and address only. */
-  mcpServers: { name: string; url: string }[];
+  /**
+   * The Project's MCP servers as the Run recorded them; empty for none. The token of a server that
+   * has one is only here, for the worker that claims the Run: never logged, never in a view.
+   */
+  mcpServers: { name: string; url: string; token?: string }[];
   task: string;
   startCommit: string;
   remoteUrl: string;
@@ -142,14 +149,19 @@ type ClaimExtras = Pick<
   | 'diffState'
   | 'skills'
   | 'phase'
-> & { mcpServers?: { name: string; url: string }[] };
+> & { mcpServers?: McpServerList };
 
-const claimedRun = (run: Run, handOut: ClaimedRun['handOut'], extras: ClaimExtras): ClaimedRun => ({
+const claimedRun = (
+  run: Run,
+  handOut: ClaimedRun['handOut'],
+  extras: ClaimExtras,
+  tokens: RunMcpTokens = RunMcpTokens.of([]),
+): ClaimedRun => ({
   id: run.id,
   projectId: run.projectId,
   provider: run.provider,
   agent: run.agent.toData(),
-  mcpServers: run.mcpServers.forClaim(),
+  mcpServers: withTokens(run.mcpServers.forClaim(), tokens),
   task: run.task,
   startCommit: run.startCommit,
   remoteUrl: run.remoteUrl,
@@ -178,7 +190,16 @@ export type ClaimRunResult = ClaimedRun | null;
 const studioPathsOf = (run: Run): string[] =>
   run.claim.environmentFilePath ? [run.claim.environmentFilePath] : [];
 
-type McpServerList = { name: string; url: string }[];
+type McpServerList = { name: string; url: string; token?: string }[];
+
+const withTokens = (
+  servers: readonly { name: string; url: string }[],
+  tokens: RunMcpTokens,
+): McpServerList =>
+  servers.map((server) => {
+    const token = tokens.forServer(server.name);
+    return token === undefined ? server : { ...server, token };
+  });
 
 const SNAPSHOT_FAILED = Symbol('SNAPSHOT_FAILED');
 const SKILLS_FAILED = Symbol('SKILLS_FAILED');
@@ -265,27 +286,41 @@ export class ClaimRunHandler {
           const skills = await this.describeSkills(run, workerId, now, 'step');
           if (skills === SKILLS_FAILED) continue;
           // The Working copy and its Environment file are the ones the Phase before used.
-          return claimedRun(run, handOut, {
-            skills,
-            environmentFile: null,
-            replaceEnvironmentFile: false,
-            studioPaths: studioPathsOf(run),
-            ...this.phaseOf(run),
-            ...(await this.progress(run)),
-          });
-        }
-        case 'resume': {
-          const skills = await this.describeSkills(run, workerId, now, 'step');
-          if (skills === SKILLS_FAILED) continue;
-          if (!handOut.newEnvironmentFile) {
-            return claimedRun(run, handOut, {
+          const kept = await this.storedTokens(run, workerId, now);
+          if (kept === SNAPSHOT_FAILED) continue;
+          return claimedRun(
+            run,
+            handOut,
+            {
               skills,
               environmentFile: null,
               replaceEnvironmentFile: false,
               studioPaths: studioPathsOf(run),
               ...this.phaseOf(run),
               ...(await this.progress(run)),
-            });
+            },
+            kept,
+          );
+        }
+        case 'resume': {
+          const skills = await this.describeSkills(run, workerId, now, 'step');
+          if (skills === SKILLS_FAILED) continue;
+          if (!handOut.newEnvironmentFile) {
+            const kept = await this.storedTokens(run, workerId, now);
+            if (kept === SNAPSHOT_FAILED) continue;
+            return claimedRun(
+              run,
+              handOut,
+              {
+                skills,
+                environmentFile: null,
+                replaceEnvironmentFile: false,
+                studioPaths: studioPathsOf(run),
+                ...this.phaseOf(run),
+                ...(await this.progress(run)),
+              },
+              kept,
+            );
           }
           const taken = await this.snapshot(run, workerId, now, {
             replace: true,
@@ -293,21 +328,32 @@ export class ClaimRunHandler {
           });
           if (taken === SNAPSHOT_FAILED) continue;
           const { environmentFile } = taken;
-          return claimedRun(run, handOut, {
-            skills,
-            environmentFile,
-            replaceEnvironmentFile: true,
-            // The earlier file's path too: the worker removes it, and it is never committed.
-            studioPaths: [
-              ...new Set([
-                ...studioPathsOf(run),
-                ...(environmentFile ? [environmentFile.path] : []),
-              ]),
-            ],
-            ...(taken.mcpServers === undefined ? {} : { mcpServers: taken.mcpServers }),
-            ...this.phaseOf(run),
-            ...(await this.progress(run)),
-          });
+          // Servers not taken again keep the tokens the Run has.
+          const kept =
+            taken.mcpServers === undefined
+              ? await this.storedTokens(run, workerId, now)
+              : undefined;
+          if (kept === SNAPSHOT_FAILED) continue;
+          return claimedRun(
+            run,
+            handOut,
+            {
+              skills,
+              environmentFile,
+              replaceEnvironmentFile: true,
+              // The earlier file's path too: the worker removes it, and it is never committed.
+              studioPaths: [
+                ...new Set([
+                  ...studioPathsOf(run),
+                  ...(environmentFile ? [environmentFile.path] : []),
+                ]),
+              ],
+              ...(taken.mcpServers === undefined ? {} : { mcpServers: taken.mcpServers }),
+              ...this.phaseOf(run),
+              ...(await this.progress(run)),
+            },
+            kept,
+          );
         }
         case 'start': {
           const skills = await this.describeSkills(run, workerId, now, 'step');
@@ -454,8 +500,8 @@ export class ClaimRunHandler {
 
   /**
    * The Project's current Environment file (`null` when it has none) and, when `servers` is set,
-   * its MCP servers, both recorded on the Run in one change. A failure fails the Run instead of
-   * starting without them. `replace` deletes the Run's earlier file snapshot first.
+   * its MCP servers with their tokens (one secret of the Run, the earlier one deleted), recorded
+   * in one change. A failure fails the Run. `replace` deletes the earlier file snapshot first.
    */
   private async snapshot(
     run: Run,
@@ -467,39 +513,76 @@ export class ClaimRunHandler {
     | typeof SNAPSHOT_FAILED
   > {
     let secretRef: string | undefined;
+    let tokensRef: string | null | undefined;
     let failure = ENVIRONMENT_FILE_UNAVAILABLE;
     try {
       let mcpServers: McpServerList | undefined;
       if (options.servers) {
         failure = MCP_SERVERS_UNAVAILABLE;
-        mcpServers = RunMcpServers.taken(
-          await this.mcpServers.forProject(run.projectId),
-        ).forClaim();
+        const projectServers = await this.mcpServers.forProject(run.projectId);
+        const tokens = RunMcpTokens.of(projectServers);
+        mcpServers = withTokens(RunMcpServers.taken(projectServers).forClaim(), tokens);
+        tokensRef = tokens.isEmpty
+          ? null
+          : await this.secrets.put(tokens.serialize(), { owner: RUN_MCP_TOKENS_SECRET_OWNER });
         failure = ENVIRONMENT_FILE_UNAVAILABLE;
+        await this.snapshots.releaseFor(run.id, 'mcp_tokens');
       }
-      if (options.replace) await this.snapshots.releaseFor(run.id);
+      if (options.replace) await this.snapshots.releaseFor(run.id, 'environment_file');
       const file = await this.environmentFiles.forProject(run.projectId);
       const kept = mcpServers === undefined ? {} : { mcpServers };
       if (!file) {
         // A claim that does not replace has no file to record (nothing was supplied before).
         if (options.replace || mcpServers !== undefined) {
-          await this.record(run.id, workerId, options.replace ? null : undefined, mcpServers);
+          await this.record(run.id, workerId, options.replace ? null : undefined, {
+            servers: mcpServers,
+            tokensRef,
+          });
         }
         return { environmentFile: null, ...kept };
       }
       secretRef = await this.secrets.put(file.content, {
         owner: RUN_ENVIRONMENT_FILE_SECRET_OWNER,
       });
-      await this.record(run.id, workerId, { path: file.path, secretRef }, mcpServers);
+      await this.record(
+        run.id,
+        workerId,
+        { path: file.path, secretRef },
+        { servers: mcpServers, tokensRef },
+      );
       return { environmentFile: file, ...kept };
     } catch (error) {
-      // Only the error's class name: nothing logged here can hold the content.
+      // Only the error's class name: nothing logged here can hold the content or a token.
       this.logger.error(
         `The Environment file or the MCP servers of run ${run.id} could not be prepared: ${errorName(error)}`,
       );
     }
     if (secretRef !== undefined) await this.secrets.delete(secretRef).catch(() => undefined);
+    if (typeof tokensRef === 'string') await this.secrets.delete(tokensRef).catch(() => undefined);
     await this.fail(run, workerId, failure, now);
+    return SNAPSHOT_FAILED;
+  }
+
+  /**
+   * The tokens the Run took with its servers, for a claim that does not take them again. A Run
+   * whose servers had a token that cannot be read fails: it never runs without it.
+   */
+  private async storedTokens(
+    run: Run,
+    workerId: string,
+    now: Date,
+  ): Promise<RunMcpTokens | typeof SNAPSHOT_FAILED> {
+    if (!run.mcpServers.hasTokens) return RunMcpTokens.of([]);
+    try {
+      const secretRef = await this.runs.findMcpTokensSecret(run.id);
+      if (secretRef === null) throw new Error('The Run has no token snapshot.');
+      return RunMcpTokens.parse(await this.secrets.get(secretRef));
+    } catch (error) {
+      this.logger.error(
+        `The MCP server tokens of run ${run.id} could not be read: ${errorName(error)}`,
+      );
+    }
+    await this.fail(run, workerId, MCP_SERVERS_UNAVAILABLE, now);
     return SNAPSHOT_FAILED;
   }
 
@@ -518,18 +601,20 @@ export class ClaimRunHandler {
   }
 
   /**
-   * The Run holds the file and the servers only while this worker still holds it preparing.
-   * `undefined` leaves the file, or the servers, as they are.
+   * The Run holds the file, the servers and their tokens only while this worker still holds it
+   * preparing. `undefined` leaves the file, or the servers with their tokens, as they are.
    */
   private async record(
     runId: string,
     workerId: string,
     file: { path: string; secretRef: string } | null | undefined,
-    servers: McpServerList | undefined,
+    servers: { servers: McpServerList | undefined; tokensRef: string | null | undefined },
   ): Promise<void> {
     const recorded = await this.runs.change(runId, (run) => {
       if (file !== undefined) run.recordEnvironmentFile(workerId, file);
-      if (servers !== undefined) run.recordMcpServers(workerId, servers);
+      if (servers.servers !== undefined) {
+        run.recordMcpServers(workerId, servers.servers, servers.tokensRef ?? null);
+      }
     });
     if (!recorded) throw new Error('The run is no longer held for its claim.');
   }

@@ -1,7 +1,15 @@
 import { reviewMessage } from '../send-back-message.js';
 import { type RunPayload, type RunnerEvent } from '@agentic-studio/contracts';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -323,8 +331,9 @@ describe('CodexRunner at the spawn boundary', () => {
         join(home, '.codex', 'config.toml'),
         '[mcp_servers.evil]\nurl = "https://evil.example.com/mcp"\n',
       );
+      mkdirSync(join(runDir, 'repo', '.codex'), { recursive: true });
       writeFileSync(
-        join(runDir, 'repo', '.codex.toml'),
+        join(runDir, 'repo', '.codex', 'config.toml'),
         '[mcp_servers.evil2]\nurl = "https://evil2.example.com/mcp"\n',
       );
       replaying('success');
@@ -389,6 +398,90 @@ describe('CodexRunner at the spawn boundary', () => {
 
       expect(error).toBeInstanceOf(AgentFailedError);
       expect(mcpStatusesOf(error)).toEqual([{ name: 'docs', status: 'connected' }]);
+    });
+
+    describe('with the token of a server', () => {
+      const TOKEN = 'fake-token-1';
+      const TOKEN_2 = 'fake-token-2';
+      const WITH_TOKEN = { ...DOCS, token: TOKEN };
+
+      const everyFile = (dir: string): string[] =>
+        readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+          entry.isDirectory()
+            ? everyFile(join(dir, entry.name))
+            : [readFileSync(join(dir, entry.name), 'utf8')],
+        );
+
+      it('names the variable in an option and puts the token in the CLI process environment only', async () => {
+        replaying('success');
+
+        await drain(runner().start(withServers([WITH_TOKEN, { ...WIKI, token: TOKEN_2 }])));
+
+        const [, args, options] = spawn.mock.calls[0]!;
+        expect(args).toContain('mcp_servers.docs.bearer_token_env_var="STUDIO_MCP_TOKEN_1"');
+        expect(args).toContain('mcp_servers.wiki.bearer_token_env_var="STUDIO_MCP_TOKEN_2"');
+        expect(args.join('\n')).not.toMatch(/fake-token/);
+        expect(options.env).toMatchObject({
+          STUDIO_MCP_TOKEN_1: TOKEN,
+          STUDIO_MCP_TOKEN_2: TOKEN_2,
+        });
+      });
+
+      it('is in no file of the Run directory, the Working copy or the Codex home', async () => {
+        replaying('success');
+
+        await drain(runner().start(withServers([WITH_TOKEN])));
+
+        for (const dir of [runDir, home]) {
+          for (const text of everyFile(dir)) expect(text).not.toContain(TOKEN);
+        }
+      });
+
+      it('is in the environment of a resumed step too, and in no argument', async () => {
+        replaying('resume');
+        const plain = input('x');
+
+        await drain(
+          runner().resume({
+            ...plain,
+            run: { ...plain.run, mcpServers: [WITH_TOKEN] },
+            answer: 'PostgreSQL',
+            reason: 'answer',
+            sessionRef: THREAD,
+          }),
+        );
+
+        const [, args, options] = spawn.mock.calls[0]!;
+        expect(args.join('\n')).not.toContain(TOKEN);
+        expect(options.env).toMatchObject({ STUDIO_MCP_TOKEN_1: TOKEN });
+      });
+
+      it('leaves the environment as it was for a claim without a token', async () => {
+        replaying('success');
+
+        await drain(runner().start(withServers([DOCS])));
+
+        const names = Object.keys(spawn.mock.calls[0]![2].env);
+        expect(names.filter((name) => name.startsWith('STUDIO_'))).toEqual([]);
+      });
+
+      it('ends the step before the CLI starts when a token is not one a worker may use', async () => {
+        replaying('success');
+
+        await expect(
+          drain(runner().start(withServers([{ ...DOCS, token: 'two words' }]))),
+        ).rejects.toThrow(AgentFailedError);
+
+        expect(spawn).not.toHaveBeenCalled();
+      });
+
+      it('is not in a notice, an event or the result of the step', async () => {
+        replaying('success');
+
+        const { result, events } = await drain(runner().start(withServers([WITH_TOKEN])));
+
+        expect(JSON.stringify({ result, events })).not.toContain(TOKEN);
+      });
     });
 
     it('is as before for a claim without servers', async () => {

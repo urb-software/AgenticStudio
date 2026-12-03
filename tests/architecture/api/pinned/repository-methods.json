@@ -181,7 +181,14 @@
         "kind": "atomic",
         "reason": "Forgets the reference only if the Run still holds that one (compare and clear), so a newer snapshot reference is not lost."
       },
-      "listEnvironmentFileSecretRefs": { "kind": "query" }
+      "listEnvironmentFileSecretRefs": { "kind": "query" },
+      "findMcpTokensSecret": { "kind": "query" },
+      "listReleasableMcpTokenSecrets": { "kind": "query" },
+      "clearMcpTokensSecret": {
+        "kind": "atomic",
+        "reason": "Forgets the reference only if the Run still holds that one (compare and clear), so a newer token snapshot reference is not lost."
+      },
+      "listMcpTokensSecretRefs": { "kind": "query" }
     },
     "mcp/McpServerRepository": {
       "add": {

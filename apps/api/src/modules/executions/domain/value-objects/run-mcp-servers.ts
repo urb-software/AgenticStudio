@@ -20,13 +20,28 @@ export class RunMcpServers {
     return new RunMcpServers(data.map((server) => ({ ...server })));
   }
 
-  /** The servers of a Project as taken now, by name, none of them known to answer yet. */
-  static taken(servers: readonly { name: string; url: string }[]): RunMcpServers {
+  /**
+   * The servers of a Project as taken now, by name, none of them known to answer yet. A server
+   * with a token is noted as having one; the token itself is not kept here.
+   */
+  static taken(
+    servers: readonly { name: string; url: string; token?: string | null }[],
+  ): RunMcpServers {
     return new RunMcpServers(
       [...servers]
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-        .map(({ name, url }) => ({ name, url, reachable: null })),
+        .map(({ name, url, token }) => ({
+          name,
+          url,
+          reachable: null,
+          ...(token === undefined || token === null ? {} : { hasToken: true }),
+        })),
     );
+  }
+
+  /** Whether any of the servers had a token when the Run took them. */
+  get hasTokens(): boolean {
+    return this.servers.some((server) => server.hasToken === true);
   }
 
   /**

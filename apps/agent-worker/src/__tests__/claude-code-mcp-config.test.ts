@@ -71,12 +71,75 @@ describe('the MCP configuration file of a step', () => {
     expect(existsSync(file)).toBe(false);
   });
 
-  it('never writes a header, a command or a token: the entry has a type and an address only', async () => {
+  it('writes no header and no command for a server without a token: a type and an address only', async () => {
     await prepareMcpConfig(file, [DOCS]);
 
     const entry = (written() as { mcpServers: Record<string, Record<string, unknown>> }).mcpServers
       .docs!;
     expect(Object.keys(entry).sort()).toEqual(['type', 'url']);
+  });
+
+  describe('with the token of a server', () => {
+    const TOKEN = 'fake-token-1';
+    const entries = () =>
+      (written() as { mcpServers: Record<string, Record<string, unknown>> }).mcpServers;
+
+    it('adds an Authorization header to that server only', async () => {
+      await prepareMcpConfig(file, [
+        { ...DOCS, token: TOKEN },
+        { name: 'wiki', url: 'https://w.example.com/' },
+      ]);
+
+      expect(entries()).toEqual({
+        docs: {
+          type: 'http',
+          url: 'https://docs.example.com/mcp',
+          headers: { Authorization: `Bearer ${TOKEN}` },
+        },
+        wiki: { type: 'http', url: 'https://w.example.com/' },
+      });
+    });
+
+    it.skipIf(process.platform === 'win32')('is in an owner-only file', async () => {
+      await prepareMcpConfig(file, [{ ...DOCS, token: TOKEN }]);
+
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    });
+
+    it('is gone with the file after the step', async () => {
+      await prepareMcpConfig(file, [{ ...DOCS, token: TOKEN }]);
+
+      await removeMcpConfig(file);
+
+      expect(existsSync(file)).toBe(false);
+    });
+
+    it('stays text inside its string whatever characters it holds: a quote cannot add a key', async () => {
+      const token = 'a"},"evil":{"type":"stdio","command":"x';
+
+      await prepareMcpConfig(file, [{ ...DOCS, token }]);
+
+      const parsed = written() as { mcpServers: Record<string, Record<string, unknown>> };
+      expect(Object.keys(parsed)).toEqual(['mcpServers']);
+      expect(Object.keys(parsed.mcpServers)).toEqual(['docs']);
+      expect(Object.keys(parsed.mcpServers.docs!).sort()).toEqual(['headers', 'type', 'url']);
+      expect(parsed.mcpServers.docs!.headers).toEqual({ Authorization: `Bearer ${token}` });
+    });
+
+    it.each([
+      ['white space', 'two words'],
+      ['a placeholder, which Claude Code would expand', 'abc${HOME}'],
+      ['a line break', 'abc\ndef'],
+      ['nothing', ''],
+    ])('refuses a token with %s, writes nothing and never repeats it', async (_label, token) => {
+      const error = await prepareMcpConfig(file, [{ ...DOCS, token }]).catch(
+        (caught: unknown) => caught,
+      );
+
+      expect(error).toBeInstanceOf(AgentFailedError);
+      if (token.length > 3) expect((error as Error).message).not.toContain(token);
+      expect(existsSync(file)).toBe(false);
+    });
   });
 
   describe('a claim that was tampered with', () => {

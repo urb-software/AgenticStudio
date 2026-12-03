@@ -10,6 +10,9 @@ import { InvalidMcpServerNameError } from '../../../../domain/value-objects/mcp-
 import { McpServerName } from '../../../../domain/value-objects/mcp-server-name.js';
 import { InvalidMcpServerUrlError } from '../../../../domain/value-objects/mcp-server-url.js';
 import { McpServerUrl } from '../../../../domain/value-objects/mcp-server-url.js';
+import { InvalidMcpServerTokenError } from '../../../../domain/value-objects/mcp-server-token.js';
+import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-store.js';
+import { ServerTokens } from '../../../server-tokens.js';
 import { UpdateServerHandler } from '../handler.js';
 
 const NOW = new Date('2026-12-03T10:00:00.000Z');
@@ -35,7 +38,12 @@ function setup() {
       NOW,
     ),
   );
-  return { repository, update: new UpdateServerHandler(repository) };
+  const secrets = new InMemorySecretStore();
+  return {
+    repository,
+    secrets,
+    update: new UpdateServerHandler(repository, new ServerTokens(secrets)),
+  };
 }
 
 describe('UpdateServerHandler', () => {
@@ -80,5 +88,88 @@ describe('UpdateServerHandler', () => {
       InvalidMcpServerUrlError,
     );
     expect(repository.servers.get(ID)?.name.value).toBe('docs');
+  });
+
+  describe('its token', () => {
+    async function withToken() {
+      const parts = setup();
+      const old = await parts.update.execute({ id: ID, token: 'fake-token-old' });
+      const oldRef = parts.repository.servers.get(ID)!.tokenRef!;
+      return { ...parts, old, oldRef };
+    }
+
+    it('sets a token, answers only that there is one, and clears the last check', async () => {
+      const { repository, secrets, update } = setup();
+
+      const changed = await update.execute({ id: ID, token: 'fake-token-1' });
+
+      expect(changed.hasToken).toBe(true);
+      expect(changed.lastCheck).toBeNull();
+      expect(JSON.stringify(changed)).not.toContain('fake-token-1');
+      expect(secrets.values.get(repository.servers.get(ID)!.tokenRef!)).toBe('fake-token-1');
+    });
+
+    it('replaces the token and deletes the earlier secret', async () => {
+      const { repository, secrets, update, oldRef } = await withToken();
+
+      await update.execute({ id: ID, token: 'fake-token-new' });
+
+      const ref = repository.servers.get(ID)!.tokenRef!;
+      expect(ref).not.toBe(oldRef);
+      expect(secrets.values.get(ref)).toBe('fake-token-new');
+      expect(secrets.values.has(oldRef)).toBe(false);
+      expect(secrets.values.size).toBe(1);
+    });
+
+    it('removes the token with null and deletes the secret', async () => {
+      const { repository, secrets, update } = await withToken();
+
+      const changed = await update.execute({ id: ID, token: null });
+
+      expect(changed.hasToken).toBe(false);
+      expect(repository.servers.get(ID)!.tokenRef).toBeNull();
+      expect(secrets.values.size).toBe(0);
+    });
+
+    it('leaves the token alone when the request has none, also for a rename', async () => {
+      const { repository, secrets, update, oldRef } = await withToken();
+
+      await update.execute({ id: ID, name: 'manuals' });
+
+      expect(repository.servers.get(ID)!.tokenRef).toBe(oldRef);
+      expect(secrets.values.get(oldRef)).toBe('fake-token-old');
+    });
+
+    it('refuses a token of another form and keeps the one it has', async () => {
+      const { repository, secrets, update, oldRef } = await withToken();
+
+      await expect(update.execute({ id: ID, token: 'has space' })).rejects.toThrow(
+        InvalidMcpServerTokenError,
+      );
+
+      expect(repository.servers.get(ID)!.tokenRef).toBe(oldRef);
+      expect(secrets.values.size).toBe(1);
+    });
+
+    it('deletes the new secret again when the edit is refused for a taken name', async () => {
+      const { secrets, update } = await withToken();
+
+      await expect(
+        update.execute({ id: ID, name: 'wiki', token: 'fake-token-new' }),
+      ).rejects.toThrow(McpServerNameTakenError);
+
+      expect(secrets.values.size).toBe(1);
+      expect([...secrets.values.values()]).toEqual(['fake-token-old']);
+    });
+
+    it('deletes the new secret again when the server is gone', async () => {
+      const { secrets, update } = setup();
+
+      await expect(update.execute({ id: UNKNOWN, token: 'fake-token-1' })).rejects.toThrow(
+        McpServerNotFoundError,
+      );
+
+      expect(secrets.values.size).toBe(0);
+    });
   });
 });
