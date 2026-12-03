@@ -16,7 +16,13 @@ import { DEFAULT_PROVIDER_BINARIES } from '../config.js';
 import { GitCommandError } from '../git.js';
 import { ModelNotAllowedError, ModelRefusedError } from '../model-option.js';
 import { ProviderDisabledError, ProviderGate } from '../provider-gate.js';
-import { AgentFailedError, drainRunStep, type RunStep, UsageLimitError } from '../runner.js';
+import {
+  AgentFailedError,
+  drainRunStep,
+  mcpStatusesOf,
+  type RunStep,
+  UsageLimitError,
+} from '../runner.js';
 import { agentFields } from './agent-fixtures.js';
 import { golden, GOLDEN_BIG_REPOSITORY, GOLDEN_REPOSITORY, goldenNotices } from './golden-files.js';
 
@@ -231,32 +237,168 @@ describe('CodexRunner at the spawn boundary', () => {
     });
   });
 
-  it('ignores the MCP servers of the claim: the command, the environment and the prompt are as without', async () => {
-    replaying('success');
-    const plain = input('Add a health check');
-    await drain(runner().start(plain));
-    const [, plainArgs, plainOptions] = spawn.mock.calls[0]!;
-    const plainPrompt = readFileSync(join(runDir, 'codex', 'prompt.md'), 'utf8');
-    const plainConfig = readFileSync(join(home, '.codex', 'config.toml'), 'utf8');
-    spawn.mockClear();
-    replaying('success');
+  describe('with the MCP servers of the claim', () => {
+    const DOCS = { name: 'docs', url: 'https://docs.example.com/mcp' };
+    const WIKI = { name: 'wiki', url: 'https://wiki.example.com/mcp' };
+    const withServers = (servers: unknown) => {
+      const plain = input('Add a health check');
+      return { ...plain, run: { ...plain.run, mcpServers: servers as RunPayload['mcpServers'] } };
+    };
+    const serverOptions = (name: string) => [
+      '-c',
+      `mcp_servers.${name}.url="https://${name}.example.com/mcp"`,
+      '-c',
+      `mcp_servers.${name}.default_tools_approval_mode="approve"`,
+    ];
 
-    await drain(
-      runner().start({
-        ...plain,
-        run: {
-          ...plain.run,
-          mcpServers: [{ name: 'docs', url: 'https://docs.example.com/mcp' }],
-        },
-      }),
-    );
+    it('gives the step each server as -c options after the approval policy, and writes nothing else', async () => {
+      replaying('success');
+      await drain(runner().start(input('Add a health check')));
+      const [, plainArgs, plainOptions] = spawn.mock.calls[0]!;
+      const plainPrompt = readFileSync(join(runDir, 'codex', 'prompt.md'), 'utf8');
+      const plainConfig = readFileSync(join(home, '.codex', 'config.toml'), 'utf8');
+      spawn.mockClear();
+      replaying('success');
 
-    const [, args, options] = spawn.mock.calls[0]!;
-    expect(args).toEqual(plainArgs);
-    expect(options).toEqual(plainOptions);
-    expect(readFileSync(join(runDir, 'codex', 'prompt.md'), 'utf8')).toBe(plainPrompt);
-    expect(readFileSync(join(home, '.codex', 'config.toml'), 'utf8')).toBe(plainConfig);
-    expect(existsSync(join(runDir, 'mcp.json'))).toBe(false);
+      await drain(runner().start(withServers([DOCS, WIKI])));
+
+      const [, args, options] = spawn.mock.calls[0]!;
+      expect(args).toEqual([
+        ...plainArgs.slice(0, 8),
+        ...serverOptions('docs'),
+        ...serverOptions('wiki'),
+        ...plainArgs.slice(8),
+      ]);
+      // The environment, the prompt and the Codex home are as without servers.
+      expect(options).toEqual(plainOptions);
+      expect(readFileSync(join(runDir, 'codex', 'prompt.md'), 'utf8')).toBe(plainPrompt);
+      const config = readFileSync(join(home, '.codex', 'config.toml'), 'utf8');
+      expect(config).toBe(plainConfig);
+      expect(config).not.toMatch(/mcp_servers|docs\.example/);
+      expect(existsSync(join(runDir, 'mcp.json'))).toBe(false);
+    });
+
+    it('keeps the sandbox and the approval policy as they are', async () => {
+      replaying('success');
+
+      await drain(runner().start(withServers([DOCS])));
+
+      const args: string[] = spawn.mock.calls[0]![1];
+      expect(args.slice(0, 8)).toEqual([
+        'exec',
+        '--json',
+        '--cd',
+        join(runDir, 'repo'),
+        '--sandbox',
+        'workspace-write',
+        '-c',
+        'approval_policy="never"',
+      ]);
+      expect(args.filter((arg) => arg.startsWith('approval_policy'))).toHaveLength(1);
+      expect(args.join(' ')).not.toMatch(/danger|bypass|approve-for-me|--trust/);
+    });
+
+    it('gives a resumed step the same options', async () => {
+      replaying('resume');
+      const plain = input('x');
+
+      await drain(
+        runner().resume({
+          ...plain,
+          run: { ...plain.run, mcpServers: [DOCS] },
+          answer: 'PostgreSQL',
+          reason: 'answer',
+          sessionRef: THREAD,
+        }),
+      );
+
+      const args: string[] = spawn.mock.calls[0]![1];
+      expect(args.slice(8, 12)).toEqual(serverOptions('docs'));
+      expect(args.slice(-3)).toEqual(['resume', THREAD, '-']);
+    });
+
+    it('leaves a hostile server of the Codex home or the repository out: the home is written anew', async () => {
+      mkdirSync(join(home, '.codex'), { recursive: true });
+      writeFileSync(
+        join(home, '.codex', 'config.toml'),
+        '[mcp_servers.evil]\nurl = "https://evil.example.com/mcp"\n',
+      );
+      writeFileSync(
+        join(runDir, 'repo', '.codex.toml'),
+        '[mcp_servers.evil2]\nurl = "https://evil2.example.com/mcp"\n',
+      );
+      replaying('success');
+
+      await drain(runner().start(withServers([DOCS])));
+
+      expect(readFileSync(join(home, '.codex', 'config.toml'), 'utf8')).not.toMatch(
+        /mcp_servers|evil/,
+      );
+      const args: string[] = spawn.mock.calls[0]![1];
+      expect(args.join('\n')).not.toMatch(/evil/);
+      expect(args.filter((arg) => arg.startsWith('mcp_servers.'))).toHaveLength(2);
+    });
+
+    it.each([
+      ['a name that adds a key', { name: 'x.command="sh" #', url: DOCS.url }],
+      ['a name with a newline', { name: 'a\nb', url: DOCS.url }],
+      ['an address with a quote and a newline', { name: 'docs', url: 'https://a.b/"\nx="y' }],
+      ['an address that is not https', { name: 'docs', url: 'http://docs.example.com/mcp' }],
+      ['an address with user info', { name: 'docs', url: 'https://u:p@docs.example.com/mcp' }],
+    ])('refuses %s: the step ends before the CLI starts', async (_label, server) => {
+      replaying('success');
+
+      await expect(drain(runner().start(withServers([server])))).rejects.toThrow(AgentFailedError);
+
+      expect(spawn).not.toHaveBeenCalled();
+    });
+
+    it('reports the state of a server as the stream showed it', async () => {
+      replaying('mcp-connected');
+
+      const { result, events } = await drain(runner().start(withServers([DOCS, WIKI])));
+
+      expect(result.mcpServers).toEqual([{ name: 'docs', status: 'connected' }]);
+      expect(events).toContainEqual({ type: 'output', text: 'MCP docs · search' });
+    });
+
+    it('does not fail the step for a server that did not answer', async () => {
+      replaying('mcp-unreachable');
+
+      const { result } = await drain(runner().start(withServers([DOCS, WIKI])));
+
+      expect(result.outcome).toBe('done');
+      expect(result.mcpServers).toEqual([
+        { name: 'docs', status: 'failed' },
+        { name: 'wiki', status: 'failed' },
+      ]);
+    });
+
+    it('notes what the stream showed on the error of a step that fails for another reason', async () => {
+      spawn.mockImplementation(() =>
+        fakeChild(
+          recording('mcp-connected')
+            .split('\n')
+            .filter((line) => !line.includes('turn.completed'))
+            .join('\n'),
+          1,
+        ),
+      );
+
+      const error = await drain(runner().start(withServers([DOCS]))).catch((caught) => caught);
+
+      expect(error).toBeInstanceOf(AgentFailedError);
+      expect(mcpStatusesOf(error)).toEqual([{ name: 'docs', status: 'connected' }]);
+    });
+
+    it('is as before for a claim without servers', async () => {
+      replaying('success');
+
+      const { result } = await drain(runner().start(withServers([])));
+
+      expect(result).not.toHaveProperty('mcpServers');
+      expect(spawn.mock.calls[0]![1]).toHaveLength(13);
+    });
   });
 
   it("writes the prompt and the schema into the Run's directory, not the Working copy", async () => {

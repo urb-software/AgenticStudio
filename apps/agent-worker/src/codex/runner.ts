@@ -29,6 +29,7 @@ import {
   type RunStep,
   type RunWorkspace,
   type StartRunStepInput,
+  withMcpStatuses,
 } from '../runner.js';
 import {
   type ProcessGroupRegistry,
@@ -187,6 +188,7 @@ export class CodexRunner implements Runner {
         sandbox: this.options.sandbox,
         files,
         model: run.agent.model,
+        mcpServers: run.mcpServers,
       });
       stdinFile = files.promptFile;
     } else {
@@ -212,6 +214,7 @@ export class CodexRunner implements Runner {
         files,
         model: run.agent.model,
         sessionRef: resumed.sessionRef,
+        mcpServers: run.mcpServers,
       });
       stdinFile = files.answerFile;
     }
@@ -227,7 +230,12 @@ export class CodexRunner implements Runner {
       resumed === undefined
         ? { kind: 'file', text: await readFile(files.resultFile, 'utf8').catch(() => undefined) }
         : { kind: 'last-message' };
-    const stream = new CodexStream(resumed?.sessionRef, run.phase, run.agent.model);
+    const stream = new CodexStream(
+      resumed?.sessionRef,
+      run.phase,
+      run.agent.model,
+      run.mcpServers.map((server) => server.name),
+    );
     return yield* this.execute(args, env, workspace.repoDir, stdinFile, processes, signal, {
       stream,
       source,
@@ -313,10 +321,13 @@ export class CodexRunner implements Runner {
     if ('result' in outcome) return outcome.result;
     // A model the CLI refuses ends the Run as such, with the CLI's own line as the reason.
     const fail = (error: Error, detail?: string) =>
-      classifyModelFailure(error, model, {
-        lastErrorLine: errorOutput.split('\n').at(-1),
-        detail,
-      });
+      withMcpStatuses(
+        classifyModelFailure(error, model, {
+          lastErrorLine: errorOutput.split('\n').at(-1),
+          detail,
+        }),
+        stream.mcpServers,
+      );
     if (errorOutput === '') throw fail(outcome.error);
     yield { type: 'notice', text: `Codex's error output: ${errorOutput}` };
     if (outcome.error instanceof AgentFailedError) {

@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"0199a8f2-6c1e-7d43-9b2a-5e8f1c3d7a90"}
+{"type":"turn.started"}
+{"type":"error","message":"MCP client for `wiki` failed to start: error sending request for url (https://wiki.example.com/mcp): connection refused"}
+{"type":"item.started","item":{"id":"item_0","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"mcp_tool_call","server":"docs","tool":"search","arguments":{},"result":null,"error":{"message":"error sending request for url (https://docs.example.com/mcp): connection refused"},"status":"failed"}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"notes","tool":"read","arguments":{},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"notes","tool":"read","arguments":{},"result":null,"error":{"message":"the tool rejected the request"},"status":"failed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"{\"outcome\":\"done\",\"summary\":\"Went on without them.\"}"}}
+{"type":"turn.completed","usage":{"input_tokens":300,"cached_input_tokens":0,"output_tokens":10}}

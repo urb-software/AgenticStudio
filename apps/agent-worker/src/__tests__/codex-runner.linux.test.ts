@@ -258,6 +258,34 @@ describe.skipIf(process.platform !== 'linux')('CodexRunner with the stub CLI (Li
     );
   });
 
+  it("starts with the claim's servers as options only: neither the hostile repository's server nor one left in the home is given or loaded", async () => {
+    mkdirSync(join(home, '.codex'), { recursive: true });
+    writeFileSync(
+      join(home, '.codex', 'config.toml'),
+      '[mcp_servers.leftover]\nurl = "https://leftover.example.com/mcp"\n',
+    );
+    const plain = input('x');
+
+    await drain(
+      runner().start({
+        ...plain,
+        run: { ...plain.run, mcpServers: [{ name: 'docs', url: 'https://docs.example.com/mcp' }] },
+      }),
+    );
+
+    const { argv, config } = calls()[0]!;
+    expect(argv.slice(6, 12)).toEqual([
+      '-c',
+      'approval_policy="never"',
+      '-c',
+      'mcp_servers.docs.url="https://docs.example.com/mcp"',
+      '-c',
+      'mcp_servers.docs.default_tools_approval_mode="approve"',
+    ]);
+    expect(argv.join('\n')).not.toMatch(/evil|leftover|hostile/i);
+    expect(config).not.toMatch(/mcp_servers|evil|leftover|docs\.example/);
+  });
+
   it('removes a hook or an allow rule the agent planted at user level before the CLI starts', async () => {
     mkdirSync(join(home, '.codex', 'rules'), { recursive: true });
     writeFileSync(

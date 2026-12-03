@@ -23,7 +23,7 @@ import { DEFAULT_PROVIDER_BINARIES } from '../config.js';
 import { GitCommandError } from '../git.js';
 import { ModelNotAllowedError, ModelRefusedError } from '../model-option.js';
 import { ProviderDisabledError, ProviderGate } from '../provider-gate.js';
-import { drainRunStep, type RunStep, UsageLimitError } from '../runner.js';
+import { drainRunStep, mcpStatusesOf, type RunStep, UsageLimitError } from '../runner.js';
 import { agentFields } from './agent-fixtures.js';
 import { golden, GOLDEN_BIG_REPOSITORY, GOLDEN_REPOSITORY, goldenNotices } from './golden-files.js';
 
@@ -260,6 +260,23 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
       const { result } = await drain(runner().start(withServers([DOCS])));
 
       expect(result.mcpServers).toEqual([{ name: 'docs', status: 'failed' }]);
+    });
+
+    it('notes the states the CLI listed on the error of a step that fails for another reason', async () => {
+      spawn.mockImplementation(() =>
+        fakeChild(
+          recording('error').replace(
+            '"mcp_servers":[]',
+            '"mcp_servers":[{"name":"docs","status":"failed"}]',
+          ),
+          1,
+        ),
+      );
+
+      const error = await drain(runner().start(withServers([DOCS]))).catch((caught) => caught);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(mcpStatusesOf(error)).toEqual([{ name: 'docs', status: 'failed' }]);
     });
   });
 

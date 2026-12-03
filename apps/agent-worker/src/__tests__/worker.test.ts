@@ -27,6 +27,7 @@ import {
   type RunStep,
   type StartRunStepInput,
   UsageLimitError,
+  withMcpStatuses,
 } from '../runner.js';
 import { ModelNotAllowedError, ModelRefusedError } from '../model-option.js';
 import { ProviderDisabledError } from '../provider-gate.js';
@@ -1165,6 +1166,42 @@ describe('AgentWorker', () => {
       },
     ]);
     expect(api.events().map((event) => event.kind)).toContain('notice');
+  });
+
+  it.each([
+    ['an agent failure', () => new AgentFailedError('The agent failed.')],
+    ['a usage limit', () => new UsageLimitError('The usage limit was reached.', 'session-9')],
+  ])('reports what the CLI stated of the MCP servers with %s', async (_label, make) => {
+    const statuses = [
+      { name: 'docs', status: 'failed' as const },
+      { name: 'wiki', status: 'connected' as const },
+    ];
+    const failing: Runner = {
+      async *start(): RunStep {
+        yield { type: 'notice', text: 'About to start.' };
+        throw withMcpStatuses(make(), statuses);
+      },
+      resume: () => {
+        throw new Error('not used');
+      },
+    };
+    const run = payload('x');
+    const api = new RecordingApi([run]);
+    startWorker(api, failing);
+
+    await until(() => api.reports().length === 2);
+
+    expect(api.reports()[1]?.[2]).toMatchObject({ state: 'failed', mcpServers: statuses });
+  });
+
+  it('reports no MCP servers with a failure that noted none', async () => {
+    const run = payload('[fake:fail]');
+    const api = new RecordingApi([run]);
+    startWorker(api);
+
+    await until(() => api.reports().length === 2);
+
+    expect(api.reports()[1]?.[2]).not.toHaveProperty('mcpServers');
   });
 
   it('refuses an invalid structured result as agent_failed', async () => {
