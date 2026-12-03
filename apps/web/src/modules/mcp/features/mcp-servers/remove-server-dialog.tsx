@@ -23,6 +23,8 @@ type RemoveServerDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** Gets the focus back when the dialog closes (it has no trigger of its own). */
   returnFocusTo: RefObject<HTMLElement | null>;
+  /** Called once the server is removed, so the page can move focus somewhere that stays. */
+  onRemoved: () => void;
 };
 
 /** Removing is a hard delete, so the operator confirms it. */
@@ -31,6 +33,7 @@ export function RemoveServerDialog({
   open,
   onOpenChange,
   returnFocusTo,
+  onRemoved,
 }: RemoveServerDialogProps) {
   const remove = useRemoveMcpServer(server.id);
   const problem = remove.error instanceof ApiError ? remove.error.problem : undefined;
@@ -46,6 +49,7 @@ export function RemoveServerDialog({
       onSuccess: () => {
         remove.reset();
         onOpenChange(false);
+        onRemoved();
         toast.success('Server removed');
       },
     });

@@ -218,6 +218,59 @@ describe('StreamableHttpConnectionChecker', () => {
     expect(outcome).toEqual({ ok: true, tools: [{ name: 'open', description: 'd' }] });
   });
 
+  it.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])(
+    'answers when the %s that ends the answer event arrives in a chunk of its own',
+    async (_n, eol) => {
+      respond = async (_request, response, entry) => {
+        if (entry.method === 'DELETE' || entry.body?.method === 'notifications/initialized') {
+          response.writeHead(202).end();
+          return;
+        }
+        const message =
+          entry.body?.method === 'initialize'
+            ? rpc(entry.body.id, { protocolVersion: '2025-06-18' })
+            : rpc(entry.body?.id, { tools: [{ name: 'split', description: '' }] });
+        response.writeHead(200, { 'content-type': 'text/event-stream' });
+        response.write(`data: ${JSON.stringify(message)}${eol}`);
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        response.write(eol);
+      };
+
+      const outcome = await checker({ timeoutMs: 3000 }).check(ADDRESS);
+
+      expect(outcome).toEqual({ ok: true, tools: [{ name: 'split', description: '' }] });
+    },
+  );
+
+  it('does not parse a stream of many small notifications over and over', async () => {
+    respond = (_request, response, entry) => {
+      if (entry.method === 'DELETE' || entry.body?.method === 'notifications/initialized') {
+        response.writeHead(202).end();
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      const note = 'data: {"jsonrpc":"2.0","method":"notifications/message","params":{}}\n\n';
+      response.write(note.repeat(3000));
+      const message =
+        entry.body?.method === 'initialize'
+          ? rpc(entry.body.id, { protocolVersion: '2025-06-18' })
+          : rpc(entry.body?.id, { tools: [] });
+      response.write(`data: ${JSON.stringify(message)}\n\n`);
+    };
+    const parse = vi.spyOn(JSON, 'parse');
+
+    const outcome = await checker({ timeoutMs: 5000 }).check(ADDRESS);
+    const calls = parse.mock.calls.length;
+    parse.mockRestore();
+
+    expect(outcome).toEqual({ ok: true, tools: [] });
+    // Two answers and 3000 notifications each, parsed once; the requests' own bodies add a few.
+    expect(calls).toBeLessThan(6100);
+  });
+
   it('stops following the pages at an empty cursor or one that is too long', async () => {
     for (const cursor of ['', 'c'.repeat(2049)]) {
       seen = [];

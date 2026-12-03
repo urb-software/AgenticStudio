@@ -1,7 +1,7 @@
 'use client';
 
 import { PlugIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Banner } from '@/shared/components/banner';
 import { EmptyState } from '@/shared/components/empty-state';
 import { Button } from '@/shared/ui/button';
@@ -15,7 +15,13 @@ import { ServerFormDialog } from './server-form-dialog';
 
 const TITLE_ID = 'mcp-servers-title';
 
-function ServerRow({ server }: { server: McpServerOutput }) {
+function ServerRow({
+  server,
+  onRemoved,
+}: {
+  server: McpServerOutput;
+  onRemoved: (id: string) => void;
+}) {
   const check = useCheckMcpServer(server.id);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -23,11 +29,15 @@ function ServerRow({ server }: { server: McpServerOutput }) {
   const removeButton = useRef<HTMLButtonElement>(null);
   const problem = check.error instanceof ApiError ? check.error.problem : undefined;
   return (
-    <li className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
+    <li
+      data-server-id={server.id}
+      className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-code font-semibold break-all">{server.name}</span>
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <Button
+            data-focus-target
             aria-label={`Check connection of ${server.name}`}
             loading={check.isPending}
             onClick={() => check.mutate()}
@@ -82,6 +92,7 @@ function ServerRow({ server }: { server: McpServerOutput }) {
           open
           onOpenChange={setRemoving}
           returnFocusTo={removeButton}
+          onRemoved={() => onRemoved(server.id)}
         />
       ) : null}
     </li>
@@ -96,15 +107,61 @@ export function McpServers() {
   const { data, error, isPending, isError, isRefetching, refetch } = useMcpServers();
   const [adding, setAdding] = useState(false);
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  // Where focus goes once the list has caught up: after a removed row is gone, or when a first
+  // row has arrived. The list's refetch triggers the effect, so no state is needed.
+  const pending = useRef<{ goneId?: string; presentId?: string; target: string } | null>(null);
+  const addedToEmpty = useRef(false);
+  // The Add button gets focus back when its dialog closes, unless a first row takes it.
+  const addReturn = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const wanted = pending.current;
+    if (!wanted || !data) return;
+    const ids = data.items.map((item) => item.id);
+    if (wanted.goneId && ids.includes(wanted.goneId)) return;
+    if (wanted.presentId && !ids.includes(wanted.presentId)) return;
+    const row = list.current?.querySelector(
+      `[data-server-id="${wanted.target}"] [data-focus-target]`,
+    );
+    const target = row instanceof HTMLElement ? row : addButtonRef.current;
+    target?.focus();
+    pending.current = null;
+  }, [data]);
+
+  function removed(id: string) {
+    const items = data?.items ?? [];
+    const at = items.findIndex((item) => item.id === id);
+    const stays = items[at + 1] ?? items[at - 1];
+    pending.current = { goneId: id, target: stays?.id ?? 'add' };
+  }
 
   const heading = <h1 className="m-0 text-page-title font-semibold tracking-[-0.015em]">MCP</h1>;
   const addButton = (
-    <Button ref={addButtonRef} variant="primary" onClick={() => setAdding(true)}>
+    <Button
+      ref={addButtonRef}
+      variant="primary"
+      onClick={() => {
+        addedToEmpty.current = (data?.items.length ?? 0) === 0;
+        addReturn.current = addButtonRef.current;
+        setAdding(true);
+      }}
+    >
       Add server
     </Button>
   );
   const addDialog = adding ? (
-    <ServerFormDialog open onOpenChange={setAdding} returnFocusTo={addButtonRef} />
+    <ServerFormDialog
+      open
+      onOpenChange={setAdding}
+      returnFocusTo={addReturn}
+      onAdded={(added) => {
+        if (addedToEmpty.current) {
+          addReturn.current = null;
+          pending.current = { presentId: added.id, target: added.id };
+        }
+      }}
+    />
   ) : null;
 
   if (isPending) {
@@ -174,9 +231,9 @@ export function McpServers() {
           {addButton}
         </CardHeader>
         <CardContent flush>
-          <ul aria-label="MCP servers" className="m-0 flex list-none flex-col p-0">
+          <ul ref={list} aria-label="MCP servers" className="m-0 flex list-none flex-col p-0">
             {data.items.map((server) => (
-              <ServerRow key={server.id} server={server} />
+              <ServerRow key={server.id} server={server} onRemoved={removed} />
             ))}
           </ul>
         </CardContent>

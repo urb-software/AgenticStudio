@@ -5,7 +5,7 @@ import type {
 import { ConnectionCheck } from '../../domain/value-objects/connection-check.js';
 import { AnswerTooLargeError, readBounded } from './bounded-answer.js';
 import { ConnectionRefusal, networkReason } from './connection-failure.js';
-import { readRpcAnswer } from './rpc-answer.js';
+import { EventStreamAnswer, readRpcAnswer } from './rpc-answer.js';
 
 export interface ConnectionCheckerSettings {
   /** The one time limit of a whole check, in milliseconds. */
@@ -169,17 +169,21 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
   ): Promise<{ response: Response; answer: unknown }> {
     const response = await this.post(url, signal, headers, { jsonrpc: '2.0', id, method, params });
     const type = response.headers.get('content-type') ?? '';
-    const text = await readBounded(response, this.settings.maxAnswerBytes, (soFar) =>
-      type.toLowerCase().startsWith('text/event-stream')
-        ? readRpcAnswer(type, soFar, id) !== null
-        : false,
-    );
-    const answer = readRpcAnswer(type, text, id);
+    const answer = type.toLowerCase().startsWith('text/event-stream')
+      ? await this.readEventStream(response, id)
+      : readRpcAnswer(type, await readBounded(response, this.settings.maxAnswerBytes), id);
     if (!answer) throw new ConnectionRefusal(NOT_MCP);
     if (answer.error !== undefined) {
       throw new ConnectionRefusal('The server answered with an error.');
     }
     return { response, answer: answer.result };
+  }
+
+  /** Reads events as they arrive and stops at the answer, so a stream left open is no timeout. */
+  private async readEventStream(response: Response, id: number) {
+    const stream = new EventStreamAnswer(id);
+    await readBounded(response, this.settings.maxAnswerBytes, (chunk) => stream.push(chunk));
+    return stream.finish();
   }
 
   private async notify(

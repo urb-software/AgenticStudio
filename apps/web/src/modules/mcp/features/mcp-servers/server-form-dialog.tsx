@@ -50,6 +50,8 @@ type ServerFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   /** Gets the focus back when the dialog closes (it has no trigger of its own). */
   returnFocusTo: RefObject<HTMLElement | null>;
+  /** Called with the server a successful add made. */
+  onAdded?: (server: McpServerOutput) => void;
 };
 
 /** Adds a server by name and https address, or edits one; the API's refusals are final. */
@@ -58,6 +60,7 @@ export function ServerFormDialog({
   open,
   onOpenChange,
   returnFocusTo,
+  onAdded,
 }: ServerFormDialogProps) {
   const create = useCreateMcpServer();
   const update = useUpdateMcpServer(server?.id ?? '');
@@ -107,7 +110,7 @@ export function ServerFormDialog({
         };
         if (Object.keys(changes).length > 0) await update.mutateAsync(changes);
       } else {
-        await create.mutateAsync(values);
+        onAdded?.(await create.mutateAsync(values));
       }
     } catch (cause) {
       inFlight.current = false;

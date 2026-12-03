@@ -395,6 +395,34 @@ describe('the MCP view', () => {
       await userEvent.keyboard('{Enter}');
       await waitFor(() => expect(api.calls('DELETE')).toHaveLength(1));
       await waitFor(() => expect(screen.queryByText('https://docs.example.com/mcp')).toBeNull());
+      // Focus moves to the next row's control, which stays.
+      await waitFor(() =>
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Check connection of wiki'),
+      );
+    });
+
+    it('focuses the new row after the first add, and the Add button after the last removal', async () => {
+      fakeMcpApi();
+      renderView();
+      await screen.findByText('No MCP servers yet');
+
+      await tabTo('Add server');
+      await userEvent.keyboard('{Enter}');
+      await screen.findByRole('dialog', { name: 'Add MCP server' });
+      await userEvent.keyboard('docs');
+      await userEvent.tab();
+      await userEvent.keyboard('https://docs.example.com/mcp{Enter}');
+      await waitFor(() =>
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Check connection of docs'),
+      );
+
+      await tabTo('Remove docs');
+      await userEvent.keyboard('{Enter}');
+      await screen.findByRole('alertdialog', { name: 'Remove MCP server' });
+      await tabTo('Remove server');
+      await userEvent.keyboard('{Enter}');
+      await screen.findByText('No MCP servers yet');
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Add server'));
     });
   });
 

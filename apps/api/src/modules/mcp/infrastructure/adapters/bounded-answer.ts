@@ -6,17 +6,15 @@ export class AnswerTooLargeError extends Error {
   }
 }
 
-const EVENT_END = /\r?\n\r?\n/;
-
 /**
  * Reads a response body as text, never more than `maxBytes`; the rest is not read. With
- * `isComplete`, reading also stops, and the stream is cancelled, once the text read so far is
- * complete (checked when a chunk ends an event of an event stream).
+ * `onText`, each decoded chunk is handed over instead of being kept; when it returns `true` the
+ * stream is cancelled and reading stops.
  */
 export async function readBounded(
   response: Response,
   maxBytes: number,
-  isComplete?: (text: string) => boolean,
+  onText?: (chunk: string) => boolean,
 ): Promise<string> {
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) {
@@ -37,11 +35,17 @@ export async function readBounded(
       throw new AnswerTooLargeError();
     }
     const chunk = decoder.decode(value, { stream: true });
-    text += chunk;
-    if (isComplete && EVENT_END.test(chunk) && isComplete(text)) {
+    if (!onText) {
+      text += chunk;
+    } else if (onText(chunk)) {
       await reader.cancel().catch(() => undefined);
-      return text;
+      return '';
     }
   }
-  return text + decoder.decode();
+  const rest = decoder.decode();
+  if (onText) {
+    onText(rest);
+    return '';
+  }
+  return text + rest;
 }
