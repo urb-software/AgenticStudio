@@ -22,12 +22,12 @@ export class ConnectionCheck {
     readonly tools: readonly McpTool[],
   ) {}
 
-  /** The tools a server listed; one without a keepable name is left out, and the list is cut. */
+  /** The tools a server listed; one with no name is left out, then the list is cut, and long text is cut. */
   static answered(at: Date, listed: readonly McpToolData[]): ConnectionCheck {
     const tools = listed
-      .map((tool) => McpTool.of(tool.name, tool.description))
-      .filter((tool) => tool.hasKeepableName())
-      .slice(0, ConnectionCheck.MAX_TOOLS);
+      .filter((tool) => tool.name !== '')
+      .slice(0, ConnectionCheck.MAX_TOOLS)
+      .map((tool) => McpTool.of(tool.name, tool.description));
     return new ConnectionCheck(new Date(at), true, null, tools);
   }
 

@@ -134,6 +134,13 @@ describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
       expect(problemDetailsSchema.parse(response.body).errors?.[0]?.path).toBe('name');
     });
 
+    it('keeps one of two servers added with the same name at once, and refuses the other', async () => {
+      const results = await Promise.all([add('twin'), add('twin', 'https://b.example.com')]);
+
+      expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+      expect((await list()).body.items).toHaveLength(1);
+    });
+
     it('refuses the 51st server with a 409 of its own type, and keeps 50 under a race', async () => {
       const results = await Promise.all(
         Array.from({ length: 60 }, (_, index) => add(`server-${index}`)),

@@ -334,6 +334,70 @@ describe('the MCP view', () => {
     });
   });
 
+  describe('keyboard', () => {
+    /** Presses Tab until the focused element has this accessible name. */
+    async function tabTo(name: string) {
+      for (let step = 0; step < 30; step += 1) {
+        await userEvent.tab();
+        const focused = document.activeElement;
+        if (focused?.getAttribute('aria-label') === name || focused?.textContent === name) return;
+      }
+      throw new Error(`Tab never reached ${name}`);
+    }
+
+    it('adds, checks, edits and removes a server with the keyboard, focus coming back', async () => {
+      const api = fakeMcpApi([server('docs')]);
+      api.answerChecks(() => Promise.resolve(passedCheck([])));
+      renderView();
+      await list();
+
+      await tabTo('Add server');
+      const addButton = document.activeElement;
+      await userEvent.keyboard('{Enter}');
+      const add = await screen.findByRole('dialog', { name: 'Add MCP server' });
+      expect(add.contains(document.activeElement)).toBe(true);
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(addButton));
+
+      await userEvent.keyboard('{Enter}');
+      await screen.findByRole('dialog', { name: 'Add MCP server' });
+      await userEvent.keyboard('wiki');
+      await userEvent.tab();
+      await userEvent.keyboard('https://wiki.example.com/mcp{Enter}');
+      expect(await screen.findByText('https://wiki.example.com/mcp')).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(addButton));
+
+      await tabTo('Check connection of docs');
+      await userEvent.keyboard('{Enter}');
+      expect((await screen.findAllByText('Connected')).length).toBeGreaterThan(0);
+
+      await tabTo('Edit docs');
+      const editButton = document.activeElement;
+      await userEvent.keyboard('{Enter}');
+      await screen.findByRole('dialog', { name: 'Edit MCP server' });
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(editButton));
+
+      await tabTo('Remove docs');
+      const removeButton = document.activeElement;
+      await userEvent.keyboard('{Enter}');
+      await screen.findByRole('alertdialog', { name: 'Remove MCP server' });
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(removeButton));
+      expect(api.calls('DELETE')).toHaveLength(0);
+
+      await userEvent.keyboard('{Enter}');
+      await screen.findByRole('alertdialog', { name: 'Remove MCP server' });
+      await tabTo('Remove server');
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(api.calls('DELETE')).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByText('https://docs.example.com/mcp')).toBeNull());
+    });
+  });
+
   describe('accessibility', () => {
     it('has no axe violations with a passed and a failed check', async () => {
       fakeMcpApi([

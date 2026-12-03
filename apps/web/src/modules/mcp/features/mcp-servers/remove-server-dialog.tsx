@@ -1,5 +1,6 @@
 'use client';
 
+import type { RefObject } from 'react';
 import { Banner } from '@/shared/components/banner';
 import { Button } from '@/shared/ui/button';
 import {
@@ -20,10 +21,17 @@ type RemoveServerDialogProps = {
   server: McpServerOutput;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Gets the focus back when the dialog closes (it has no trigger of its own). */
+  returnFocusTo: RefObject<HTMLElement | null>;
 };
 
 /** Removing is a hard delete, so the operator confirms it. */
-export function RemoveServerDialog({ server, open, onOpenChange }: RemoveServerDialogProps) {
+export function RemoveServerDialog({
+  server,
+  open,
+  onOpenChange,
+  returnFocusTo,
+}: RemoveServerDialogProps) {
   const remove = useRemoveMcpServer(server.id);
   const problem = remove.error instanceof ApiError ? remove.error.problem : undefined;
 
@@ -45,7 +53,13 @@ export function RemoveServerDialog({ server, open, onOpenChange }: RemoveServerD
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent destructive>
+      <DialogContent
+        destructive
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusTo.current?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Remove MCP server</DialogTitle>
           <DialogDescription>

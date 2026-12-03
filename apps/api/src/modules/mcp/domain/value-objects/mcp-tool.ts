@@ -14,26 +14,26 @@ export class McpTool {
     readonly description: string,
   ) {}
 
-  /** A description over the limit is cut and ends with `…`; counted in characters, not units. */
+  /** A name or description over its limit is cut and ends with `…`; counted in characters. */
   static of(name: string, description: string): McpTool {
-    const characters = Array.from(description);
-    const kept =
-      characters.length > McpTool.MAX_DESCRIPTION_LENGTH
-        ? characters.slice(0, McpTool.MAX_DESCRIPTION_LENGTH - 1).join('') + McpTool.CUT_MARK
-        : description;
-    return new McpTool(name, kept);
+    return new McpTool(
+      McpTool.cut(name, McpTool.MAX_NAME_LENGTH),
+      McpTool.cut(description, McpTool.MAX_DESCRIPTION_LENGTH),
+    );
   }
 
   static restore(data: McpToolData): McpTool {
     return new McpTool(data.name, data.description);
   }
 
-  /** Whether a listed name can be kept: not empty and at most the longest name. */
-  hasKeepableName(): boolean {
-    return this.name !== '' && Array.from(this.name).length <= McpTool.MAX_NAME_LENGTH;
-  }
-
   toData(): McpToolData {
     return { name: this.name, description: this.description };
+  }
+
+  private static cut(text: string, max: number): string {
+    const characters = Array.from(text);
+    return characters.length > max
+      ? characters.slice(0, max - 1).join('') + McpTool.CUT_MARK
+      : text;
   }
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { PlugIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Banner } from '@/shared/components/banner';
 import { EmptyState } from '@/shared/components/empty-state';
 import { Button } from '@/shared/ui/button';
@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { ApiError, type McpServerOutput } from '../../../../platform/api';
 import { useCheckMcpServer, useMcpServers } from '../../api/mcp-queries';
-import { LastCheck } from './last-check';
+import { CheckLine, CheckTools } from './last-check';
 import { RemoveServerDialog } from './remove-server-dialog';
 import { ServerFormDialog } from './server-form-dialog';
 
@@ -19,6 +19,8 @@ function ServerRow({ server }: { server: McpServerOutput }) {
   const check = useCheckMcpServer(server.id);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const problem = check.error instanceof ApiError ? check.error.problem : undefined;
   return (
     <li className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
@@ -32,20 +34,28 @@ function ServerRow({ server }: { server: McpServerOutput }) {
           >
             Check connection
           </Button>
-          <Button aria-label={`Edit ${server.name}`} onClick={() => setEditing(true)}>
+          <Button
+            ref={editButton}
+            aria-label={`Edit ${server.name}`}
+            onClick={() => setEditing(true)}
+          >
             Edit
           </Button>
-          <Button aria-label={`Remove ${server.name}`} onClick={() => setRemoving(true)}>
+          <Button
+            ref={removeButton}
+            aria-label={`Remove ${server.name}`}
+            onClick={() => setRemoving(true)}
+          >
             Remove
           </Button>
         </span>
       </div>
       <code className="text-code break-all text-text-muted">{server.url}</code>
-      <div role="status" className="flex flex-col gap-2">
+      <div role="status" className="flex flex-col gap-1">
         {check.isPending ? (
           <p className="m-0 text-small text-text-muted">Checking the connection…</p>
         ) : server.lastCheck ? (
-          <LastCheck key={server.lastCheck.at} serverName={server.name} check={server.lastCheck} />
+          <CheckLine key={server.lastCheck.at} check={server.lastCheck} />
         ) : (
           <p className="m-0 text-small text-text-muted">Not checked yet.</p>
         )}
@@ -55,8 +65,25 @@ function ServerRow({ server }: { server: McpServerOutput }) {
           </p>
         ) : null}
       </div>
-      {editing ? <ServerFormDialog server={server} open onOpenChange={setEditing} /> : null}
-      {removing ? <RemoveServerDialog server={server} open onOpenChange={setRemoving} /> : null}
+      {!check.isPending && server.lastCheck ? (
+        <CheckTools serverName={server.name} check={server.lastCheck} />
+      ) : null}
+      {editing ? (
+        <ServerFormDialog
+          server={server}
+          open
+          onOpenChange={setEditing}
+          returnFocusTo={editButton}
+        />
+      ) : null}
+      {removing ? (
+        <RemoveServerDialog
+          server={server}
+          open
+          onOpenChange={setRemoving}
+          returnFocusTo={removeButton}
+        />
+      ) : null}
     </li>
   );
 }
@@ -68,14 +95,17 @@ function ServerRow({ server }: { server: McpServerOutput }) {
 export function McpServers() {
   const { data, error, isPending, isError, isRefetching, refetch } = useMcpServers();
   const [adding, setAdding] = useState(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const heading = <h1 className="m-0 text-page-title font-semibold tracking-[-0.015em]">MCP</h1>;
   const addButton = (
-    <Button variant="primary" onClick={() => setAdding(true)}>
+    <Button ref={addButtonRef} variant="primary" onClick={() => setAdding(true)}>
       Add server
     </Button>
   );
-  const addDialog = adding ? <ServerFormDialog open onOpenChange={setAdding} /> : null;
+  const addDialog = adding ? (
+    <ServerFormDialog open onOpenChange={setAdding} returnFocusTo={addButtonRef} />
+  ) : null;
 
   if (isPending) {
     return (

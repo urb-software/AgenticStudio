@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StreamableHttpConnectionChecker } from '../streamable-http-connection-checker.js';
 
 // The checker connects to `https://mcp.test/...`; the injected fetch sends that to an in-process
@@ -155,6 +155,7 @@ describe('StreamableHttpConnectionChecker', () => {
     respond = wellBehaved({ '': { tools: [] } }, { session: 'abc-123' });
 
     await checker().check(ADDRESS);
+    await vi.waitFor(() => expect(seen).toHaveLength(4));
 
     const [initialize, ...later] = seen;
     expect(initialize?.headers['mcp-session-id']).toBeUndefined();
@@ -168,7 +169,7 @@ describe('StreamableHttpConnectionChecker', () => {
       '2025-06-18',
       '2025-06-18',
     ]);
-    expect(seen.at(-1)?.method).toBe('DELETE');
+    await vi.waitFor(() => expect(seen.at(-1)?.method).toBe('DELETE'));
   });
 
   it('still answers when the session cannot be ended', async () => {
@@ -180,6 +181,79 @@ describe('StreamableHttpConnectionChecker', () => {
       entry.method === 'DELETE' ? void response.destroy() : answer(request, response, entry);
 
     expect(await checker().check(ADDRESS)).toMatchObject({ ok: true });
+  });
+
+  it('keeps the tools when the server never answers the session DELETE', async () => {
+    const answer = wellBehaved(
+      { '': { tools: [{ name: 'a', description: '' }] } },
+      { session: 's' },
+    );
+    respond = (request, response, entry) =>
+      entry.method === 'DELETE' ? new Promise(() => undefined) : answer(request, response, entry);
+
+    const started = Date.now();
+    const outcome = await checker({ timeoutMs: 3000, deleteTimeoutMs: 100 }).check(ADDRESS);
+
+    expect(outcome).toEqual({ ok: true, tools: [{ name: 'a', description: '' }] });
+    expect(Date.now() - started).toBeLessThan(1500);
+    await vi.waitFor(() => expect(seen.at(-1)?.method).toBe('DELETE'));
+  });
+
+  it('answers as soon as the answer is in an event stream the server leaves open', async () => {
+    respond = (_request, response, entry) => {
+      if (entry.method === 'DELETE' || entry.body?.method === 'notifications/initialized') {
+        response.writeHead(202).end();
+        return;
+      }
+      const answer =
+        entry.body?.method === 'initialize'
+          ? rpc(entry.body.id, { protocolVersion: '2025-06-18' })
+          : rpc(entry.body?.id, { tools: [{ name: 'open', description: 'd' }] });
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.write(`data: ${JSON.stringify(answer)}\n\n`);
+    };
+
+    const outcome = await checker({ timeoutMs: 3000 }).check(ADDRESS);
+
+    expect(outcome).toEqual({ ok: true, tools: [{ name: 'open', description: 'd' }] });
+  });
+
+  it('stops following the pages at an empty cursor or one that is too long', async () => {
+    for (const cursor of ['', 'c'.repeat(2049)]) {
+      seen = [];
+      respond = wellBehaved({
+        '': { tools: [{ name: 'first', description: '' }], nextCursor: cursor },
+        ...(cursor ? { [cursor]: { tools: [{ name: 'second', description: '' }] } } : {}),
+      });
+
+      const outcome = await checker().check(ADDRESS);
+
+      expect(outcome.ok && outcome.tools.map((tool) => tool.name)).toEqual(['first']);
+      expect(seen.filter((call) => call.body?.method === 'tools/list')).toHaveLength(1);
+    }
+  });
+
+  it('fails at the time limit when a body trickles in under the size limit', async () => {
+    respond = (_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      const timer = setInterval(() => response.write(' '), 10);
+      response.on('close', () => clearInterval(timer));
+    };
+
+    const outcome = await checker({ timeoutMs: 200 }).check(ADDRESS);
+
+    expect(outcome).toEqual({ ok: false, reason: expect.stringMatching(/timed out/i) });
+  });
+
+  it('fails at the time limit even when the fetch ignores the abort signal', async () => {
+    const deaf: typeof fetch = () => new Promise<Response>(() => undefined);
+
+    const outcome = await new StreamableHttpConnectionChecker({
+      fetch: deaf,
+      timeoutMs: 100,
+    }).check(ADDRESS);
+
+    expect(outcome).toEqual({ ok: false, reason: expect.stringMatching(/timed out/i) });
   });
 
   it('follows the cursor, over at most five pages', async () => {

@@ -74,15 +74,36 @@ describe('ConnectionCheck', () => {
     expect(check.tools[0]?.name).toBe('tool-0');
   });
 
-  it('leaves out a tool without a usable name or with a name over the limit', () => {
+  it('leaves out a tool with no name, and cuts a name over the limit like a description', () => {
+    const long = 'n'.repeat(McpTool.MAX_NAME_LENGTH + 40);
     const check = ConnectionCheck.answered(AT, [
       { name: '', description: 'no name' },
-      { name: 'n'.repeat(McpTool.MAX_NAME_LENGTH + 1), description: 'long name' },
-      { name: 'n'.repeat(McpTool.MAX_NAME_LENGTH), description: 'longest name' },
+      { name: long, description: 'long name' },
       { name: 'ok', description: 'fine' },
     ]);
 
-    expect(check.tools.map((tool) => tool.description)).toEqual(['longest name', 'fine']);
+    expect(check.tools.map((tool) => tool.description)).toEqual(['long name', 'fine']);
+    const cut = check.tools[0]?.name ?? '';
+    expect(Array.from(cut)).toHaveLength(McpTool.MAX_NAME_LENGTH);
+    expect(cut.endsWith('…')).toBe(true);
+  });
+
+  it('keeps a name of exactly the limit whole', () => {
+    const name = 'n'.repeat(McpTool.MAX_NAME_LENGTH);
+
+    expect(McpTool.of(name, '').name).toBe(name);
+  });
+
+  it('cuts the list to 200 after leaving out the tools it cannot keep', () => {
+    const listed = [
+      ...Array.from({ length: 10 }, () => ({ name: '', description: '' })),
+      ...Array.from({ length: 205 }, (_, index) => ({ name: `t${index}`, description: '' })),
+    ];
+
+    const check = ConnectionCheck.answered(AT, listed);
+
+    expect(check.tools).toHaveLength(ConnectionCheck.MAX_TOOLS);
+    expect(check.tools[0]?.name).toBe('t0');
   });
 
   it('cuts a long reason and keeps it as text of its own', () => {

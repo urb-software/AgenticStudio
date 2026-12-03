@@ -12,6 +12,8 @@ export interface ConnectionCheckerSettings {
   timeoutMs: number;
   /** The most bytes read from one answer. */
   maxAnswerBytes: number;
+  /** The own, short limit of the best-effort session DELETE, in milliseconds. */
+  deleteTimeoutMs: number;
   /** The most pages of the tool list that are followed. */
   maxPages: number;
   /** Tests pass a fetch that reaches an in-process server. */
@@ -22,6 +24,7 @@ const DEFAULT_SETTINGS: ConnectionCheckerSettings = {
   timeoutMs: 10_000,
   maxAnswerBytes: 1024 * 1024,
   maxPages: 5,
+  deleteTimeoutMs: 2000,
   fetch: (input, init) => fetch(input, init),
 };
 
@@ -65,12 +68,18 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
         reject(new TimedOutError());
       }, this.settings.timeoutMs);
     });
+    let session: Record<string, string> | null = null;
     try {
-      return await Promise.race([this.run(url, controller.signal), deadline]);
+      return await Promise.race([
+        this.run(url, controller.signal, (headers) => (session = headers)),
+        deadline,
+      ]);
     } catch (error) {
       return { ok: false, reason: this.reasonOf(error, controller.signal) };
     } finally {
       clearTimeout(timer);
+      // Never awaited: ending the session cannot change, or delay, what the check found.
+      if (session) void this.endSession(url, session);
     }
   }
 
@@ -85,7 +94,11 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
     return networkReason(error);
   }
 
-  private async run(url: string, signal: AbortSignal): Promise<ConnectionOutcome> {
+  private async run(
+    url: string,
+    signal: AbortSignal,
+    onSession: (headers: Record<string, string>) => void,
+  ): Promise<ConnectionOutcome> {
     const initialized = await this.request(url, signal, {}, 1, 'initialize', {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
@@ -102,12 +115,9 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
           ? negotiated
           : PROTOCOL_VERSION,
     };
-    try {
-      await this.notify(url, signal, headers);
-      return { ok: true, tools: await this.listTools(url, signal, headers) };
-    } finally {
-      if (session['mcp-session-id']) await this.endSession(url, signal, headers);
-    }
+    if (session['mcp-session-id']) onSession(headers);
+    await this.notify(url, signal, headers);
+    return { ok: true, tools: await this.listTools(url, signal, headers) };
   }
 
   private async listTools(
@@ -128,7 +138,7 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
       );
       if (!isRecord(answer) || !Array.isArray(answer.tools)) throw new ConnectionRefusal(NOT_MCP);
       for (const item of answer.tools) {
-        if (!isRecord(item) || typeof item.name !== 'string') continue;
+        if (!isRecord(item) || typeof item.name !== 'string' || item.name === '') continue;
         tools.push({
           name: item.name,
           description: typeof item.description === 'string' ? item.description : '',
@@ -158,8 +168,13 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
     params: object,
   ): Promise<{ response: Response; answer: unknown }> {
     const response = await this.post(url, signal, headers, { jsonrpc: '2.0', id, method, params });
-    const text = await readBounded(response, this.settings.maxAnswerBytes);
-    const answer = readRpcAnswer(response.headers.get('content-type') ?? '', text, id);
+    const type = response.headers.get('content-type') ?? '';
+    const text = await readBounded(response, this.settings.maxAnswerBytes, (soFar) =>
+      type.toLowerCase().startsWith('text/event-stream')
+        ? readRpcAnswer(type, soFar, id) !== null
+        : false,
+    );
+    const answer = readRpcAnswer(type, text, id);
     if (!answer) throw new ConnectionRefusal(NOT_MCP);
     if (answer.error !== undefined) {
       throw new ConnectionRefusal('The server answered with an error.');
@@ -207,22 +222,28 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
     return response;
   }
 
-  /** Best effort: a server that cannot end its session changes nothing about the result. */
-  private async endSession(
-    url: string,
-    signal: AbortSignal,
-    headers: Record<string, string>,
-  ): Promise<void> {
+  /** Best effort, with a short limit of its own: a server that cannot end its session changes nothing. */
+  private async endSession(url: string, headers: Record<string, string>): Promise<void> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.settings.deleteTimeoutMs);
+    timer.unref();
     try {
-      const response = await this.settings.fetch(url, {
-        method: 'DELETE',
-        headers,
-        redirect: 'manual',
-        signal,
-      });
+      const response = await Promise.race([
+        this.settings.fetch(url, {
+          method: 'DELETE',
+          headers,
+          redirect: 'manual',
+          signal: controller.signal,
+        }),
+        new Promise<never>((_, reject) => {
+          controller.signal.addEventListener('abort', () => reject(new TimedOutError()));
+        }),
+      ]);
       await response.body?.cancel().catch(() => undefined);
     } catch {
       // Ignored on purpose.
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

@@ -39,11 +39,7 @@ export class McpServerUrl {
     const text = raw.trim();
     if (text === '') throw new InvalidMcpServerUrlError('empty');
     if (text.length > McpServerUrl.MAX_LENGTH) throw new InvalidMcpServerUrlError('too_long');
-    // eslint-disable-next-line no-control-regex
-    if (/[\s\x00-\x1f\x7f]/u.test(text)) {
-      throw new InvalidMcpServerUrlError('forbidden_character');
-    }
-    if (text.includes('${')) throw new InvalidMcpServerUrlError('placeholder');
+    McpServerUrl.assertNoForbiddenText(text);
     let parsed: URL;
     try {
       parsed = new URL(text);
@@ -56,10 +52,20 @@ export class McpServerUrl {
       throw new InvalidMcpServerUrlError('user_info');
     }
     if (text.includes('#')) throw new InvalidMcpServerUrlError('fragment');
+    // Normalizing can produce what the text did not hold (full-width characters in a host).
+    McpServerUrl.assertNoForbiddenText(parsed.href);
     if (parsed.href.length > McpServerUrl.MAX_LENGTH) {
       throw new InvalidMcpServerUrlError('too_long');
     }
     return new McpServerUrl(parsed.href);
+  }
+
+  private static assertNoForbiddenText(text: string): void {
+    // eslint-disable-next-line no-control-regex
+    if (/[\s\x00-\x1f\x7f]/u.test(text)) {
+      throw new InvalidMcpServerUrlError('forbidden_character');
+    }
+    if (text.includes('${')) throw new InvalidMcpServerUrlError('placeholder');
   }
 
   /** Rebuilds an address the store holds; it was checked when it was kept. */

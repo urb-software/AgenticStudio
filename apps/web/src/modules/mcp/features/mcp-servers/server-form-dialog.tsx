@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type FormEvent, useRef } from 'react';
+import { type FormEvent, type RefObject, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { Banner } from '@/shared/components/banner';
 import { TextField } from '@/shared/components/text-field';
@@ -48,10 +48,17 @@ type ServerFormDialogProps = {
   server?: McpServerOutput;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Gets the focus back when the dialog closes (it has no trigger of its own). */
+  returnFocusTo: RefObject<HTMLElement | null>;
 };
 
 /** Adds a server by name and https address, or edits one; the API's refusals are final. */
-export function ServerFormDialog({ server, open, onOpenChange }: ServerFormDialogProps) {
+export function ServerFormDialog({
+  server,
+  open,
+  onOpenChange,
+  returnFocusTo,
+}: ServerFormDialogProps) {
   const create = useCreateMcpServer();
   const update = useUpdateMcpServer(server?.id ?? '');
   const mutation = server ? update : create;
@@ -124,7 +131,13 @@ export function ServerFormDialog({ server, open, onOpenChange }: ServerFormDialo
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusTo.current?.focus();
+        }}
+      >
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogHeader>
             <DialogTitle>{server ? 'Edit MCP server' : 'Add MCP server'}</DialogTitle>

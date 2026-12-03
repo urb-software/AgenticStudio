@@ -25,6 +25,11 @@ describe('McpServerUrl', () => {
     ['https://@mcp.example.com/mcp', 'user_info'],
     ['https://mcp.example.com/mcp#section', 'fragment'],
     ['https://mcp.example.com/mcp#', 'fragment'],
+    // Full-width characters in the host become ASCII when the address is normalized.
+    ['https://a＄｛HOME}.example/mcp', 'placeholder'],
+    ['https://＄｛HOME｝.example/mcp', 'placeholder'],
+    ['https://a　b.example/mcp', 'forbidden_character'],
+    ['https://a b.example/mcp', 'forbidden_character'],
     ['https://mcp.example.com/${TOKEN}', 'placeholder'],
     ['https://mcp.example.com/mcp?key=${KEY}', 'placeholder'],
     ['https://${HOST}/mcp', 'placeholder'],
