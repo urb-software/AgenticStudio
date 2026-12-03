@@ -1,4 +1,7 @@
 import {
+  MCP_SERVER_NAME_PATTERN,
+  type McpServerStatus,
+  type McpServerStatusReport,
   type RunnerEvent,
   type RunStepResult,
   runStepResultSchema,
@@ -42,6 +45,18 @@ interface ResultEvent {
   usage: StepUsage | undefined;
 }
 
+/** The states the CLI names for a server, in the protocol's words; anything else is `unknown`. */
+const MCP_STATES: Record<string, McpServerStatus> = {
+  connected: 'connected',
+  failed: 'failed',
+  'needs-auth': 'needs_auth',
+  pending: 'pending',
+  disabled: 'disabled',
+};
+
+/** A tool of an MCP server as the CLI names it: `mcp__<server>__<tool>`. */
+const MCP_TOOL = /^mcp__([a-z][a-z0-9-]{0,31})__([A-Za-z0-9_.-]{1,100})$/;
+
 /** How the process ended. */
 export interface ProcessEnd {
   /** The exit code; `null` when it was killed or never started. */
@@ -60,16 +75,18 @@ export class ClaudeStream {
   private limit: { resetsAt?: number } | undefined;
   private lastText: string | undefined;
   private streamModel: string | undefined;
+  private servers: McpServerStatusReport[] | undefined;
 
   /**
-   * @param phase The Phase the step belongs to: a review's result carries a Verdict.
-   * @param requestedModel The model the step was asked for, reported when the stream names none.
-   * @param resumed The step resumed a session: the CLI's cost is not taken for it.
+   * @param phase The Phase of the step: a review's result carries a Verdict.
+   * @param requestedModel The model asked for; `resumed` steps get no CLI cost taken.
+   * @param mcpServerNames The servers of the claim: the only ones whose state is reported.
    */
   constructor(
     private readonly phase?: { kind?: 'work' | 'review' },
     private readonly requestedModel?: string,
     private readonly resumed = false,
+    private readonly mcpServerNames: readonly string[] = [],
   ) {}
 
   /** The session id the CLI reported, once it has. */
@@ -102,7 +119,10 @@ export class ClaudeStream {
       case 'user':
         return this.toolResults(event);
       case 'system':
-        if (event.subtype === 'init') this.noteModel(event.model);
+        if (event.subtype === 'init') {
+          this.noteModel(event.model);
+          this.noteServers(event.mcp_servers);
+        }
         // A permission denial is only a notice: it does not fail the step.
         return event.subtype === 'permission_denied' ? [this.denial(event)] : [];
       case 'rate_limit_event':
@@ -119,6 +139,22 @@ export class ClaudeStream {
       default:
         return [];
     }
+  }
+
+  /** The state of each server of the claim, as the init event lists them; never a name beside it. */
+  private noteServers(listed: unknown): void {
+    if (this.mcpServerNames.length === 0 || !Array.isArray(listed)) return;
+    const states = new Map<string, McpServerStatus>();
+    for (const server of listed) {
+      if (!isObject(server)) continue;
+      const name = text(server.name);
+      if (name === undefined || !MCP_SERVER_NAME_PATTERN.test(name)) continue;
+      states.set(name, MCP_STATES[text(server.status) ?? ''] ?? 'unknown');
+    }
+    this.servers = this.mcpServerNames.flatMap((name) => {
+      const status = states.get(name);
+      return status === undefined ? [] : [{ name, status }];
+    });
   }
 
   private noteModel(value: unknown): void {
@@ -166,6 +202,10 @@ export class ClaudeStream {
       } else if (block.type === 'tool_use' && block.name === 'Bash') {
         const command = isObject(block.input) ? text(block.input.command) : undefined;
         if (command !== undefined) events.push({ type: 'command', text: cut(command) });
+      } else if (block.type === 'tool_use') {
+        // The server and the tool only: the call's input could hold anything the agent chose.
+        const tool = MCP_TOOL.exec(text(block.name) ?? '');
+        if (tool !== null) events.push({ type: 'command', text: `MCP ${tool[1]} · ${tool[2]}` });
       }
     }
     return events;
@@ -227,6 +267,9 @@ export class ClaudeStream {
             ...(this.session ? { sessionRef: this.session } : {}),
             // From the CLI's own result, never from the agent's output.
             ...(result.usage ? { usage: result.usage } : {}),
+            ...(this.servers !== undefined && this.servers.length > 0
+              ? { mcpServers: this.servers }
+              : {}),
           })
         : agent;
       if (parsed.success) return { result: parsed.data, events: [] };

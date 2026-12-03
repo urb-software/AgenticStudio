@@ -36,6 +36,8 @@ export interface ReportRunStepInput {
     /** A review Phase's Verdict and findings; a work Phase's are ignored. */
     verdict?: RunPhaseVerdict;
     findings?: { text: string; file?: string; line?: number }[];
+    /** What the CLI reported of the Run's MCP servers; never part of the stored result. */
+    mcpServers?: { name: string; status: string }[];
     /** What the CLI reported for the step; never part of the stored result. */
     usage?: {
       model: string;
@@ -56,7 +58,7 @@ export interface ReportRunStepResult {
 
 /**
  * Free text is redacted before storing, never the session reference; a re-sent step number is
- * acknowledged. Moves a Workflow Run to the next Phase its Workflow names. Throws
+ * acknowledged. Keeps what the step reported of the Run's MCP servers. Moves a Workflow Run to the next Phase its Workflow names. Throws
  * {@link RunNotFoundError}, `RunNotHeldError`, `StepLimitReachedError` or `StepOutOfOrderError`.
  */
 @Injectable()
@@ -85,7 +87,7 @@ export class ReportRunStepHandler {
     const redaction = LogRedaction.of(await this.secrets.forRun(input.runId));
     // The session reference is an opaque id the resume needs exactly: not redacted, not in the
     // stored result.
-    const { sessionRef, usage: reported, ...shown } = input.result;
+    const { sessionRef, usage: reported, mcpServers: statuses, ...shown } = input.result;
     // Priced once, now: the cost is never computed again later. `null`: a step without figures.
     const usage =
       reported === undefined
@@ -128,6 +130,8 @@ export class ReportRunStepHandler {
             })
           : undefined,
       );
+      // A server that did not answer is only noted: it never fails the Run.
+      run.noteMcpServerStatuses(statuses ?? []);
     });
     if (!saved || !outcome) throw new RunNotFoundError();
     if (outcome.status === 'step_limit') throw new StepLimitReachedError();

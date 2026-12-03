@@ -33,6 +33,7 @@ export class ClaimRunEndpoint {
       baseRules: { version: BASE_RULES.version, text: BASE_RULES.text },
       agent,
       skills: run.skills,
+      mcpServers: run.mcpServers,
       task: run.task,
       startCommit: run.startCommit,
       repository: { remoteUrl: run.remoteUrl },

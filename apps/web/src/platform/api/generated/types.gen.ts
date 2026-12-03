@@ -738,6 +738,10 @@ export type RunOutput = {
      */
     workflow?: RunWorkflowOutput | null;
     /**
+     * The MCP servers the Run had when it started or was last followed up.
+     */
+    mcpServers?: Array<RunMcpServerOutput>;
+    /**
      * How often review findings went back to the work Phase; null for a Run with an agent.
      */
     sendBacks?: {
@@ -1049,6 +1053,17 @@ export type RunWorkflowItemOutput = {
      * What a Checkpoint tells the operator.
      */
     text?: string;
+};
+
+export type RunMcpServerOutput = {
+    /**
+     * The name the server is registered under.
+     */
+    name: string;
+    /**
+     * Whether the server answered in the last step; null when not known yet.
+     */
+    reachable: boolean | null;
 };
 
 export type RunLimitsOutput = {
@@ -1895,6 +1910,20 @@ export type UpdateMcpServerRequest = {
      * The new https address; it clears the last check.
      */
     url?: string;
+};
+
+export type ProjectMcpServersOutput = {
+    /**
+     * The registered servers switched on for the project.
+     */
+    serverIds: Array<string>;
+};
+
+export type SetProjectMcpServersRequest = {
+    /**
+     * The ids of every server to switch on; a server left out is switched off.
+     */
+    serverIds: Array<string>;
 };
 
 export type ProblemDetails = {
@@ -4405,3 +4434,67 @@ export type CheckMcpServerResponses = {
 };
 
 export type CheckMcpServerResponse = CheckMcpServerResponses[keyof CheckMcpServerResponses];
+
+export type GetProjectMcpServersData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/projects/{id}/mcp-servers';
+};
+
+export type GetProjectMcpServersErrors = {
+    /**
+     * Unknown project (urn:agentic-studio:problem:mcp-project-not-found)
+     */
+    404: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type GetProjectMcpServersError = GetProjectMcpServersErrors[keyof GetProjectMcpServersErrors];
+
+export type GetProjectMcpServersResponses = {
+    200: ProjectMcpServersOutput;
+};
+
+export type GetProjectMcpServersResponse = GetProjectMcpServersResponses[keyof GetProjectMcpServersResponses];
+
+export type SetProjectMcpServersData = {
+    body: SetProjectMcpServersRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/projects/{id}/mcp-servers';
+};
+
+export type SetProjectMcpServersErrors = {
+    /**
+     * Unknown project (urn:agentic-studio:problem:mcp-project-not-found)
+     */
+    404: ProblemDetails;
+    /**
+     * More servers than can be registered (urn:agentic-studio:problem:mcp-server-limit)
+     */
+    409: ProblemDetails;
+    /**
+     * A server that is not registered (urn:agentic-studio:problem:mcp-servers-unknown)
+     */
+    422: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type SetProjectMcpServersError = SetProjectMcpServersErrors[keyof SetProjectMcpServersErrors];
+
+export type SetProjectMcpServersResponses = {
+    200: ProjectMcpServersOutput;
+};
+
+export type SetProjectMcpServersResponse = SetProjectMcpServersResponses[keyof SetProjectMcpServersResponses];

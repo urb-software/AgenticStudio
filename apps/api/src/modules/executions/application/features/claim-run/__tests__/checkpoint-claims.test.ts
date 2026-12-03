@@ -1,3 +1,4 @@
+import { FakeProjectMcpServers } from '../../../ports/__tests__/fake-project-mcp-servers.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { InMemoryRunDiffRepository } from '../../../../domain/repositories/__tests__/in-memory-run-diff-repository.js';
@@ -87,6 +88,7 @@ describe('the claims of a Run of a Workflow with a Checkpoint', () => {
         files: () => Promise.reject(new Error('not used')),
       },
       SEQUENTIAL_PLANS,
+      new FakeProjectMcpServers(),
     );
   });
 

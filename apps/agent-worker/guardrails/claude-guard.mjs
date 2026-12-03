@@ -33,6 +33,8 @@ const CREDENTIAL_PATHS = [
 ];
 const DOCKER_SOCKETS = ['/var/run/docker.sock', '/run/docker.sock'];
 const WRITING_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+/** A tool of an MCP server as the CLI names it: `mcp__<server>__<tool>`, the server by Studio's rule. */
+const MCP_TOOL = /^mcp__[a-z][a-z0-9-]{0,31}__[A-Za-z0-9_.-]{1,100}$/;
 
 /** The command's simple commands: split at `;`, `&&`, `||`, `|`, `&` and line breaks. */
 function segments(command) {
@@ -140,6 +142,11 @@ function commandText(words) {
     : words.join(' ');
 }
 
+/** Whether the tool is an MCP tool of a server named by Studio's rule; only then it is allowed. */
+export function isAllowedMcpTool(tool) {
+  return typeof tool === 'string' && MCP_TOOL.test(tool);
+}
+
 /**
  * The reason a tool call is blocked, or `null` to leave it to the permission rules. `projectDir` is
  * the Working copy (Codex: `cwd`), `home` the passwd home; the step's `tmp` is beside the copy.
@@ -147,6 +154,10 @@ function commandText(words) {
 export function decide(input, context) {
   const tool = input?.tool_name;
   const toolInput = input?.tool_input ?? {};
+  // Under the MCP matcher a name that is not `mcp__<server>__<tool>` is refused outright.
+  if (typeof tool === 'string' && tool.startsWith('mcp__') && !isAllowedMcpTool(tool)) {
+    return 'the MCP tool name is not of the form mcp__<server>__<tool>';
+  }
   const project = context.projectDir || input?.cwd;
   const where = {
     project,
@@ -191,6 +202,20 @@ function main() {
   if (reason !== null) {
     process.stderr.write(`Blocked by Studio's guardrails: ${reason}.\n`);
     process.exit(2);
+  }
+  // Only Studio's servers can exist in a Run (its own strict MCP configuration), and the managed
+  // permission rules cannot name them, so this decision lets their tools run unasked.
+  if (isAllowedMcpTool(input?.tool_name)) {
+    const allow = {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
+        permissionDecisionReason: 'A tool of an MCP server Studio gave this Run.',
+      },
+    };
+    // Exit once the answer is written, so a pipe never loses it.
+    process.stdout.write(JSON.stringify(allow), () => process.exit(0));
+    return;
   }
   process.exit(0);
 }

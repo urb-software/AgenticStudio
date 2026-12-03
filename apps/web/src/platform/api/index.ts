@@ -27,6 +27,8 @@ import type {
   McpConnectionCheckOutput,
   McpServerListOutput,
   McpServerOutput,
+  ProjectMcpServersOutput,
+  SetProjectMcpServersRequest,
   ProblemDetails,
   ProjectDetailOutput,
   ProjectListOutput,
@@ -120,6 +122,9 @@ export type {
   McpConnectionCheckOutput,
   McpServerListOutput,
   McpServerOutput,
+  ProjectMcpServersOutput,
+  RunMcpServerOutput,
+  SetProjectMcpServersRequest,
   ProblemDetails,
   ProjectDetailOutput,
   ProjectListOutput,
@@ -337,6 +342,12 @@ export const api = {
   },
   checkMcpServer: (id: string): Promise<McpConnectionCheckOutput> =>
     unwrap(sdk.checkMcpServer({ path: { id } })),
+  getProjectMcpServers: (id: string): Promise<ProjectMcpServersOutput> =>
+    unwrap(sdk.getProjectMcpServers({ path: { id } })),
+  setProjectMcpServers: (
+    id: string,
+    body: SetProjectMcpServersRequest,
+  ): Promise<ProjectMcpServersOutput> => unwrap(sdk.setProjectMcpServers({ path: { id }, body })),
   getDefinitionsRepository: (): Promise<DefinitionsRepositoryOutput> =>
     unwrap(sdk.getDefinitionsRepository()),
   listAgents: (): Promise<AgentListOutput> => unwrap(sdk.listAgents()),

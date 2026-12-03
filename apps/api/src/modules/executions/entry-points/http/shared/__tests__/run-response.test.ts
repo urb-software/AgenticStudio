@@ -47,6 +47,7 @@ const run = {
     skills: [] as string[],
   },
   workflow: null,
+  mcpServers: [] as { name: string; reachable: boolean | null }[],
   sendBack: null as { used: number; limit: number } | null,
   reviewNotPassed: false,
   phases: [
@@ -921,5 +922,27 @@ describe('Run response: Run steps', () => {
   it('leaves the steps out of the answer when none were read, and out of a list item', () => {
     expect(toRunResponse(run)).not.toHaveProperty('runSteps');
     expect(toRunListItem({ ...run })).not.toHaveProperty('runSteps');
+  });
+});
+
+describe('the MCP servers of a Run in the answer', () => {
+  const servers = [
+    { name: 'docs', reachable: true },
+    { name: 'wiki', reachable: null },
+  ];
+
+  it('shows the servers by name with what is known of them in a single-Run answer', () => {
+    expect(toRunResponse({ ...run, mcpServers: servers }).mcpServers).toEqual(servers);
+  });
+
+  it('shows an empty list for a Run without servers, and never an address', () => {
+    const answer = toRunResponse({ ...run, mcpServers: [] });
+
+    expect(answer.mcpServers).toEqual([]);
+    expect(JSON.stringify(toRunResponse({ ...run, mcpServers: servers }))).not.toContain('https');
+  });
+
+  it('leaves them out of a list item', () => {
+    expect(toRunListItem({ ...run, mcpServers: servers })).not.toHaveProperty('mcpServers');
   });
 });

@@ -44,15 +44,19 @@ export function RemoveServerDialog({
     onOpenChange(next);
   }
 
-  function confirm() {
-    remove.mutate(undefined, {
-      onSuccess: () => {
-        remove.reset();
-        onOpenChange(false);
-        onRemoved();
-        toast.success('Server removed');
-      },
-    });
+  async function confirm() {
+    // Awaited, not a callback of `mutate`: the row, and this dialog with it, goes when the list
+    // is read again, and a callback of the mutation would then never run.
+    try {
+      await remove.mutateAsync();
+    } catch {
+      // The error is shown in the dialog.
+      return;
+    }
+    remove.reset();
+    onOpenChange(false);
+    onRemoved();
+    toast.success('Server removed');
   }
 
   return (
@@ -89,7 +93,7 @@ export function RemoveServerDialog({
               Cancel
             </Button>
           </DialogClose>
-          <Button variant="destructive" loading={remove.isPending} onClick={confirm}>
+          <Button variant="destructive" loading={remove.isPending} onClick={() => void confirm()}>
             {remove.isPending ? 'Removing…' : 'Remove server'}
           </Button>
         </DialogFooter>

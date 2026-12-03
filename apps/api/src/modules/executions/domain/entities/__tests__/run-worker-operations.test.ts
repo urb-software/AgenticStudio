@@ -760,6 +760,52 @@ describe('the Environment file the claim gives a Run', () => {
   });
 });
 
+describe('the MCP servers the claim gives a Run', () => {
+  const docs = { name: 'docs', url: 'https://docs.example.com/mcp' };
+
+  it('records the servers of a preparing Run the worker holds, by name and none known to answer', () => {
+    const run = inState('preparing');
+
+    run.recordMcpServers(WORKER, [{ name: 'wiki', url: 'https://wiki.example.com/' }, docs]);
+
+    expect(run.mcpServers.forClaim().map((server) => server.name)).toEqual(['docs', 'wiki']);
+    expect(run.pendingChanges().fields.mcpServers).toEqual([
+      { ...docs, reachable: null },
+      { name: 'wiki', url: 'https://wiki.example.com/', reachable: null },
+    ]);
+  });
+
+  it('replaces the servers of an earlier claim, as a Follow-up does', () => {
+    const run = inState('preparing', { mcpServers: [{ ...docs, reachable: true }] });
+
+    run.recordMcpServers(WORKER, []);
+
+    expect(run.mcpServers.forClaim()).toEqual([]);
+    expect(run.pendingChanges().fields.mcpServers).toEqual([]);
+  });
+
+  it.each(['queued', 'running', 'succeeded'] as const)('refuses a %s Run', (state) => {
+    expect(() => inState(state).recordMcpServers(WORKER, [docs])).toThrow(RunNotHeldError);
+  });
+
+  it('refuses a worker that does not hold the Run', () => {
+    expect(() => inState('preparing').recordMcpServers(OTHER_WORKER, [docs])).toThrow(
+      RunNotHeldError,
+    );
+  });
+
+  it('notes what a step reported, and changes nothing for a Run without servers', () => {
+    const run = inState('running', { mcpServers: [{ ...docs, reachable: null }] });
+
+    run.noteMcpServerStatuses([{ name: 'docs', status: 'failed' }]);
+
+    expect(run.mcpServers.toData()).toEqual([{ ...docs, reachable: false }]);
+    const none = inState('running');
+    none.noteMcpServerStatuses([{ name: 'docs', status: 'connected' }]);
+    expect(none.pendingChanges().fields).toEqual({});
+  });
+});
+
 describe('a claim that could not prepare the Run', () => {
   const failure = { code: 'preparation_failed', detail: 'No remote.' } as const;
 

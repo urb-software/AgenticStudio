@@ -3,6 +3,7 @@ import type { RunAgentData } from '../value-objects/run-agent.js';
 import type { RunConversationData } from '../value-objects/run-conversation.js';
 import type { RunDeliveryData } from '../value-objects/run-delivery.js';
 import type { RunPhaseData } from '../value-objects/run-phase.js';
+import type { RunMcpServerData } from '../value-objects/run-mcp-server-data.js';
 import type { RunWorkflowData } from '../value-objects/run-workflow.js';
 import type { RunLifecycleData } from '../value-objects/run-lifecycle.js';
 import type { RunProgressData } from '../value-objects/run-progress.js';
@@ -32,6 +33,8 @@ export interface RunData
   currentPhase?: number;
   /** The Workflow the Run started with; absent or `null` for a Run started with an agent. */
   workflow?: RunWorkflowData | null;
+  /** The MCP servers the Run had when it started or was last followed up; `[]` when left out. */
+  mcpServers?: readonly RunMcpServerData[];
   /** A Workflow Run whose next Phase has not been claimed yet. */
   phasePending?: boolean;
   /** The place, among the Workflow's items, of the Checkpoint the Run waits at; `null` for none. */

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Toaster, toast } from '@/shared/ui/sonner';
 import { McpServers } from '../features/mcp-servers/mcp-servers';
 import { failedCheck, fakeMcpApi, passedCheck, problem, server } from './fake-mcp-api';
 
@@ -10,6 +11,7 @@ function renderView() {
   return render(
     <QueryClientProvider client={client}>
       <McpServers />
+      <Toaster />
     </QueryClientProvider>,
   );
 }
@@ -17,6 +19,7 @@ function renderView() {
 const list = () => screen.findByRole('list', { name: 'MCP servers' });
 
 afterEach(() => {
+  toast.dismiss();
   vi.unstubAllGlobals();
 });
 
@@ -271,6 +274,20 @@ describe('the MCP view', () => {
 
       expect(await screen.findByText('No MCP servers yet')).toBeTruthy();
       expect(api.calls('DELETE')).toHaveLength(1);
+    });
+
+    it('says so and moves focus on when the removed row goes from the page', async () => {
+      fakeMcpApi([server('docs'), server('wiki', {}, 2)]);
+      renderView();
+      const item = within(await list()).getAllByRole('listitem')[0]!;
+
+      await userEvent.click(within(item).getByRole('button', { name: 'Remove docs' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Remove MCP server' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Remove server' }));
+
+      expect(await screen.findByText('Server removed')).toBeTruthy();
+      await waitFor(() => expect(screen.queryByText('docs')).toBeNull());
+      await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     });
 
     it('says why when the server could not be removed', async () => {

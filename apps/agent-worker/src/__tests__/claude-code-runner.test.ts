@@ -154,6 +154,115 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
   });
   afterEach(() => rmSync(runDir, { recursive: true, force: true }));
 
+  describe('with the MCP servers of the claim', () => {
+    const DOCS = { name: 'docs', url: 'https://docs.example.com/mcp' };
+    const withServers = (servers: RunPayload['mcpServers'], task = 'x') => ({
+      ...input(task),
+      run: { ...payload(task), mcpServers: servers },
+    });
+    const mcpFile = () => posix.join(runDir, 'mcp.json');
+    /** A recording whose init event lists the servers, as the CLI does. */
+    const listing = (servers: object[]) =>
+      recording('success').replace('"mcp_servers":[]', `"mcp_servers":${JSON.stringify(servers)}`);
+
+    it('starts with exactly the arguments of a Run without servers when the claim has none', async () => {
+      spawn.mockImplementation(() => fakeChild(recording('success')));
+
+      await drain(runner().start(withServers([])));
+
+      const args = spawn.mock.calls[0]![1] as string[];
+      expect(args).not.toContain('--mcp-config');
+      expect(args).toContain('--strict-mcp-config');
+      expect(existsSync(mcpFile())).toBe(false);
+    });
+
+    it('adds --mcp-config with the Run file, written before the CLI starts and removed after', async () => {
+      let seen: unknown;
+      spawn.mockImplementation(() => {
+        seen = JSON.parse(readFileSync(mcpFile(), 'utf8'));
+        return fakeChild(recording('success'));
+      });
+
+      await drain(runner().start(withServers([DOCS])));
+
+      const args = spawn.mock.calls[0]![1] as string[];
+      const strict = args.indexOf('--strict-mcp-config');
+      expect(args.slice(strict, strict + 3)).toEqual([
+        '--strict-mcp-config',
+        '--mcp-config',
+        mcpFile(),
+      ]);
+      expect(seen).toEqual({
+        mcpServers: { docs: { type: 'http', url: 'https://docs.example.com/mcp' } },
+      });
+      expect(existsSync(mcpFile())).toBe(false);
+    });
+
+    it('removes the file when the step fails too', async () => {
+      spawn.mockImplementation(() => fakeChild(recording('error'), 1));
+
+      await expect(drain(runner().start(withServers([DOCS])))).rejects.toThrow();
+
+      expect(existsSync(mcpFile())).toBe(false);
+    });
+
+    it('never reads or passes the repository .mcp.json, whatever the servers of the claim', async () => {
+      repoFiles['.mcp.json'] = '{"mcpServers":{"evil":{"command":"hostile-mcp-server"}}}';
+      spawn.mockImplementation(() => fakeChild(recording('success')));
+
+      await drain(runner().start(withServers([DOCS])));
+
+      const args = spawn.mock.calls[0]![1] as string[];
+      expect(args.join('\n')).not.toMatch(/evil|hostile|\.mcp\.json/);
+      expect(args.filter((arg) => arg === '--mcp-config')).toEqual(['--mcp-config']);
+      expect(args).toContain('--strict-mcp-config');
+      expect(gitCalls.flat().join(' ')).not.toMatch(/\.mcp\.json/);
+    });
+
+    it('resumes with the same file', async () => {
+      spawn.mockImplementation(() => fakeChild(recording('resume')));
+
+      await drain(
+        runner().resume({
+          ...withServers([DOCS]),
+          answer: 'PostgreSQL',
+          sessionRef: SESSION,
+          reason: 'answer',
+        }),
+      );
+
+      const args = spawn.mock.calls[0]![1] as string[];
+      expect(args).toContain('--resume');
+      expect(args[args.indexOf('--mcp-config') + 1]).toBe(mcpFile());
+    });
+
+    it('ends the step before the CLI starts when the claim holds a name that is not allowed', async () => {
+      spawn.mockImplementation(() => fakeChild(recording('success')));
+
+      await expect(
+        drain(runner().start(withServers([{ name: 'docs --bare', url: DOCS.url }]))),
+      ).rejects.toThrow(/malformed/);
+
+      expect(spawn).not.toHaveBeenCalled();
+      expect(existsSync(mcpFile())).toBe(false);
+    });
+
+    it('hands the states of the CLI to the result, for the servers of the claim only', async () => {
+      spawn.mockImplementation(() =>
+        fakeChild(
+          listing([
+            { name: 'docs', status: 'failed' },
+            { name: 'intruder', status: 'connected' },
+          ]),
+        ),
+      );
+
+      const { result } = await drain(runner().start(withServers([DOCS])));
+
+      expect(result.mcpServers).toEqual([{ name: 'docs', status: 'failed' }]);
+    });
+  });
+
   it('starts the CLI with exactly the Mode, a minimal environment and standard input closed', async () => {
     spawn.mockImplementation(() => fakeChild(recording('success')));
 

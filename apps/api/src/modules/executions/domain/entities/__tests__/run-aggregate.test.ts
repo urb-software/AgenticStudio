@@ -183,6 +183,7 @@ describe('restoring a Run from its flat record and giving it back', () => {
         'failingChecks',
         'id',
         'lifecycle',
+        'mcpServers',
         'phasePending',
         'progress',
         'projectId',

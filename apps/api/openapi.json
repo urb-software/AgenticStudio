@@ -4781,6 +4781,138 @@
           "mcp"
         ]
       }
+    },
+    "/api/projects/{id}/mcp-servers": {
+      "get": {
+        "description": "The ids of the registered MCP servers switched on for the project. A Run of the project that starts, or is followed up, gets them.",
+        "operationId": "getProjectMcpServers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMcpServers_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project (urn:agentic-studio:problem:mcp-project-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "put": {
+        "description": "Makes the MCP servers switched on for the project exactly the ones given: a server left out is switched off. A Run that is working keeps the servers it had.",
+        "operationId": "setProjectMcpServers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProjectMcpServersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMcpServers_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project (urn:agentic-studio:problem:mcp-project-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "More servers than can be registered (urn:agentic-studio:problem:mcp-server-limit)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A server that is not registered (urn:agentic-studio:problem:mcp-servers-unknown)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "mcp"
+        ]
+      }
     }
   },
   "info": {
@@ -6742,6 +6874,13 @@
               }
             ]
           },
+          "mcpServers": {
+            "type": "array",
+            "description": "The MCP servers the Run had when it started or was last followed up.",
+            "items": {
+              "$ref": "#/components/schemas/RunMcpServer_Output"
+            }
+          },
           "sendBacks": {
             "description": "How often review findings went back to the work Phase; null for a Run with an agent.",
             "anyOf": [
@@ -7590,6 +7729,27 @@
         "required": [
           "id",
           "kind"
+        ],
+        "additionalProperties": false
+      },
+      "RunMcpServer_Output": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name the server is registered under."
+          },
+          "reachable": {
+            "description": "Whether the server answered in the last step; null when not known yet.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "reachable"
         ],
         "additionalProperties": false
       },
@@ -11283,6 +11443,42 @@
             "maxLength": 2048
           }
         },
+        "additionalProperties": false
+      },
+      "ProjectMcpServers_Output": {
+        "type": "object",
+        "properties": {
+          "serverIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "The registered servers switched on for the project."
+          }
+        },
+        "required": [
+          "serverIds"
+        ],
+        "additionalProperties": false
+      },
+      "SetProjectMcpServersRequest": {
+        "type": "object",
+        "properties": {
+          "serverIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "The ids of every server to switch on; a server left out is switched off."
+          }
+        },
+        "required": [
+          "serverIds"
+        ],
         "additionalProperties": false
       },
       "ProblemDetails": {

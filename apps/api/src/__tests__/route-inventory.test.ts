@@ -89,6 +89,7 @@ describe('route and guard inventory', () => {
         "GET /api/projects [session]",
         "GET /api/projects/:id [session]",
         "GET /api/projects/:id/environment-file [session]",
+        "GET /api/projects/:id/mcp-servers [session]",
         "GET /api/projects/:id/preview [session]",
         "GET /api/projects/:id/preview/builds/:buildId/events [session]",
         "GET /api/projects/:id/repository [session]",
@@ -157,6 +158,7 @@ describe('route and guard inventory', () => {
         "PUT /api/agents/definitions-repository/draft/files [session]",
         "PUT /api/projects/:id/default-agent [session]",
         "PUT /api/projects/:id/environment-file [session]",
+        "PUT /api/projects/:id/mcp-servers [session]",
         "PUT /api/projects/:id/merge-method [session]",
         "PUT /api/projects/:id/preview/settings [session]",
       ]

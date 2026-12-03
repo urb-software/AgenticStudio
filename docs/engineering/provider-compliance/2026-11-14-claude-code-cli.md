@@ -12,6 +12,7 @@
 - **Revised 2026-11-25 (Epic #298):** Mode gains `--model <alias>` (operator decision, under "Mode"). The decision itself is unchanged.
 - **Note 2026-11-16 (Issue #134):** where Studio's hooks and permission rules come from changed (technical finding 7); the Mode's options are unchanged. The decision itself is unchanged.
 - **Amendment 2026-12-03 (Epic #394):** a Run may use remote MCP servers from Studio's registry; the command gains `--mcp-config` (see "Amendment 2026-12-03" at the end). The decision itself is unchanged.
+- **Amendment 2026-12-03, second part (Story #397):** the Claude Code side is built; the guard hook decision is applied and what is verified and what is not is stated (see "Amendment 2026-12-03, second part" at the end). The decision itself is unchanged.
 
 This record reports what Anthropic's published pages say on the date read. It is not legal advice. Accepting the remaining ambiguity is the operator's decision, recorded under "Operator decision" below. `CLAUDE_CODE_ENABLED` stays `false` until the operator enables it; this record changes no runtime configuration.
 
@@ -292,7 +293,7 @@ claude -p "<operator answer>" --resume <session-id> <same options>
 
 ## Amendment 2026-12-03: MCP servers of a Run (Epic #394)
 
-An amendment. The text above is the accepted record and is not rewritten; where this amendment and the Mode above differ, the amendment applies to a Run of a Project that has an MCP server switched on, and to nothing else. The decision itself is unchanged: the operator approved the intended use, and the CLI is still started only on the operator's action. The operator decided on 2026-12-03 (refinement of Epic #394) that a Run may use remote MCP servers from Studio's registry; [ADR 0002](../../architecture/adr/0002-agent-run-isolation.md#mcp-servers-of-a-run-2026-12-03) records the decision. Studio adds nothing of this to a Run until a Story builds it; the worker's tests refuse MCP configuration until then.
+An amendment. The text above is the accepted record and is not rewritten; where this amendment and the Mode above differ, the amendment applies to a Run of a Project that has an MCP server switched on, and to nothing else. The decision itself is unchanged: the operator approved the intended use, and the CLI is still started only on the operator's action. The operator decided on 2026-12-03 (refinement of Epic #394) that a Run may use remote MCP servers from Studio's registry; [ADR 0002](../../architecture/adr/0002-agent-run-isolation.md#mcp-servers-of-a-run-2026-12-03) records the decision. Studio adds nothing of this to a Run until a Story builds it; the second part of this amendment, below, records that it is built.
 
 ### What changes in the command
 
@@ -341,3 +342,20 @@ Findings:
 
 - A change to how Studio permits a server's tools, to the form of the file, or to which source of servers the CLI reads under `--strict-mcp-config`.
 - A Claude Code version outside the range above, since the options and the permission behaviour above were seen on 2.1.331 only.
+
+## Amendment 2026-12-03, second part: the Claude Code side as built (Story #397)
+
+A further amendment, after the first part above and the Story that builds it. The decision itself is unchanged. It records what the worker now does for a Run of a Project that has an MCP server switched on, and what is not verified.
+
+### What the worker does
+
+- **The command.** Every step of such a Run adds `--mcp-config <Run directory>/mcp.json`, directly after `--strict-mcp-config`, which stays in every command. A Run of a Project with no server switched on starts with exactly the arguments of the Mode, without `--mcp-config` (pinned by a test that compares the two).
+- **The file.** `{ "mcpServers": { "<name>": { "type": "http", "url": "https://<address>" } } }`, built as data and written with `JSON.stringify` (no text is assembled), owner-only (`0600`), created anew for each step in the Run's directory outside the working copy, and removed when the step ends, also when it fails. The entries come from the claim, and the worker checks them again against the registry's rules (name `^[a-z][a-z0-9-]{0,31}$`; address `https`, no user information, no `${`, no white space or control character); a claim that fails the check ends the step before the CLI starts. No server has a token yet, so no `headers` entry is written.
+- **The guard hook.** The managed settings have a second PreToolUse entry with the matcher `mcp__.*` and the same hook command as the first. The guard script answers `allow` (a `permissionDecision` of `allow` on standard output, exit code 0) for a tool named `mcp__<server>__<tool>` whose server part matches the registry's name rule and whose tool part is made of letters, digits and `_ . -`; any other name that starts with `mcp__` is blocked (exit code 2). A tool that does not start with `mcp__` is decided as before. The credential and Docker socket path checks still apply to the input of an MCP tool. `enableAllProjectMcpServers` stays `false` and `managed-mcp.json` stays absent (the setup check keeps both).
+- **What the Run page learns.** Each step's result carries the state of every server of the claim, read from the `mcp_servers` list of the `init` event (names of the claim only; `connected`, `failed`, `needs-auth`, `pending` and `disabled` are mapped, anything else is `unknown`). A server that does not answer never fails the Run. A call of a server's tool appears in the Run log as "MCP <server> · <tool>", without its input; the tool's answer is logged as the output of any other tool.
+
+### What is verified, and the remaining limit
+
+- **Pinned by tests (run in CI on every change):** the exact arguments with and without servers, with a session and a model; the file's content, its mode and its removal; that a repository's `.mcp.json` is neither read nor passed and that `--strict-mcp-config` and exactly one `--mcp-config` are in the command; that a hostile name or address (a quote, a flag, a placeholder, user information, a line break, a second entry) can add neither an argument nor a key; the guard script run as a process (allow output and exit code 0 for a well-formed name; exit code 2 and nothing on standard output for a malformed one; no output for any other tool); the `init` event's states; the log line; and the claim's validation in the worker.
+- **Not verified, the remaining limit:** the `allow` answer was seen to work for a hook given in `--settings` (finding 7 of the check above), not for a hook of the managed layer, and the tests of this Story do not start the real CLI. Whether the CLI honours a managed PreToolUse hook's `allow` under `allowManagedPermissionRulesOnly` on the target Linux server is therefore **not verified**; CI's Linux tests cover the guard script and the worker's arguments only. If it does not, a tool call of a server is refused (not asked) and the Run's log says that a tool call was denied; no permission is widened by that failure. The first Run with a real server on the target server settles it, and the operator should look at that Run's log before relying on a server.
+- **Not changed:** the Mode's other options, `--setting-sources user`, the managed rules and the CLI range (`>=2.1.325 <2.2.0`; the statuses and the `init` list were seen on 2.1.331 only).

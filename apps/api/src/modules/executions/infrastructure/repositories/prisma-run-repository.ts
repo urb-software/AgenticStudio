@@ -23,6 +23,7 @@ import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
 import { isRunStepResultOutcome } from '../../domain/value-objects/run-step-result-outcome.js';
 import { StepBudget } from '../../domain/value-objects/step-budget.js';
 import type { StepPlacement } from '../../domain/repositories/run-repository.js';
+import type { RunMcpServerData } from '../../domain/value-objects/run-mcp-server-data.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
   RUN_CANCELLED_BY,
@@ -90,6 +91,7 @@ const LIST_FIELDS = {
   sendBackReview: true,
   usageTracked: true,
   stepsWithoutFigures: true,
+  mcpServers: true,
   phasePending: true,
   checkpointItem: true,
   workflowEnded: true,
@@ -227,6 +229,7 @@ interface RunRow {
   sendBackReview: number | null;
   usageTracked: boolean;
   stepsWithoutFigures: number;
+  mcpServers: Prisma.JsonValue;
   phasePending: boolean;
   checkpointItem: number | null;
   workflowEnded: boolean;
@@ -504,6 +507,7 @@ function toRun(row: RunRow): Run {
     sendBackReview: row.sendBackReview,
     usageTracked: row.usageTracked,
     stepsWithoutFigures: row.stepsWithoutFigures,
+    mcpServers: mcpServersOf(row.mcpServers),
     task: row.task,
     state: row.state as RunState,
     startCommit: row.startCommit,
@@ -580,6 +584,21 @@ function toRun(row: RunRow): Run {
     },
     lastActivityAt: row.lastActivityAt,
   });
+}
+
+/** The servers a Run recorded; an entry of another form is left out, never guessed. */
+function mcpServersOf(value: Prisma.JsonValue): RunMcpServerData[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) =>
+    typeof item === 'object' &&
+    item !== null &&
+    !Array.isArray(item) &&
+    typeof item.name === 'string' &&
+    typeof item.url === 'string' &&
+    (item.reachable === null || typeof item.reachable === 'boolean')
+      ? [{ name: item.name, url: item.url, reachable: item.reachable }]
+      : [],
+  );
 }
 
 function messageRow(message: RunMessage) {
@@ -702,6 +721,7 @@ const CHANGED_COLUMNS: {
   // Set once when the Run is added.
   usageTracked: () => ({}),
   stepsWithoutFigures: (count) => ({ stepsWithoutFigures: count! }),
+  mcpServers: (servers) => ({ mcpServers: (servers ?? []) as unknown as Prisma.InputJsonValue }),
   // Saved on the Phases.
   phaseUpdates: () => ({}),
 };

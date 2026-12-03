@@ -44,6 +44,8 @@ model Project {
   previewSettings     PreviewSettings?
   previewOperations   PreviewOperation[]
   previewMergeRebuild PreviewMergeRebuild?
+  /// The MCP servers switched on for the project (`mcp` module); deleted with it.
+  mcpServers          ProjectMcpServer[]
 
   /// Serves the newest-first list (created_at DESC, id DESC as the tie-breaker).
   @@index([createdAt(sort: Desc), id(sort: Desc)], map: "projects_created_at_id_idx")
@@ -263,6 +265,9 @@ model Run {
   /// Whether the Run records Token usage per Run step: false for a Run started before it existed
   /// ("not recorded"), true for every later one.
   usageTracked                  Boolean              @default(true) @map("usage_tracked")
+  /// The MCP servers the Run had when it started or was last followed up, with what is known of
+  /// their reachability: a list of { name, url, reachable }. [] for none.
+  mcpServers                    Json                 @default("[]") @map("mcp_servers")
   /// The Run steps that stopped (cancelled, timed out, failed) before the CLI reported figures.
   stepsWithoutFigures           Int                  @default(0) @map("steps_without_figures")
   /// A Workflow Run whose next Phase has not been claimed yet: queued, it holds its place and goes
@@ -870,6 +875,22 @@ model McpServer {
   /// The tools it listed: a bounded list of { name, description }.
   lastCheckTools  Json?     @map("last_check_tools")
   createdAt       DateTime  @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+  /// The projects it is switched on for; removed with the server.
+  projects        ProjectMcpServer[]
 
   @@map("mcp_servers")
+}
+
+/// An MCP server switched on for a project: every Run of the project that starts, or is followed
+/// up, afterwards gets it. Deleted with either side.
+model ProjectMcpServer {
+  projectId String    @map("project_id") @db.Uuid
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  serverId  String    @map("server_id") @db.Uuid
+  server    McpServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+
+  @@id([projectId, serverId])
+  @@index([serverId], map: "project_mcp_servers_server_id_idx")
+  @@map("project_mcp_servers")
 }

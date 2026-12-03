@@ -375,6 +375,21 @@ export const runResponseSchema = z
       .optional()
       .describe('The Workflow as the Run recorded it; null for a Run started with an agent.'),
     /** Single-Run answers only. */
+    mcpServers: z
+      .array(
+        z
+          .object({
+            name: z.string().describe('The name the server is registered under.'),
+            reachable: z
+              .boolean()
+              .nullable()
+              .describe('Whether the server answered in the last step; null when not known yet.'),
+          })
+          .meta({ id: 'RunMcpServer' }),
+      )
+      .optional()
+      .describe('The MCP servers the Run had when it started or was last followed up.'),
+    /** Single-Run answers only. */
     sendBacks: z
       .object({
         used: z.int().min(0).describe('The send-backs the Run used since it started its Workflow.'),
@@ -542,6 +557,7 @@ export function toRunResponse(
         | { id: string; kind: 'checkpoint'; text: string }
       )[];
     } | null;
+    mcpServers: readonly { name: string; reachable: boolean | null }[];
     sendBack: { used: number; limit: number } | null;
     reviewNotPassed: boolean;
     phases: readonly {
@@ -690,6 +706,7 @@ export function toRunResponse(
             commit: run.workflow.commit,
             items: run.workflow.items.map((item) => ({ ...item })),
           },
+    mcpServers: run.mcpServers.map(({ name, reachable }) => ({ name, reachable })),
     sendBacks: run.sendBack === null ? null : { ...run.sendBack },
     reviewNotPassed: run.reviewNotPassed,
     phases: run.phases.map((phase) => {
@@ -987,6 +1004,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
     runSteps: _runSteps,
     stepBudget: _stepBudget,
     workflow: _workflow,
+    mcpServers: _mcpServers,
     sendBacks: _sendBacks,
     ...item
   } = toRunResponse(run);
@@ -996,6 +1014,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
   void _runSteps;
   void _stepBudget;
   void _workflow;
+  void _mcpServers;
   void _sendBacks;
   const { instructions: _instructions, ...agent } = item.agent;
   void _instructions;

@@ -277,6 +277,77 @@ export const runSkillSummarySchema = z.strictObject({
 });
 export type RunSkillSummary = z.infer<typeof runSkillSummarySchema>;
 
+/** Most MCP servers a Run carries: the registry's limit, repeated here for the wire. */
+export const MCP_SERVERS_MAX = 50;
+
+/** The name of an MCP server: the registry's rule, which the CLIs build tool names from. */
+export const MCP_SERVER_NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** Longest address of an MCP server. */
+export const MCP_SERVER_URL_MAX_LENGTH = 2048;
+
+/**
+ * Why an address is not one a worker may write into an MCP configuration, or `null`: https, no
+ * user information, no `${` (the CLI expands it), no white space or control character.
+ */
+export function mcpServerUrlProblem(value: string): string | null {
+  // eslint-disable-next-line no-control-regex
+  if (/[\s\x00-\x1f\x7f]/u.test(value))
+    return 'The address has white space or a control character.';
+  if (value.includes('${')) return 'The address has a placeholder.';
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return 'The address is not an address.';
+  }
+  if (parsed.protocol !== 'https:') return 'The address is not https.';
+  if (parsed.username !== '' || parsed.password !== '' || /^[^/?#]*\/\/[^/?#]*@/.test(value)) {
+    return 'The address has user information.';
+  }
+  if (value.includes('#')) return 'The address has a fragment.';
+  return null;
+}
+
+/** An MCP server the Run's Project had switched on when its claim was made. */
+export const mcpServerClaimSchema = z.strictObject({
+  name: z.string().regex(MCP_SERVER_NAME_PATTERN),
+  url: z
+    .string()
+    .min(1)
+    .max(MCP_SERVER_URL_MAX_LENGTH)
+    .refine((value) => mcpServerUrlProblem(value) === null, {
+      message: 'The address is not an https address a worker may use.',
+    }),
+});
+export type McpServerClaim = z.infer<typeof mcpServerClaimSchema>;
+
+/** The list a claim carries: no name twice. */
+export const mcpServerClaimListSchema = z
+  .array(mcpServerClaimSchema)
+  .max(MCP_SERVERS_MAX)
+  .refine((servers) => new Set(servers.map((server) => server.name)).size === servers.length, {
+    message: 'A server name comes once.',
+  });
+
+/** What the CLI reports of a server it was given: the connection state at the start of a step. */
+export const MCP_SERVER_STATUSES = [
+  'connected',
+  'failed',
+  'needs_auth',
+  'pending',
+  'disabled',
+  'unknown',
+] as const;
+export type McpServerStatus = (typeof MCP_SERVER_STATUSES)[number];
+
+/** A step's report of one server, by the name the claim carried. */
+export const mcpServerStatusSchema = z.strictObject({
+  name: z.string().regex(MCP_SERVER_NAME_PATTERN),
+  status: z.enum(MCP_SERVER_STATUSES),
+});
+export type McpServerStatusReport = z.infer<typeof mcpServerStatusSchema>;
+
 /** What a review Phase decides. */
 export const PHASE_VERDICTS = ['approved', 'changes_requested'] as const;
 export type PhaseVerdict = (typeof PHASE_VERDICTS)[number];
@@ -404,6 +475,11 @@ export const runPayloadSchema = z
      * means none. Their files come from the skills route, never from the claim.
      */
     skills: z.array(runSkillSummarySchema).max(RUN_SKILLS_MAX),
+    /**
+     * The MCP servers the Run's Project had switched on when the Run started, or at its last
+     * Follow-up; empty means none. Remote and https only; the Codex runner ignores them.
+     */
+    mcpServers: mcpServerClaimListSchema,
     task: z.string().min(1).max(TASK_MAX_LENGTH),
     /** The commit of the integration branch the Run starts from. */
     startCommit: z.string().min(1).max(64),
@@ -758,6 +834,8 @@ export const runStepResultSchema = z
     findings: z.array(phaseFindingSchema).max(PHASE_FINDINGS_MAX).optional(),
     /** What the step used, from the CLI's output; absent when the CLI reported none. */
     usage: stepUsageSchema.optional(),
+    /** The state of each MCP server of the claim at the step's start, from the CLI's output. */
+    mcpServers: z.array(mcpServerStatusSchema).max(MCP_SERVERS_MAX).optional(),
   })
   .refine((result) => result.verdict !== undefined || result.findings === undefined, {
     path: ['findings'],

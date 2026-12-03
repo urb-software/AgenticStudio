@@ -593,10 +593,19 @@ export const FAKE_USAGE = {
 function withSession(run: StartRunStepInput['run'], result: RunStepResult): RunStepResult {
   const sessionRef = fakeSessionRef(run.runId, run.phase?.position);
   const usage = { ...FAKE_USAGE };
+  // The servers of the claim are echoed as connected, so the Run page can be seen to show them.
+  const mcpServers = run.mcpServers.map(({ name }) => ({ name, status: 'connected' as const }));
+  const servers = mcpServers.length === 0 ? {} : { mcpServers };
   // A Phase's result says which Phase it is, so the next Phase can be seen to be told it.
   return run.phase !== undefined && result.outcome === 'done'
-    ? { ...result, summary: `${result.summary} (Phase ${run.phase.itemId})`, sessionRef, usage }
-    : { ...result, sessionRef, usage };
+    ? {
+        ...result,
+        summary: `${result.summary} (Phase ${run.phase.itemId})`,
+        sessionRef,
+        usage,
+        ...servers,
+      }
+    : { ...result, sessionRef, usage, ...servers };
 }
 
 function done(): RunStepResult {

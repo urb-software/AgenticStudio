@@ -237,6 +237,7 @@ async function step(label, start) {
       repository: { remoteUrl: 'https://git.example.test/smoke.git' },
       limits: { stepMinutes: 15, maxSteps: 10 },
       completedSteps: 0,
+      mcpServers: [],
       integrationBranch: 'main',
       kind: 'start',
       studioPaths: [],

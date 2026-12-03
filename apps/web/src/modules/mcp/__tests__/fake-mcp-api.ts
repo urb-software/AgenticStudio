@@ -5,7 +5,7 @@ import type {
   ProblemDetails,
 } from '../../../platform/api';
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 interface ScriptedResponse {
   status: number;
@@ -13,6 +13,7 @@ interface ScriptedResponse {
 }
 
 export const SERVER_ID = '00000000-0000-4000-8000-000000000001';
+export const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
 
 export function server(
   name: string,
@@ -67,12 +68,15 @@ function json(status: number, body: unknown): Response {
  * A fake `/api/mcp/servers` behind `fetch`, so the real client and TanStack Query run. It keeps
  * the contract, not the API's rules; tests script error responses and the answer of a check.
  */
-export function fakeMcpApi(initial: McpServerOutput[] = []) {
+export function fakeMcpApi(initial: McpServerOutput[] = [], switchedOn: string[] = []) {
   const servers = [...initial];
+  /** The ids switched on for each project; a project the fake has not heard of has none. */
+  const bound = new Map<string, string[]>([[PROJECT_ID, [...switchedOn]]]);
   const scripted: Record<Method, ScriptedResponse[]> = {
     GET: [],
     POST: [],
     PATCH: [],
+    PUT: [],
     DELETE: [],
   };
   const calls: { method: Method; path: string; body: unknown }[] = [];
@@ -82,11 +86,24 @@ export function fakeMcpApi(initial: McpServerOutput[] = []) {
   const fetch = vi.fn(async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
     const method = request.method as Method;
-    const text = method === 'POST' || method === 'PATCH' ? await request.text() : '';
+    const text =
+      method === 'POST' || method === 'PATCH' || method === 'PUT' ? await request.text() : '';
     const body: unknown = text === '' ? undefined : JSON.parse(text);
     calls.push({ method, path: pathname, body });
     const scriptedResponse = scripted[method].shift();
     if (scriptedResponse) return json(scriptedResponse.status, scriptedResponse.body);
+    const projectMatch = /^\/api\/projects\/([^/]+)\/mcp-servers$/.exec(pathname);
+    if (projectMatch) {
+      const projectId = projectMatch[1]!;
+      if (method === 'PUT') {
+        bound.set(projectId, [...(body as { serverIds: string[] }).serverIds]);
+      }
+      // A server removed since is no longer switched on, as in the database.
+      const known = (bound.get(projectId) ?? []).filter((id) =>
+        servers.some((candidate) => candidate.id === id),
+      );
+      return json(200, { serverIds: known });
+    }
     const match = /^\/api\/mcp\/servers(?:\/([^/]+)(\/check)?)?$/.exec(pathname);
     if (!match) return json(404, problem(404, 'Not Found'));
     const id = match[1];
@@ -133,6 +150,8 @@ export function fakeMcpApi(initial: McpServerOutput[] = []) {
     answerChecks(answer: () => Promise<McpConnectionCheckOutput>) {
       checkAnswer = answer;
     },
+    /** The ids switched on for the project as the fake holds them now. */
+    switchedOn: (projectId = PROJECT_ID) => [...(bound.get(projectId) ?? [])],
     /** The server as the fake holds it now. */
     stored: (id: string) => servers.find((candidate) => candidate.id === id),
   };

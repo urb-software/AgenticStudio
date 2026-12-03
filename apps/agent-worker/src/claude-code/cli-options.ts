@@ -103,12 +103,14 @@ export interface ClaudeArgumentsInput {
   pluginDir?: string;
   /** The Run's recorded model: a value of the Provider's list; `default` adds no option. */
   model?: string;
+  /** Studio's own MCP configuration file in the Run's directory; absent for no MCP servers. */
+  mcpConfigFile?: string;
 }
 
 /**
  * The CLI's arguments, exactly the record's Mode: non-interactive, prompts disabled (anything that
- * would prompt is denied), only the user's setting source (no project settings, hooks or MCP).
- * Never `--bare`: it does not read the subscription login.
+ * would prompt is denied), only the user's setting source (no project settings or hooks) and no
+ * MCP server but those of Studio's own file. Never `--bare`: it does not read the subscription login.
  */
 export function claudeArguments(input: ClaudeArgumentsInput): string[] {
   return [
@@ -129,6 +131,7 @@ export function claudeArguments(input: ClaudeArgumentsInput): string[] {
     '--settings',
     input.settingsFile,
     '--strict-mcp-config',
+    ...(input.mcpConfigFile === undefined ? [] : ['--mcp-config', input.mcpConfigFile]),
     '--max-turns',
     String(input.maxTurns),
     '--append-system-prompt-file',
@@ -160,6 +163,7 @@ export function claudeStepFiles(runDir: string) {
     settingsFile: posix.join(runDir, 'claude-settings.json'),
     instructionsFile: posix.join(runDir, 'instructions.md'),
     pluginDir: posix.join(runDir, 'repo-plugin'),
+    mcpConfigFile: posix.join(runDir, 'mcp.json'),
     tmpDir: posix.join(runDir, 'tmp'),
   };
 }

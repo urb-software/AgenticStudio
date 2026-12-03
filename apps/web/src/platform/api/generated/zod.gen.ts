@@ -680,6 +680,11 @@ export const zRunWorkflowOutput = z.object({
     items: z.array(zRunWorkflowItemOutput)
 });
 
+export const zRunMcpServerOutput = z.object({
+    name: z.string(),
+    reachable: z.boolean().nullable()
+});
+
 export const zRunLimitsOutput = z.object({
     stepMinutes: z.int().gte(1).lte(9007199254740991),
     maxSteps: z.int().gte(1).lte(9007199254740991),
@@ -908,6 +913,7 @@ export const zRunOutput = z.object({
     stepBudget: z.int().gte(1).lte(9007199254740991).optional(),
     workflowName: z.string().nullable(),
     workflow: zRunWorkflowOutput.nullish(),
+    mcpServers: z.array(zRunMcpServerOutput).optional(),
     sendBacks: z.object({
         used: z.int().gte(0).lte(9007199254740991),
         limit: z.int().gte(0).lte(2)
@@ -1964,6 +1970,14 @@ export const zUpdateMcpServerRequest = z.object({
     url: z.string().min(1).max(2048).optional()
 });
 
+export const zProjectMcpServersOutput = z.object({
+    serverIds: z.array(z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/))
+});
+
+export const zSetProjectMcpServersRequest = z.object({
+    serverIds: z.array(z.string().max(64)).max(50)
+});
+
 export const zProblemDetails = z.object({
     type: z.string(),
     title: z.string(),
@@ -2445,3 +2459,17 @@ export const zCheckMcpServerPath = z.object({
 });
 
 export const zCheckMcpServerResponse = zMcpConnectionCheckOutput;
+
+export const zGetProjectMcpServersPath = z.object({
+    id: z.string()
+});
+
+export const zGetProjectMcpServersResponse = zProjectMcpServersOutput;
+
+export const zSetProjectMcpServersBody = zSetProjectMcpServersRequest;
+
+export const zSetProjectMcpServersPath = z.object({
+    id: z.string()
+});
+
+export const zSetProjectMcpServersResponse = zProjectMcpServersOutput;

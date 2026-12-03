@@ -742,3 +742,34 @@ describe('the fake runner in a send-back round', () => {
     ).rejects.toBeInstanceOf(AgentFailedError);
   });
 });
+
+describe('FakeRunner with MCP servers in the claim', () => {
+  const servers = [
+    { name: 'docs', url: 'https://docs.example.com/mcp' },
+    { name: 'wiki', url: 'https://wiki.example.com/mcp' },
+  ];
+  const runWith = (mcpServers: RunPayload['mcpServers']) =>
+    drainRunStep(
+      new FakeRunner().start({
+        run: { ...run('Add a feature'), mcpServers },
+        workspace,
+        signal: new AbortController().signal,
+        processes,
+      }),
+      () => undefined,
+    );
+
+  it('reports every server of the claim as connected, by name only', async () => {
+    const result = await runWith(servers);
+
+    expect(result.mcpServers).toEqual([
+      { name: 'docs', status: 'connected' },
+      { name: 'wiki', status: 'connected' },
+    ]);
+    expect(runStepResultSchema.safeParse(result).success).toBe(true);
+  });
+
+  it('reports nothing for a claim without servers, so the result is as it always was', async () => {
+    expect(await runWith([])).not.toHaveProperty('mcpServers');
+  });
+});

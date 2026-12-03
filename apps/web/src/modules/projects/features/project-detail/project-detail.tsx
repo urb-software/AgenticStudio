@@ -13,6 +13,7 @@ import { Button } from '@/shared/ui/button';
 import { Badge } from '@/shared/components/badge';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { ProjectRuns, type RepositoryStatus } from '@/modules/executions';
+import { ProjectMcpServersCard } from '@/modules/mcp';
 import { ApiError, type RepositorySummaryOutput } from '../../../../platform/api';
 import { useProject } from '../../api/projects-queries';
 import { formatExactTime, formatTimeAgo } from '@/shared/lib/relative-time';
@@ -119,6 +120,8 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             defaultWorkflow={data.defaultWorkflow}
           />
         )}
+        {/* The mcp module owns the servers; this screen only composes the card. */}
+        {definitions ? null : <ProjectMcpServersCard projectId={projectId} />}
       </div>
       {/* The executions module owns the Runs section; this screen only composes it. */}
       {definitions ? null : (

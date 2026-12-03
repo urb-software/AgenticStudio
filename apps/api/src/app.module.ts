@@ -32,19 +32,22 @@ export class AppModule {
       environments?: EnvironmentsModuleOptions;
     } = {},
   ): DynamicModule {
-    // One instance each: `executions`, `environments`, `agents` and `workflows` import `projects`;
-    // `executions` imports `environments`, `agents` and the plans `workflows` provides, and
-    // `workflows` imports `agents` and `executions`, to reach their public contracts.
+    // One instance each: `executions`, `environments`, `agents`, `workflows` and `mcp` import
+    // `projects`; `executions` imports `environments`, `agents`, `mcp` and the plans `workflows`
+    // provides; `workflows` imports `agents` and `executions`, to reach their public contracts.
     const projects = ProjectsModule.register(options.projects);
     const agents = AgentsModule.register(projects);
     const environments = EnvironmentsModule.register(projects, options.environments);
     // Provides the order of a Workflow's Phases to `executions`, which imports nothing of it.
     const workflowPlans = WorkflowPlansModule.register(projects, agents);
+    // Provides the servers switched on for a project to `executions`, which imports nothing of it.
+    const mcp = McpModule.register(projects);
     const executions = ExecutionsModule.register(
       projects,
       environments,
       agents,
       workflowPlans,
+      mcp,
       options.executions,
     );
     return {
@@ -62,7 +65,7 @@ export class AppModule {
         executions,
         environments,
         WorkflowsModule.register(projects, agents, executions, workflowPlans),
-        McpModule.register(),
+        mcp,
       ],
     };
   }
