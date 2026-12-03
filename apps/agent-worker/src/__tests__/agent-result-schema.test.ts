@@ -87,7 +87,9 @@ describe('the structured result JSON Schema (--json-schema)', () => {
   it('describes only results the worker protocol accepts, a work step without the Verdict', () => {
     expect(Object.keys(schema.properties as object).sort()).toEqual(
       Object.keys(runStepResultSchema.shape)
-        .filter((key) => !['sessionRef', 'usage', 'mcpServers', 'verdict', 'findings'].includes(key))
+        .filter(
+          (key) => !['sessionRef', 'usage', 'mcpServers', 'verdict', 'findings'].includes(key),
+        )
         .sort(),
     );
   });
