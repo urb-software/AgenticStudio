@@ -30,29 +30,45 @@ function fromJson(text: string, id: number): RpcAnswer | null {
 }
 
 /**
- * Reads an event stream chunk by chunk and keeps the answer to one request. Only the part of an
- * event that is not finished yet is carried over, so each event is parsed once.
+ * Reads an event stream chunk by chunk and keeps the answer to one request. Work is linear: a
+ * chunk is scanned once (with at most one CR carried over), and the unfinished event is a list of
+ * parts that is joined only when its event ends.
  */
 export class EventStreamAnswer {
   answer: RpcAnswer | null = null;
-  private pending = '';
+  private parts: string[] = [];
+  private endsWithNewline = false;
+  private heldCr = false;
 
   constructor(private readonly id: number) {}
 
   /** Takes the next chunk of text; `true` once the answer to the request has arrived. */
   push(chunk: string): boolean {
     if (this.answer) return true;
-    // A lone CR at the end may be the first half of CRLF, so it waits for the next chunk.
-    const text = this.pending + chunk;
-    const tail = text.endsWith('\r') ? '\r' : '';
-    const events = text
-      .slice(0, text.length - tail.length)
-      .replace(/\r\n?/g, '\n')
-      .split('\n\n');
-    this.pending = (events.pop() ?? '') + tail;
-    for (const event of events) {
-      this.answer = this.answerIn(event);
+    // A CR at the end may be the first half of CRLF, so it waits for the next chunk.
+    const text = (this.heldCr ? '\r' : '') + chunk;
+    this.heldCr = text.endsWith('\r');
+    let rest = (this.heldCr ? text.slice(0, -1) : text).replace(/\r\n?/g, '\n');
+    while (rest !== '') {
+      let end = -1;
+      let skip = 0;
+      if (this.endsWithNewline && rest.startsWith('\n')) {
+        end = 0;
+        skip = 1;
+      } else {
+        end = rest.indexOf('\n\n');
+        skip = 2;
+      }
+      if (end < 0) {
+        this.parts.push(rest);
+        this.endsWithNewline = rest.endsWith('\n');
+        return false;
+      }
+      this.answer = this.answerIn(this.parts.join('') + rest.slice(0, end));
+      this.parts = [];
+      this.endsWithNewline = false;
       if (this.answer) return true;
+      rest = rest.slice(end + skip);
     }
     return false;
   }
@@ -60,8 +76,8 @@ export class EventStreamAnswer {
   /** At the end of the stream: an event it did not end with a blank line still counts. */
   finish(): RpcAnswer | null {
     if (!this.answer) {
-      this.answer = this.answerIn(this.pending.replace(/\r\n?/g, '\n'));
-      this.pending = '';
+      this.answer = this.answerIn(this.parts.join(''));
+      this.parts = [];
     }
     return this.answer;
   }

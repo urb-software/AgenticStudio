@@ -109,31 +109,32 @@ export function McpServers() {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   // Where focus goes once the list has caught up: after a removed row is gone, or when a first
-  // row has arrived. The list's refetch triggers the effect, so no state is needed.
-  const pending = useRef<{ goneId?: string; presentId?: string; target: string } | null>(null);
+  // row has arrived. State, so that setting it runs the effect; `moved` marks the one handled.
+  type FocusMove = { goneId?: string; presentId?: string; target: string };
+  const [pendingFocus, setPendingFocus] = useState<FocusMove | null>(null);
+  const moved = useRef<FocusMove | null>(null);
   const addedToEmpty = useRef(false);
   // The Add button gets focus back when its dialog closes, unless a first row takes it.
   const addReturn = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const wanted = pending.current;
-    if (!wanted || !data) return;
+    if (!pendingFocus || moved.current === pendingFocus || !data) return;
     const ids = data.items.map((item) => item.id);
-    if (wanted.goneId && ids.includes(wanted.goneId)) return;
-    if (wanted.presentId && !ids.includes(wanted.presentId)) return;
+    if (pendingFocus.goneId && ids.includes(pendingFocus.goneId)) return;
+    if (pendingFocus.presentId && !ids.includes(pendingFocus.presentId)) return;
     const row = list.current?.querySelector(
-      `[data-server-id="${wanted.target}"] [data-focus-target]`,
+      `[data-server-id="${pendingFocus.target}"] [data-focus-target]`,
     );
     const target = row instanceof HTMLElement ? row : addButtonRef.current;
     target?.focus();
-    pending.current = null;
-  }, [data]);
+    moved.current = pendingFocus;
+  }, [pendingFocus, data]);
 
   function removed(id: string) {
     const items = data?.items ?? [];
     const at = items.findIndex((item) => item.id === id);
     const stays = items[at + 1] ?? items[at - 1];
-    pending.current = { goneId: id, target: stays?.id ?? 'add' };
+    setPendingFocus({ goneId: id, target: stays?.id ?? 'add' });
   }
 
   const heading = <h1 className="m-0 text-page-title font-semibold tracking-[-0.015em]">MCP</h1>;
@@ -158,7 +159,7 @@ export function McpServers() {
       onAdded={(added) => {
         if (addedToEmpty.current) {
           addReturn.current = null;
-          pending.current = { presentId: added.id, target: added.id };
+          setPendingFocus({ presentId: added.id, target: added.id });
         }
       }}
     />
