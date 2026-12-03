@@ -47,7 +47,9 @@ export class CheckServerHandler {
     const check = outcome.ok
       ? ConnectionCheck.answered(at, outcome.tools)
       : ConnectionCheck.failed(at, outcome.reason);
-    await this.servers.update(server.id, (current) => current.withCheck(check, server.url));
+    await this.servers.update(server.id, (current) =>
+      current.withCheck(check, server.url, server.tokenRef),
+    );
     return connectionCheckView(check);
   }
 

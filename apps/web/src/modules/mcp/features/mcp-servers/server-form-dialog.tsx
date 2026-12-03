@@ -38,7 +38,7 @@ function hintMessage(issue: { code?: string }): string | undefined {
 const resolver = zodResolver(createMcpServerRequestHint, { error: hintMessage });
 
 const TOKEN_NOTE =
-  'An agent in a Run can read this token, so it should be narrow and read-only: only what the agent needs from this server.';
+  'An agent in a Run can read this token, so it should be narrow, read-only and revocable: only what the agent needs from this server.';
 
 /** A server field error (400 or 409 `errors[]`) that this form shows next to its field. */
 function fieldErrorOf(error: unknown, path: 'name' | 'url' | 'token'): string | undefined {

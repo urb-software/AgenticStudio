@@ -2062,15 +2062,27 @@ test('operator registers an MCP server with a token that is never shown again', 
   await page.goto('/mcp');
   const main = page.getByRole('main', { name: 'Page content' });
 
-  await main.getByRole('button', { name: 'Add server' }).first().click();
+  // The dialog with the note, scanned in each theme: a reload closes it, so it is opened again.
   const add = page.getByRole('dialog', { name: 'Add MCP server' });
+  const note = add.getByText(/An agent in a Run can read this token/);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => localStorage.setItem('theme', value), theme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
+    await main.getByRole('button', { name: 'Add server' }).first().click();
+    await expect(note).toHaveCount(0);
+    await add.getByLabel('Token (optional)').fill(token);
+    await expect(note).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
+    await add.getByRole('button', { name: 'Cancel' }).click();
+    await expect(add).toHaveCount(0);
+  }
+
+  await main.getByRole('button', { name: 'Add server' }).first().click();
   await add.getByLabel('Name').fill(name);
   await add.getByLabel('Address').fill('https://127.0.0.1:9/mcp');
-  const note = add.getByText(/An agent in a Run can read this token/);
-  await expect(note).toHaveCount(0);
   await add.getByLabel('Token (optional)').fill(token);
-  await expect(note).toBeVisible();
-  await expectInBothThemes(page, add);
   await add.getByRole('button', { name: 'Add server' }).click();
   await expect(add).toHaveCount(0);
 

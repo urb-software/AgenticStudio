@@ -62,9 +62,13 @@ export class McpServer {
     );
   }
 
-  /** The same server with this check as its last; a check of another address is dropped. */
-  withCheck(check: ConnectionCheck, checkedUrl: McpServerUrl): McpServer {
-    if (checkedUrl.value !== this.url.value) return this;
+  /** The same server with this check as its last; a check of another address or token is dropped. */
+  withCheck(
+    check: ConnectionCheck,
+    checkedUrl: McpServerUrl,
+    checkedTokenRef: string | null = null,
+  ): McpServer {
+    if (checkedUrl.value !== this.url.value || checkedTokenRef !== this.tokenRef) return this;
     return new McpServer(this.id, this.name, this.url, check, this.createdAt, this.tokenRef);
   }
 }

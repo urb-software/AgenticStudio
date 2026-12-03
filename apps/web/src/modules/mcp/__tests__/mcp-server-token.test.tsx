@@ -60,7 +60,8 @@ describe('the token in the MCP view', () => {
       const field = within(dialog).getByLabelText('Token (optional)');
       await userEvent.type(field, TOKEN);
       expect(within(dialog).getByText(NOTE)).toBeTruthy();
-      expect(within(dialog).getByText(/narrow and read-only/)).toBeTruthy();
+      expect(within(dialog).getByText(/narrow, read-only and revocable/)).toBeTruthy();
+      expect(within(dialog).getByText(/revocable/)).toBeTruthy();
 
       await userEvent.clear(field);
       expect(within(dialog).queryByText(NOTE)).toBeNull();

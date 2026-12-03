@@ -139,6 +139,25 @@ describe('CheckServerHandler', () => {
       expect(checker.tokens).toEqual([undefined]);
     });
 
+    it.each([
+      ['replaced', 'other-ref'],
+      ['removed', null],
+    ])(
+      'shows the result but keeps no check when the token was %s meanwhile',
+      async (_what, next) => {
+        const { repository, secrets, handler } = setup({ ok: true, tools: [] }, (store) => {
+          store.servers.set(ID, store.servers.get(ID)!.edited({ tokenRef: next }));
+        });
+        const ref = await secrets.put('fake-token-1', { owner: 'mcp.server-token' });
+        repository.servers.set(ID, repository.servers.get(ID)!.edited({ tokenRef: ref }));
+
+        const result = await handler.execute({ id: ID });
+
+        expect(result.ok).toBe(true);
+        expect(repository.servers.get(ID)?.lastCheck).toBeNull();
+      },
+    );
+
     it('keeps the token out of the result it shows and the check it keeps', async () => {
       const { repository, handler } = await withToken({
         ok: false,
