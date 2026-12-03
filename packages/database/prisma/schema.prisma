@@ -852,3 +852,24 @@ model AgentDraftFile {
 
   @@map("agent_draft_files")
 }
+
+/// An MCP server registered in Studio (`mcp` module, Issue #396). The migration adds CHECK
+/// constraints (`mcp_servers_name_check`, `mcp_servers_url_check`, `mcp_servers_last_check_check`:
+/// the last-check columns are all set or all null, with the tools a list), which Prisma does not
+/// model.
+model McpServer {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Lower-case, no underscore (a CLI builds tool names from it); unique.
+  name            String    @unique(map: "mcp_servers_name_key") @db.VarChar(32)
+  /// An absolute https address, no user information, no fragment.
+  url             String    @db.VarChar(2048)
+  /// The last connection check: when, whether it answered and, if not, Studio's reason.
+  lastCheckAt     DateTime? @map("last_check_at") @db.Timestamptz(6)
+  lastCheckOk     Boolean?  @map("last_check_ok")
+  lastCheckReason String?   @map("last_check_reason") @db.VarChar(200)
+  /// The tools it listed: a bounded list of { name, description }.
+  lastCheckTools  Json?     @map("last_check_tools")
+  createdAt       DateTime  @default(dbgenerated("now()")) @map("created_at") @db.Timestamptz(6)
+
+  @@map("mcp_servers")
+}

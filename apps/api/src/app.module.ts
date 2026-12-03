@@ -8,6 +8,7 @@ import {
   ExecutionsModule,
   type ExecutionsModuleOptions,
 } from './modules/executions/executions.module.js';
+import { McpModule } from './modules/mcp/mcp.module.js';
 import { ProjectsModule, type ProjectsModuleOptions } from './modules/projects/projects.module.js';
 import { WorkflowPlansModule, WorkflowsModule } from './modules/workflows/workflows.module.js';
 import { AuthModule } from './platform/auth/auth.module.js';
@@ -61,6 +62,7 @@ export class AppModule {
         executions,
         environments,
         WorkflowsModule.register(projects, agents, executions, workflowPlans),
+        McpModule.register(),
       ],
     };
   }

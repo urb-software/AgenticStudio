@@ -183,6 +183,19 @@
       },
       "listEnvironmentFileSecretRefs": { "kind": "query" }
     },
+    "mcp/McpServerRepository": {
+      "add": {
+        "kind": "atomic",
+        "reason": "One transaction takes an advisory lock, counts the servers against the limit the domain gives and inserts, and the unique index on the name decides a simultaneous create, so two adds never both pass the limit."
+      },
+      "find": { "kind": "load" },
+      "findAll": { "kind": "query" },
+      "update": {
+        "kind": "atomic",
+        "reason": "One transaction reads the row under a lock, calls a pure callback that applies the domain's rules (an edit, or a finished check kept only for the address it checked) and writes the result, so an edit and a check that ends meanwhile never overwrite each other."
+      },
+      "remove": { "kind": "save" }
+    },
     "projects/EnvironmentFileRepository": {
       "find": { "kind": "load" },
       "save": { "kind": "save" },

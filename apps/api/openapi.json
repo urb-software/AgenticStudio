@@ -4530,6 +4530,257 @@
           "workflows"
         ]
       }
+    },
+    "/api/mcp/servers": {
+      "get": {
+        "description": "The registered MCP servers by name, each with the result of its last check.",
+        "operationId": "listMcpServers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerList_Output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "post": {
+        "description": "Registers an MCP server by name and https address. It is not contacted: use the check.",
+        "operationId": "createMcpServer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMcpServerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServer_Output"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "At the limit (urn:agentic-studio:problem:mcp-server-limit); a taken name is a field error on name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/mcp/servers/{id}": {
+      "patch": {
+        "description": "Changes the name and/or the address; a new address clears the last check.",
+        "operationId": "updateMcpServer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMcpServerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServer_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown server (urn:agentic-studio:problem:mcp-server-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A taken name is a field error on name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "delete": {
+        "description": "Deletes the server and its last check.",
+        "operationId": "removeMcpServer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "description": "Unknown server (urn:agentic-studio:problem:mcp-server-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/mcp/servers/{id}/check": {
+      "post": {
+        "description": "Contacts the server from Studio (10 seconds at most, answers read up to 1 MiB, redirects never followed) and keeps the result as its last check. A server that cannot be reached is a failed check (200 with `ok: false`), not an error of this request.",
+        "operationId": "checkMcpServer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpConnectionCheck_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown server (urn:agentic-studio:problem:mcp-server-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "mcp"
+        ]
+      }
     }
   },
   "info": {
@@ -10897,6 +11148,141 @@
           "sendBacks",
           "items"
         ],
+        "additionalProperties": false
+      },
+      "McpServer_Output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The https address Studio contacts."
+          },
+          "lastCheck": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/McpConnectionCheck_Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last connection check; null when none ran, or the address changed since."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "lastCheck"
+        ],
+        "additionalProperties": false
+      },
+      "McpConnectionCheck_Output": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the check ran."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the server answered like an MCP server."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Studio's own short reason the check failed; never text from the server."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Text from the server: show it as plain text."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Text from the server: show it as plain text."
+                }
+              },
+              "required": [
+                "name",
+                "description"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The tools the server listed, bounded; empty when the check failed."
+          }
+        },
+        "required": [
+          "at",
+          "ok",
+          "tools"
+        ],
+        "additionalProperties": false
+      },
+      "McpServerList_Output": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpServer_Output"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "CreateMcpServerRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "Lower-case letters, digits and \"-\", starting with a letter, at most 32. Unique."
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "An absolute https address without user name, password or fragment."
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateMcpServerRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "The new name; unique.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$"
+          },
+          "url": {
+            "description": "The new https address; it clears the last check.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
         "additionalProperties": false
       },
       "ProblemDetails": {

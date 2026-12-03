@@ -1830,6 +1830,73 @@ export type WorkflowDetailOutput = {
     items: Array<WorkflowItemOutput>;
 };
 
+export type McpServerOutput = {
+    id: string;
+    name: string;
+    /**
+     * The https address Studio contacts.
+     */
+    url: string;
+    /**
+     * The last connection check; null when none ran, or the address changed since.
+     */
+    lastCheck: McpConnectionCheckOutput | null;
+};
+
+export type McpConnectionCheckOutput = {
+    /**
+     * When the check ran.
+     */
+    at: string;
+    /**
+     * Whether the server answered like an MCP server.
+     */
+    ok: boolean;
+    /**
+     * Studio's own short reason the check failed; never text from the server.
+     */
+    reason?: string;
+    /**
+     * The tools the server listed, bounded; empty when the check failed.
+     */
+    tools: Array<{
+        /**
+         * Text from the server: show it as plain text.
+         */
+        name: string;
+        /**
+         * Text from the server: show it as plain text.
+         */
+        description: string;
+    }>;
+};
+
+export type McpServerListOutput = {
+    items: Array<McpServerOutput>;
+};
+
+export type CreateMcpServerRequest = {
+    /**
+     * Lower-case letters, digits and "-", starting with a letter, at most 32. Unique.
+     */
+    name: string;
+    /**
+     * An absolute https address without user name, password or fragment.
+     */
+    url: string;
+};
+
+export type UpdateMcpServerRequest = {
+    /**
+     * The new name; unique.
+     */
+    name?: string;
+    /**
+     * The new https address; it clears the last check.
+     */
+    url?: string;
+};
+
 export type ProblemDetails = {
     type: string;
     title: string;
@@ -4199,3 +4266,142 @@ export type GetWorkflowResponses = {
 };
 
 export type GetWorkflowResponse = GetWorkflowResponses[keyof GetWorkflowResponses];
+
+export type ListMcpServersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/mcp/servers';
+};
+
+export type ListMcpServersErrors = {
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type ListMcpServersError = ListMcpServersErrors[keyof ListMcpServersErrors];
+
+export type ListMcpServersResponses = {
+    200: McpServerListOutput;
+};
+
+export type ListMcpServersResponse = ListMcpServersResponses[keyof ListMcpServersResponses];
+
+export type CreateMcpServerData = {
+    body: CreateMcpServerRequest;
+    path?: never;
+    query?: never;
+    url: '/api/mcp/servers';
+};
+
+export type CreateMcpServerErrors = {
+    /**
+     * At the limit (urn:agentic-studio:problem:mcp-server-limit); a taken name is a field error on name
+     */
+    409: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type CreateMcpServerError = CreateMcpServerErrors[keyof CreateMcpServerErrors];
+
+export type CreateMcpServerResponses = {
+    201: McpServerOutput;
+};
+
+export type CreateMcpServerResponse = CreateMcpServerResponses[keyof CreateMcpServerResponses];
+
+export type RemoveMcpServerData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/mcp/servers/{id}';
+};
+
+export type RemoveMcpServerErrors = {
+    /**
+     * Unknown server (urn:agentic-studio:problem:mcp-server-not-found)
+     */
+    404: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type RemoveMcpServerError = RemoveMcpServerErrors[keyof RemoveMcpServerErrors];
+
+export type RemoveMcpServerResponses = {
+    /**
+     * Removed
+     */
+    204: void;
+};
+
+export type RemoveMcpServerResponse = RemoveMcpServerResponses[keyof RemoveMcpServerResponses];
+
+export type UpdateMcpServerData = {
+    body: UpdateMcpServerRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/mcp/servers/{id}';
+};
+
+export type UpdateMcpServerErrors = {
+    /**
+     * Unknown server (urn:agentic-studio:problem:mcp-server-not-found)
+     */
+    404: ProblemDetails;
+    /**
+     * A taken name is a field error on name
+     */
+    409: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type UpdateMcpServerError = UpdateMcpServerErrors[keyof UpdateMcpServerErrors];
+
+export type UpdateMcpServerResponses = {
+    200: McpServerOutput;
+};
+
+export type UpdateMcpServerResponse = UpdateMcpServerResponses[keyof UpdateMcpServerResponses];
+
+export type CheckMcpServerData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/mcp/servers/{id}/check';
+};
+
+export type CheckMcpServerErrors = {
+    /**
+     * Unknown server (urn:agentic-studio:problem:mcp-server-not-found)
+     */
+    404: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type CheckMcpServerError = CheckMcpServerErrors[keyof CheckMcpServerErrors];
+
+export type CheckMcpServerResponses = {
+    200: McpConnectionCheckOutput;
+};
+
+export type CheckMcpServerResponse = CheckMcpServerResponses[keyof CheckMcpServerResponses];

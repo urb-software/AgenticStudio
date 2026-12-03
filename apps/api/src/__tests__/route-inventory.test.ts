@@ -49,9 +49,9 @@ function routes(controllers: Controller[]): string[] {
 }
 
 describe('route and guard inventory', () => {
-  it('lists every route of projects, agents, workflows, executions and environments with its authentication and guards', () => {
+  it('lists every route of projects, agents, workflows, executions, environments and mcp with its authentication and guards', () => {
     // Reached through the composition root: nothing outside a module imports its internals.
-    // Only the five business modules are listed; the platform's controllers are not.
+    // Only the six business modules are listed; the platform's controllers are not.
     const modules = (AppModule.register(testConfig()).imports ?? []).filter(
       (entry): entry is DynamicModule =>
         'module' in entry &&
@@ -61,14 +61,16 @@ describe('route and guard inventory', () => {
           'WorkflowsModule',
           'ExecutionsModule',
           'EnvironmentsModule',
+          'McpModule',
         ].includes(entry.module.name),
     );
-    expect(modules).toHaveLength(5);
+    expect(modules).toHaveLength(6);
     const controllers = modules.flatMap((entry) => entry.controllers ?? []);
     expect(routes(controllers as Controller[])).toMatchInlineSnapshot(`
       [
         "DELETE /api/agents/definitions-repository/draft [session]",
         "DELETE /api/agents/definitions-repository/draft/files [session]",
+        "DELETE /api/mcp/servers/:id [session]",
         "DELETE /api/projects/:id/environment-file [session]",
         "DELETE /api/projects/:id/preview/settings [session]",
         "DELETE /api/projects/:id/repository [session]",
@@ -82,6 +84,7 @@ describe('route and guard inventory', () => {
         "GET /api/agents/definitions-repository/files [session]",
         "GET /api/agents/definitions-repository/files/content [session]",
         "GET /api/controller/operations/:operationId/source [controller-token]",
+        "GET /api/mcp/servers [session]",
         "GET /api/previews [session]",
         "GET /api/projects [session]",
         "GET /api/projects/:id [session]",
@@ -110,12 +113,15 @@ describe('route and guard inventory', () => {
         "GET /api/worker/runs/:runId/skills [worker-token]",
         "GET /api/workflows [session]",
         "GET /api/workflows/:name [session]",
+        "PATCH /api/mcp/servers/:id [session]",
         "POST /api/agents/definitions-repository/draft/files/move [session]",
         "POST /api/agents/definitions-repository/draft/files/revert [session]",
         "POST /api/agents/definitions-repository/draft/publish [session]",
         "POST /api/controller/operations/:operationId/log [controller-token]",
         "POST /api/controller/operations/:operationId/state [controller-token]",
         "POST /api/controller/operations/claim [controller-token]",
+        "POST /api/mcp/servers [session]",
+        "POST /api/mcp/servers/:id/check [session]",
         "POST /api/projects [session]",
         "POST /api/projects/:id/preview/builds [session]",
         "POST /api/projects/:id/preview/reset-data [session]",
