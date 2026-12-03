@@ -1933,6 +1933,37 @@ export const zWorkflowDetailOutput = z.object({
     items: z.array(zWorkflowItemOutput)
 });
 
+export const zMcpConnectionCheckOutput = z.object({
+    at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/),
+    ok: z.boolean(),
+    reason: z.string().optional(),
+    tools: z.array(z.object({
+        name: z.string(),
+        description: z.string()
+    }))
+});
+
+export const zMcpServerOutput = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+    name: z.string(),
+    url: z.string(),
+    lastCheck: zMcpConnectionCheckOutput.nullable()
+});
+
+export const zMcpServerListOutput = z.object({
+    items: z.array(zMcpServerOutput)
+});
+
+export const zCreateMcpServerRequest = z.object({
+    name: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+    url: z.string().min(1).max(2048)
+});
+
+export const zUpdateMcpServerRequest = z.object({
+    name: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/).optional(),
+    url: z.string().min(1).max(2048).optional()
+});
+
 export const zProblemDetails = z.object({
     type: z.string(),
     title: z.string(),
@@ -2385,3 +2416,32 @@ export const zGetWorkflowPath = z.object({
 });
 
 export const zGetWorkflowResponse = zWorkflowDetailOutput;
+
+export const zListMcpServersResponse = zMcpServerListOutput;
+
+export const zCreateMcpServerBody = zCreateMcpServerRequest;
+
+export const zCreateMcpServerResponse = zMcpServerOutput;
+
+export const zRemoveMcpServerPath = z.object({
+    id: z.string()
+});
+
+/**
+ * Removed
+ */
+export const zRemoveMcpServerResponse = z.void();
+
+export const zUpdateMcpServerBody = zUpdateMcpServerRequest;
+
+export const zUpdateMcpServerPath = z.object({
+    id: z.string()
+});
+
+export const zUpdateMcpServerResponse = zMcpServerOutput;
+
+export const zCheckMcpServerPath = z.object({
+    id: z.string()
+});
+
+export const zCheckMcpServerResponse = zMcpConnectionCheckOutput;

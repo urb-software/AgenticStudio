@@ -19,10 +19,14 @@ import type {
   CancelRunResponseOutput,
   ClosePullRequestResponseOutput,
   ConnectRepositoryRequest,
+  CreateMcpServerRequest,
   CreateProjectRequest,
   DefinitionsRepositoryOutput,
   EnvironmentFileInfoOutput,
   FollowUpRunRequest,
+  McpConnectionCheckOutput,
+  McpServerListOutput,
+  McpServerOutput,
   ProblemDetails,
   ProjectDetailOutput,
   ProjectListOutput,
@@ -61,12 +65,14 @@ import type {
   SetMergeMethodRequest,
   StartRunRequest,
   StartRunResponseOutput,
+  UpdateMcpServerRequest,
   VerifyRepositoryRequest,
 } from './generated';
 import { client } from './generated/client.gen';
 import {
   zBringUpToDateRequest,
   zConnectRepositoryRequest,
+  zCreateMcpServerRequest,
   zRunEventOutput,
   zCreateProjectRequest,
   zPreviewLimitReachedProblem,
@@ -105,11 +111,15 @@ export type {
   CancelRunResponseOutput,
   ClosePullRequestResponseOutput,
   ConnectRepositoryRequest,
+  CreateMcpServerRequest,
   CreateProjectRequest,
   DefinitionsRepositoryOutput,
   EnvironmentFileInfoOutput,
   FollowUpRunRequest,
   HealthResponseOutput,
+  McpConnectionCheckOutput,
+  McpServerListOutput,
+  McpServerOutput,
   ProblemDetails,
   ProjectDetailOutput,
   ProjectListOutput,
@@ -165,6 +175,7 @@ export type {
   SetMergeMethodRequest,
   StartRunRequest,
   StartRunResponseOutput,
+  UpdateMcpServerRequest,
   VerifyRepositoryRequest,
 } from './generated';
 
@@ -173,6 +184,9 @@ export type {
  * the full rules (e.g. whitespace normalization) and its 400/409 field errors are final.
  */
 export const createProjectRequestHint = zCreateProjectRequest;
+
+/** Generated hint for the MCP server form; the API's 400 and 409 field errors are final. */
+export const createMcpServerRequestHint = zCreateMcpServerRequest;
 
 /** Generated hint for the Connect repository form; the API's 422 field errors are final. */
 export const connectRepositoryRequestHint = zConnectRepositoryRequest;
@@ -313,6 +327,16 @@ export const api = {
   listProjects: (): Promise<ProjectListOutput> => unwrap(sdk.listProjects()),
   createProject: (body: CreateProjectRequest): Promise<ProjectOutput> =>
     unwrap(sdk.createProject({ body })),
+  listMcpServers: (): Promise<McpServerListOutput> => unwrap(sdk.listMcpServers()),
+  createMcpServer: (body: CreateMcpServerRequest): Promise<McpServerOutput> =>
+    unwrap(sdk.createMcpServer({ body })),
+  updateMcpServer: (id: string, body: UpdateMcpServerRequest): Promise<McpServerOutput> =>
+    unwrap(sdk.updateMcpServer({ path: { id }, body })),
+  removeMcpServer: async (id: string): Promise<void> => {
+    await unwrap(sdk.removeMcpServer({ path: { id } }));
+  },
+  checkMcpServer: (id: string): Promise<McpConnectionCheckOutput> =>
+    unwrap(sdk.checkMcpServer({ path: { id } })),
   getDefinitionsRepository: (): Promise<DefinitionsRepositoryOutput> =>
     unwrap(sdk.getDefinitionsRepository()),
   listAgents: (): Promise<AgentListOutput> => unwrap(sdk.listAgents()),

@@ -1,0 +1,157 @@
+'use client';
+
+import { PlugIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
+import { useState } from 'react';
+import { Banner } from '@/shared/components/banner';
+import { EmptyState } from '@/shared/components/empty-state';
+import { Button } from '@/shared/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
+import { Skeleton } from '@/shared/ui/skeleton';
+import { ApiError, type McpServerOutput } from '../../../../platform/api';
+import { useCheckMcpServer, useMcpServers } from '../../api/mcp-queries';
+import { LastCheck } from './last-check';
+import { RemoveServerDialog } from './remove-server-dialog';
+import { ServerFormDialog } from './server-form-dialog';
+
+const TITLE_ID = 'mcp-servers-title';
+
+function ServerRow({ server }: { server: McpServerOutput }) {
+  const check = useCheckMcpServer(server.id);
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const problem = check.error instanceof ApiError ? check.error.problem : undefined;
+  return (
+    <li className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-code font-semibold break-all">{server.name}</span>
+        <span className="ml-auto flex flex-wrap items-center gap-2">
+          <Button
+            aria-label={`Check connection of ${server.name}`}
+            loading={check.isPending}
+            onClick={() => check.mutate()}
+          >
+            Check connection
+          </Button>
+          <Button aria-label={`Edit ${server.name}`} onClick={() => setEditing(true)}>
+            Edit
+          </Button>
+          <Button aria-label={`Remove ${server.name}`} onClick={() => setRemoving(true)}>
+            Remove
+          </Button>
+        </span>
+      </div>
+      <code className="text-code break-all text-text-muted">{server.url}</code>
+      <div role="status" className="flex flex-col gap-2">
+        {check.isPending ? (
+          <p className="m-0 text-small text-text-muted">Checking the connection…</p>
+        ) : server.lastCheck ? (
+          <LastCheck key={server.lastCheck.at} serverName={server.name} check={server.lastCheck} />
+        ) : (
+          <p className="m-0 text-small text-text-muted">Not checked yet.</p>
+        )}
+        {check.isError ? (
+          <p className="m-0 text-small text-run-failed">
+            {problem?.detail || 'Could not run the check. Try again.'}
+          </p>
+        ) : null}
+      </div>
+      {editing ? <ServerFormDialog server={server} open onOpenChange={setEditing} /> : null}
+      {removing ? <RemoveServerDialog server={server} open onOpenChange={setRemoving} /> : null}
+    </li>
+  );
+}
+
+/**
+ * The MCP servers registered in Studio, each with the result of its last connection check. A
+ * server's tool names and descriptions are text from outside and are only ever shown as text.
+ */
+export function McpServers() {
+  const { data, error, isPending, isError, isRefetching, refetch } = useMcpServers();
+  const [adding, setAdding] = useState(false);
+
+  const heading = <h1 className="m-0 text-page-title font-semibold tracking-[-0.015em]">MCP</h1>;
+  const addButton = (
+    <Button variant="primary" onClick={() => setAdding(true)}>
+      Add server
+    </Button>
+  );
+  const addDialog = adding ? <ServerFormDialog open onOpenChange={setAdding} /> : null;
+
+  if (isPending) {
+    return (
+      <>
+        {heading}
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Loading the MCP servers"
+          className="flex flex-col gap-3"
+        >
+          <Skeleton className="h-3.5 w-64 max-w-full" />
+          <Skeleton className="h-3.5 w-40" />
+        </div>
+      </>
+    );
+  }
+  if (isError) {
+    return (
+      <>
+        {heading}
+        <EmptyState
+          tone="error"
+          icon={TriangleAlertIcon}
+          title="Couldn't load the MCP servers"
+          description={
+            <span className="font-mono text-small">
+              {error instanceof ApiError && error.status > 0
+                ? `GET /api/mcp/servers: ${error.status}`
+                : 'GET /api/mcp/servers: no answer'}
+            </span>
+          }
+          action={
+            <Button icon={RefreshCwIcon} loading={isRefetching} onClick={() => void refetch()}>
+              Retry
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+  if (data.items.length === 0) {
+    return (
+      <>
+        {heading}
+        <EmptyState
+          icon={PlugIcon}
+          title="No MCP servers yet"
+          description="Register an MCP server by its name and https address, then check that it answers. A Run does not use a server yet."
+          action={addButton}
+        />
+        {addDialog}
+      </>
+    );
+  }
+  return (
+    <>
+      {heading}
+      <Banner tone="info">
+        A server is contacted from Studio only when you check it. What it returns is shown as plain
+        text.
+      </Banner>
+      <Card aria-labelledby={TITLE_ID}>
+        <CardHeader>
+          <CardTitle id={TITLE_ID}>Registered servers</CardTitle>
+          {addButton}
+        </CardHeader>
+        <CardContent flush>
+          <ul aria-label="MCP servers" className="m-0 flex list-none flex-col p-0">
+            {data.items.map((server) => (
+              <ServerRow key={server.id} server={server} />
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+      {addDialog}
+    </>
+  );
+}

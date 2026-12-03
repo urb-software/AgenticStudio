@@ -93,6 +93,7 @@ describe('Studio Shell', () => {
       ['Agents', '/agents'],
       ['Workflows', '/workflows'],
       ['Executions', '/executions'],
+      ['MCP', '/mcp'],
     ]);
     expect(links[0]!.getAttribute('aria-current')).toBe('page');
     expect(screen.getByText('Agent Studio')).toBeTruthy();

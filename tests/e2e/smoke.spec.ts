@@ -1949,6 +1949,109 @@ test('the workflows view lists Workflows with their state and draws the diagram,
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });
 
+// The MCP registry on the real stack: register a server, edit it, check an https address that
+// cannot answer (a closed local port) and see the failure's reason, then remove it.
+test('operator registers an MCP server, edits it, sees a failed check and removes it', async ({
+  page,
+}) => {
+  const name = `smoke-${randomBytes(4).toString('hex')}`;
+  const renamed = `${name}-b`;
+  const foreign = watchForeignRequests(page);
+  await signIn(page);
+  await page.goto('/mcp');
+  const main = page.getByRole('main', { name: 'Page content' });
+
+  await main.getByRole('button', { name: 'Add server' }).first().click();
+  const add = page.getByRole('dialog', { name: 'Add MCP server' });
+  await add.getByLabel('Name').fill('Not_Valid');
+  await add.getByLabel('Address').fill('https://127.0.0.1:9/mcp');
+  await add.getByRole('button', { name: 'Add server' }).click();
+  await expect(add.getByText(/lower-case letter/).last()).toBeVisible();
+  await add.getByLabel('Name').fill(name);
+  await add.getByLabel('Address').fill('http://127.0.0.1:9/mcp');
+  await add.getByRole('button', { name: 'Add server' }).click();
+  await expect(add.getByText('The address must start with https://.')).toBeVisible();
+  await add.getByLabel('Address').fill('https://127.0.0.1:9/mcp');
+  await add.getByRole('button', { name: 'Add server' }).click();
+  await expect(add).toHaveCount(0);
+
+  const servers = main.getByRole('list', { name: 'MCP servers' });
+  const row = servers.getByRole('listitem').filter({ hasText: name });
+  await expect(row.getByText('https://127.0.0.1:9/mcp')).toBeVisible();
+  await expect(row.getByText('Not checked yet.')).toBeVisible();
+
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit MCP server' });
+  await edit.getByLabel('Name').fill(renamed);
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toHaveCount(0);
+  const edited = servers.getByRole('listitem').filter({ hasText: renamed });
+  await expect(edited).toHaveCount(1);
+
+  await edited.getByRole('button', { name: `Check connection of ${renamed}` }).click();
+  await expect(edited.getByText('Failed', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(edited.getByText(/connection|timed out/i).first()).toBeVisible();
+  await page.reload();
+  await expect(
+    servers.getByRole('listitem').filter({ hasText: renamed }).getByText('Failed', { exact: true }),
+  ).toBeVisible();
+
+  await edited.getByRole('button', { name: `Remove ${renamed}` }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Remove MCP server' });
+  await confirm.getByRole('button', { name: 'Remove server' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(servers.getByRole('listitem').filter({ hasText: renamed })).toHaveCount(0);
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
+
+// The MCP view with routed answers: a passed check with tools (one description holds markup),
+// a failed check and a server never checked, in both themes, no sideways scroll, axe clean.
+test('the MCP view lists servers with their checks and shows tool text as text, in both themes', async ({
+  page,
+}) => {
+  const passed = {
+    at: new Date().toISOString(),
+    ok: true,
+    tools: [
+      { name: 'search', description: 'Looks <b>things</b> up' },
+      { name: 'fetch', description: '' },
+    ],
+  };
+  const failed = {
+    at: new Date().toISOString(),
+    ok: false,
+    reason: 'The connection was refused.',
+    tools: [],
+  };
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  await page.route('**/api/mcp/servers', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [
+          { id: id(1), name: 'docs', url: 'https://docs.example.com/mcp', lastCheck: passed },
+          { id: id(2), name: 'fresh', url: 'https://fresh.example.com/mcp', lastCheck: null },
+          { id: id(3), name: 'wiki', url: 'https://wiki.example.com/mcp', lastCheck: failed },
+        ],
+      }),
+    }),
+  );
+  const foreign = watchForeignRequests(page);
+
+  await signIn(page);
+  await page.goto('/mcp');
+  const servers = page.getByRole('list', { name: 'MCP servers' });
+  await expect(servers.getByText('Connected')).toBeVisible();
+  await expect(servers.getByText('The connection was refused.')).toBeVisible();
+  await expect(servers.getByText('Not checked yet.')).toBeVisible();
+  await servers.getByText('2 tools').click();
+  const tools = servers.getByRole('list', { name: 'Tools of docs' });
+  await expect(tools.getByText('Looks <b>things</b> up')).toBeVisible();
+  await expect(tools.locator('b')).toHaveCount(0);
+  await expectInBothThemes(page, servers);
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
+
 // A Run of a Workflow in the browser, with routed API answers: the New run dialog with a
 // Workflow chosen, the Phases on the Run page and the Project's default card, with 64-character
 // names and a long report, in both themes, no sideways scroll, axe clean.
