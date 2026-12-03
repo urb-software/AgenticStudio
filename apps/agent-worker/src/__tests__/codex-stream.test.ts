@@ -340,6 +340,67 @@ describe('the Codex stream', () => {
       expect(stream.mcpServers).toEqual([{ name: 'docs', status: 'connected' }]);
     });
 
+    describe('what a failure text says', () => {
+      const failedCall = (error: string) => {
+        const stream = new CodexStream(undefined, undefined, undefined, ['docs']);
+        stream.accept(
+          JSON.stringify({
+            type: 'item.completed',
+            item: {
+              id: 'a',
+              type: 'mcp_tool_call',
+              server: 'docs',
+              tool: 't',
+              status: 'failed',
+              error: { message: error },
+            },
+          }),
+        );
+        return stream.mcpServers;
+      };
+      const failedStart = (reason: string) => {
+        const stream = new CodexStream(undefined, undefined, undefined, ['docs']);
+        stream.accept(
+          JSON.stringify({
+            type: 'error',
+            message: `MCP client for \`docs\` failed to start: ${reason}`,
+          }),
+        );
+        return stream.mcpServers;
+      };
+
+      it('does not take a tool that timed out for a server that is unreachable', () => {
+        expect(failedCall('tool call timed out after 60s')).toEqual([]);
+        expect(failedCall('timed out waiting for the tool')).toEqual([]);
+      });
+
+      it('still takes a connection that timed out for a server that is unreachable', () => {
+        expect(failedCall('connection timed out')).toEqual([{ name: 'docs', status: 'failed' }]);
+        expect(failedCall('error sending request: operation timed out')).toEqual([
+          { name: 'docs', status: 'failed' },
+        ]);
+      });
+
+      it('does not take a login address in a URL for a server that wants a sign-in', () => {
+        expect(failedStart('GET https://docs.example.com/login returned 502')).toEqual([
+          { name: 'docs', status: 'failed' },
+        ]);
+        expect(failedStart('redirected to https://sso.example.com/auth/login?next=x')).toEqual([
+          { name: 'docs', status: 'failed' },
+        ]);
+      });
+
+      it.each([
+        'the server returned 401 Unauthorized',
+        'please log in',
+        'login required',
+        'authentication failed',
+        'needs auth',
+      ])('takes "%s" for a server that wants a sign-in', (reason) => {
+        expect(failedStart(reason)).toEqual([{ name: 'docs', status: 'needs_auth' }]);
+      });
+    });
+
     it('still has what the CLI stated when the step fails for another reason', () => {
       const stream = new CodexStream(undefined, undefined, undefined, ['docs', 'wiki']);
       for (const line of recording('mcp-unreachable').split('\n')) {

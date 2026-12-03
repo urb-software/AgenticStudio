@@ -8,8 +8,9 @@ export const MALFORMED_SERVERS =
 
 /**
  * Writes the step's own MCP file from the claim: remote entries built as data, serialized with
- * `JSON.stringify`, owner-only, created anew. The claim is checked again; a name or address the
- * registry would refuse ends the step. Returns the file, or `undefined` (none left) for no servers.
+ * `JSON.stringify`, owner-only, created anew. A token goes only here, as an Authorization header.
+ * The claim is checked again; a name, address or token the registry would refuse ends the step.
+ * Returns the file, or `undefined` (none left) for no servers.
  */
 export async function prepareMcpConfig(
   file: string,
@@ -20,7 +21,15 @@ export async function prepareMcpConfig(
   await removeMcpConfig(file);
   if (checked.data.length === 0) return undefined;
   const entries = new Map(
-    checked.data.map(({ name, url }) => [name, { type: 'http', url }] as const),
+    checked.data.map(
+      ({ name, url, token }) =>
+        [
+          name,
+          token === undefined
+            ? { type: 'http', url }
+            : { type: 'http', url, headers: { Authorization: `Bearer ${token}` } },
+        ] as const,
+    ),
   );
   const text = JSON.stringify({ mcpServers: Object.fromEntries(entries) });
   // `wx`: the file is created here, with this mode, never opened over another.

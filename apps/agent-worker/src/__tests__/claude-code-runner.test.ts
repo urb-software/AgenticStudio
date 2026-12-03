@@ -198,6 +198,89 @@ describe('ClaudeCodeRunner at the spawn boundary', () => {
       expect(existsSync(mcpFile())).toBe(false);
     });
 
+    describe('with the token of a server', () => {
+      const TOKEN = 'fake-token-1';
+      const WITH_TOKEN = { ...DOCS, token: TOKEN };
+
+      it('writes it into the Run file as a header, before the CLI starts, and removes the file after', async () => {
+        let seen: unknown;
+        spawn.mockImplementation(() => {
+          seen = JSON.parse(readFileSync(mcpFile(), 'utf8'));
+          return fakeChild(recording('success'));
+        });
+
+        await drain(runner().start(withServers([WITH_TOKEN])));
+
+        expect(seen).toEqual({
+          mcpServers: {
+            docs: {
+              type: 'http',
+              url: 'https://docs.example.com/mcp',
+              headers: { Authorization: `Bearer ${TOKEN}` },
+            },
+          },
+        });
+        expect(existsSync(mcpFile())).toBe(false);
+      });
+
+      it('is in no argument and no environment variable of the CLI', async () => {
+        spawn.mockImplementation(() => fakeChild(recording('success')));
+
+        await drain(runner().start(withServers([WITH_TOKEN])));
+
+        const [, args, options] = spawn.mock.calls[0]!;
+        expect((args as string[]).join('\n')).not.toContain(TOKEN);
+        expect(JSON.stringify(options.env)).not.toContain(TOKEN);
+      });
+
+      it('is gone with the file when the step fails', async () => {
+        spawn.mockImplementation(() => fakeChild(recording('error'), 1));
+
+        await expect(drain(runner().start(withServers([WITH_TOKEN])))).rejects.toThrow();
+
+        expect(existsSync(mcpFile())).toBe(false);
+      });
+
+      it('is in the file of a resumed step too', async () => {
+        let seen = '';
+        spawn.mockImplementation(() => {
+          seen = readFileSync(mcpFile(), 'utf8');
+          return fakeChild(recording('resume'));
+        });
+
+        await drain(
+          runner().resume({
+            ...withServers([WITH_TOKEN]),
+            answer: 'PostgreSQL',
+            sessionRef: SESSION,
+            reason: 'answer',
+          }),
+        );
+
+        expect(seen).toContain(`Bearer ${TOKEN}`);
+        expect(existsSync(mcpFile())).toBe(false);
+      });
+
+      it('is not in an event or the result of the step', async () => {
+        spawn.mockImplementation(() => fakeChild(recording('success')));
+
+        const { result, events } = await drain(runner().start(withServers([WITH_TOKEN])));
+
+        expect(JSON.stringify({ result, events })).not.toContain(TOKEN);
+      });
+
+      it('ends the step before the CLI starts when the claim holds a token a worker may not use', async () => {
+        spawn.mockImplementation(() => fakeChild(recording('success')));
+
+        await expect(
+          drain(runner().start(withServers([{ ...DOCS, token: 'two words' }]))),
+        ).rejects.toThrow(/malformed/);
+
+        expect(spawn).not.toHaveBeenCalled();
+        expect(existsSync(mcpFile())).toBe(false);
+      });
+    });
+
     it('removes the file when the step fails too', async () => {
       spawn.mockImplementation(() => fakeChild(recording('error'), 1));
 

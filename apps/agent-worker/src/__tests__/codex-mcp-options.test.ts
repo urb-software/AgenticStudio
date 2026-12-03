@@ -1,6 +1,6 @@
 import { mcpServerClaimListSchema } from '@agentic-studio/contracts';
 import { describe, expect, it } from 'vitest';
-import { codexMcpArguments, tomlBasicString } from '../codex/mcp-options.js';
+import { codexMcpArguments, codexMcpEnvironment, tomlBasicString } from '../codex/mcp-options.js';
 import { codexResumeArguments, codexStartArguments, codexStepFiles } from '../codex/cli-options.js';
 import { AgentFailedError } from '../runner.js';
 
@@ -126,5 +126,87 @@ describe('the Codex command with servers', () => {
     expect(args.filter((arg) => arg.startsWith('approval_policy'))).toEqual([
       'approval_policy="never"',
     ]);
+  });
+});
+
+describe('an address that needs escaping in TOML', () => {
+  it('goes through the claim check and the argument builder escaped, a quote and a backslash', () => {
+    const url = 'https://x.example.com/a"b\\c?q=1';
+    expect(mcpServerClaimListSchema.safeParse([{ name: 'docs', url }]).success).toBe(true);
+
+    expect(codexMcpArguments([{ name: 'docs', url }])[1]).toBe(
+      'mcp_servers.docs.url="https://x.example.com/a\\"b\\\\c?q=1"',
+    );
+  });
+});
+
+describe('the token of a server', () => {
+  const TOKEN = 'fake-token-1';
+  const WITH_TOKEN = { ...DOCS, token: TOKEN };
+
+  it('is named by variable in one more option, never given in an argument', () => {
+    const args = codexMcpArguments([WITH_TOKEN, WIKI]);
+
+    expect(args).toEqual([
+      '-c',
+      'mcp_servers.docs.url="https://docs.example.com/mcp"',
+      '-c',
+      'mcp_servers.docs.default_tools_approval_mode="approve"',
+      '-c',
+      'mcp_servers.docs.bearer_token_env_var="STUDIO_MCP_TOKEN_1"',
+      '-c',
+      'mcp_servers.wiki.url="https://wiki.example.com/v1?x=1"',
+      '-c',
+      'mcp_servers.wiki.default_tools_approval_mode="approve"',
+    ]);
+    expect(args.join('\n')).not.toContain(TOKEN);
+  });
+
+  it('names the variable the option names, by place in the claim, for every server with a token', () => {
+    const servers = [
+      { name: 'a', url: 'https://a.example.com/', token: 'fake-token-a' },
+      { name: 'b', url: 'https://b.example.com/' },
+      { name: 'c', url: 'https://c.example.com/', token: 'fake-token-c' },
+    ];
+
+    const named = codexMcpArguments(servers).filter((arg) => arg.includes('bearer_token_env_var'));
+
+    expect(named).toEqual([
+      'mcp_servers.a.bearer_token_env_var="STUDIO_MCP_TOKEN_1"',
+      'mcp_servers.c.bearer_token_env_var="STUDIO_MCP_TOKEN_3"',
+    ]);
+    expect(codexMcpEnvironment(servers)).toEqual({
+      STUDIO_MCP_TOKEN_1: 'fake-token-a',
+      STUDIO_MCP_TOKEN_3: 'fake-token-c',
+    });
+  });
+
+  it('never derives the variable from the name of the server', () => {
+    const named = codexMcpEnvironment([{ name: 'path', url: DOCS.url, token: TOKEN }]);
+
+    expect(Object.keys(named)).toEqual(['STUDIO_MCP_TOKEN_1']);
+  });
+
+  it('is nothing in the environment for servers without a token', () => {
+    expect(codexMcpEnvironment([DOCS, WIKI])).toEqual({});
+    expect(codexMcpEnvironment([])).toEqual({});
+  });
+
+  it.each([
+    ['white space', 'two words'],
+    ['a placeholder', 'abc${HOME}'],
+    ['a line break', 'abc\ndef'],
+    ['nothing', ''],
+  ])('refuses a token with %s before a step starts, never repeating it', (_label, token) => {
+    const server = { ...DOCS, token };
+
+    for (const call of [() => codexMcpArguments([server]), () => codexMcpEnvironment([server])]) {
+      expect(call).toThrow(AgentFailedError);
+      try {
+        call();
+      } catch (error) {
+        if (token.length > 3) expect((error as Error).message).not.toContain(token);
+      }
+    }
   });
 });

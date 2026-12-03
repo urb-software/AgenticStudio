@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   Deliveries,
@@ -18,6 +18,7 @@ import {
   DeliveryFailedError,
   NO_WORKING_COPY,
 } from '../delivery.js';
+import { prepareMcpConfig } from '../claude-code/mcp-config.js';
 import { type GitOptions, GitRunner } from '../git.js';
 import { type PreparedRun, WorkingCopies } from '../working-copy.js';
 import { createRemote, type FixtureRemote, git, isolatedGitEnv } from './fixtures/git-fixture.js';
@@ -326,6 +327,21 @@ describe.skipIf(process.platform !== 'linux')('Deliveries', () => {
     ).split('\n');
     expect(pushed).toEqual(['README.md', 'pages.ts']);
     expect(git(bare(), ['log', '--all', '--format=%H', '--', '.env.studio'], env)).toBe('');
+  });
+
+  it('never commits the token of an MCP server: its file is in the Run directory, outside the Working copy', async () => {
+    const run = payload();
+    const prepared = await prepare(run);
+    const file = join(prepared.runDir, 'mcp.json');
+    await prepareMcpConfig(file, [
+      { name: 'docs', url: 'https://docs.example.com/mcp', token: 'fake-token-1' },
+    ]);
+    expect(relative(prepared.repoDir, file).startsWith('..')).toBe(true);
+    agentWrites(prepared, { 'pages.ts': 'x\n' });
+
+    await finish(run, prepared);
+
+    expect(git(bare(), ['log', '-p', '--all'], env)).not.toContain('fake-token-1');
   });
 
   it("refuses to push when one of the agent's commits contains a file Studio placed", async () => {
