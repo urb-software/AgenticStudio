@@ -205,6 +205,8 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         // Started with an agent: no Workflow.
         workflow: null,
         workflowName: null,
+        // No MCP server switched on for the project when it was started.
+        mcpServers: [],
         sendBacks: null,
         reviewNotPassed: false,
         runSteps: [],
@@ -688,6 +690,8 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         },
         // The skills the Run recorded, with their descriptions: none for a built-in agent.
         skills: [],
+        // No MCP server is switched on for the project.
+        mcpServers: [],
         task: 'Add a health check',
         startCommit: project.head,
         // The remote as connected; nothing else about the Repository.
