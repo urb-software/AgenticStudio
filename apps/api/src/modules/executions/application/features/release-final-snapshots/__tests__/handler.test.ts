@@ -214,6 +214,7 @@ describe('ReleaseFinalSnapshotsHandler', () => {
       await release.execute();
 
       expect([...secrets.values.keys()].sort()).toEqual([kept.snapshot, otherOwner, young].sort());
+      expect(secrets.values.has(orphan)).toBe(false);
     });
   });
 });

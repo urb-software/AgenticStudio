@@ -498,6 +498,9 @@ test('connect says the platform is unsupported on an API host that is not Linux'
 // prepares a Follow-up with the failed job's log, which the operator edits and sends.
 const RUN_TEST = 'operator starts runs and follows them to their result';
 
+/** The token of the MCP server the Run test registers: a throwaway value that must never show. */
+const RUN_TEST_TOKEN = 'fake-smoke-token-run';
+
 /** The MCP server the Run test registers and switches on, one per Playwright project. */
 const runTestServerName = (project: string) => `smoke-${project}-docs`;
 
@@ -601,7 +604,7 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   const serverName = runTestServerName(testInfo.project.name);
   const registered = await page.request.post('/api/mcp/servers', {
     headers: { Origin: origin },
-    data: { name: serverName, url: 'https://127.0.0.1:9/mcp' },
+    data: { name: serverName, url: 'https://127.0.0.1:9/mcp', token: RUN_TEST_TOKEN },
   });
   expect(registered.status()).toBe(201);
   await page.reload();
@@ -637,6 +640,9 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   const runServers = main.getByRole('list', { name: 'MCP servers of the run' });
   await expect(runServers.getByText(serverName, { exact: true })).toBeVisible();
   await expect(runServers.getByText('reachable', { exact: true })).toBeVisible();
+  // It had a token, which the page says in words and never shows.
+  await expect(runServers.getByText('had a token', { exact: true })).toBeVisible();
+  expect(await page.content()).not.toContain(RUN_TEST_TOKEN);
   // Issue #102: the fake agent changed nothing, so nothing was pushed.
   await expect(main.getByText('No changes.')).toBeVisible();
   // The fake runner reports the figures of one Run step: total tokens, split, and the estimate.
@@ -2044,6 +2050,63 @@ test('operator registers an MCP server, edits it, sees a failed check and remove
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });
 
+// The token of an MCP server on the real stack: the note shows while one is typed, the registry
+// says only that one is set, nothing shows it again, and it is replaced and removed.
+test('operator registers an MCP server with a token that is never shown again', async ({
+  page,
+}) => {
+  const name = `smoke-${randomBytes(4).toString('hex')}`;
+  const token = `fake-smoke-token-${randomBytes(4).toString('hex')}`;
+  const foreign = watchForeignRequests(page);
+  await signIn(page);
+  await page.goto('/mcp');
+  const main = page.getByRole('main', { name: 'Page content' });
+
+  await main.getByRole('button', { name: 'Add server' }).first().click();
+  const add = page.getByRole('dialog', { name: 'Add MCP server' });
+  await add.getByLabel('Name').fill(name);
+  await add.getByLabel('Address').fill('https://127.0.0.1:9/mcp');
+  const note = add.getByText(/An agent in a Run can read this token/);
+  await expect(note).toHaveCount(0);
+  await add.getByLabel('Token (optional)').fill(token);
+  await expect(note).toBeVisible();
+  await expectInBothThemes(page, add);
+  await add.getByRole('button', { name: 'Add server' }).click();
+  await expect(add).toHaveCount(0);
+
+  const servers = main.getByRole('list', { name: 'MCP servers' });
+  const row = servers.getByRole('listitem').filter({ hasText: name });
+  await expect(row.getByText('Token set')).toBeVisible();
+  expect(await page.content()).not.toContain(token);
+  await page.reload();
+  await expect(row.getByText('Token set')).toBeVisible();
+  expect(await page.content()).not.toContain(token);
+  await expectInBothThemes(page, row);
+
+  // The edit dialog shows no value, and a replacement keeps the token set.
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit MCP server' });
+  await expect(edit.getByLabel('New token')).toHaveValue('');
+  await edit.getByLabel('New token').fill(`${token}-b`);
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(row.getByText('Token set')).toBeVisible();
+  expect(await page.content()).not.toContain(token);
+
+  // Removing the token leaves the server registered without one.
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  await edit.getByRole('checkbox', { name: 'Remove the token' }).check();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(row.getByText('Token set')).toHaveCount(0);
+
+  await row.getByRole('button', { name: `Remove ${name}` }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Remove MCP server' });
+  await confirm.getByRole('button', { name: 'Remove server' }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
+
 // The MCP view with routed answers: a passed check with tools (one description holds markup),
 // a failed check and a server never checked, in both themes, no sideways scroll, axe clean.
 test('the MCP view lists servers with their checks and shows tool text as text, in both themes', async ({
@@ -2069,9 +2132,27 @@ test('the MCP view lists servers with their checks and shows tool text as text, 
       contentType: 'application/json',
       body: JSON.stringify({
         items: [
-          { id: id(1), name: 'docs', url: 'https://docs.example.com/mcp', lastCheck: passed },
-          { id: id(2), name: 'fresh', url: 'https://fresh.example.com/mcp', lastCheck: null },
-          { id: id(3), name: 'wiki', url: 'https://wiki.example.com/mcp', lastCheck: failed },
+          {
+            id: id(1),
+            name: 'docs',
+            url: 'https://docs.example.com/mcp',
+            lastCheck: passed,
+            hasToken: false,
+          },
+          {
+            id: id(2),
+            name: 'fresh',
+            url: 'https://fresh.example.com/mcp',
+            lastCheck: null,
+            hasToken: false,
+          },
+          {
+            id: id(3),
+            name: 'wiki',
+            url: 'https://wiki.example.com/mcp',
+            lastCheck: failed,
+            hasToken: false,
+          },
         ],
       }),
     }),
@@ -2100,8 +2181,20 @@ test('the Project settings list MCP servers with a switch each, in both themes',
 }, testInfo) => {
   const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const servers = [
-    { id: id(1), name: 'docs', url: 'https://docs.example.com/mcp', lastCheck: null },
-    { id: id(2), name: 'wiki', url: 'https://wiki.example.com/mcp', lastCheck: null },
+    {
+      id: id(1),
+      name: 'docs',
+      url: 'https://docs.example.com/mcp',
+      lastCheck: null,
+      hasToken: false,
+    },
+    {
+      id: id(2),
+      name: 'wiki',
+      url: 'https://wiki.example.com/mcp',
+      lastCheck: null,
+      hasToken: false,
+    },
   ];
   let switchedOn = [id(1)];
   await page.route('**/api/mcp/servers', (route) =>

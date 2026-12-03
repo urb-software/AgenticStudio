@@ -84,7 +84,8 @@ function reachability(reachable: boolean | null): string {
 
 /**
  * The MCP servers the Run had when it started or was last followed up, by name, with whether
- * they answered in the last run step. A server that did not answer never failed the Run.
+ * they answered in the last run step and whether they had a token (never the token). A server
+ * that did not answer never failed the Run.
  */
 function McpServersFact({ run }: { run: RunOutput }) {
   const servers = run.mcpServers ?? [];
@@ -102,6 +103,9 @@ function McpServersFact({ run }: { run: RunOutput }) {
           <li key={server.name} className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-mono text-code break-all">{server.name}</span>
             <span className="text-small text-text-muted">{reachability(server.reachable)}</span>
+            {server.hasToken ? (
+              <span className="text-small text-text-muted">had a token</span>
+            ) : null}
           </li>
         ))}
       </ul>

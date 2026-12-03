@@ -170,9 +170,9 @@ describe('Run page', () => {
       const run = aRun({
         ...started,
         mcpServers: [
-          { name: 'docs', reachable: true },
-          { name: 'wiki', reachable: false },
-          { name: 'zed', reachable: null },
+          { name: 'docs', reachable: true, hasToken: false },
+          { name: 'wiki', reachable: false, hasToken: false },
+          { name: 'zed', reachable: null, hasToken: false },
         ],
       });
       fakeRunsApi([run]);
@@ -193,8 +193,35 @@ describe('Run page', () => {
       await expect(container).toHaveNoAxeViolations();
     });
 
+    it('marks the servers that had a token, in words, and never shows a token', async () => {
+      const run = aRun({
+        ...started,
+        mcpServers: [
+          { name: 'docs', reachable: true, hasToken: true },
+          { name: 'wiki', reachable: null, hasToken: false },
+        ],
+      });
+      fakeRunsApi([run]);
+      const { container } = renderRun(run.id);
+      await heading();
+
+      const list = within(term().nextElementSibling as HTMLElement).getByRole('list', {
+        name: 'MCP servers of the run',
+      });
+      expect(
+        within(list)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['docsreachablehad a token', 'wikinot known']);
+      expect(container.textContent).not.toMatch(/Bearer|fake-token/);
+      await expect(container).toHaveNoAxeViolations();
+    });
+
     it('says nothing about tools when every server answered or none is known', async () => {
-      const run = aRun({ ...started, mcpServers: [{ name: 'docs', reachable: null }] });
+      const run = aRun({
+        ...started,
+        mcpServers: [{ name: 'docs', reachable: null, hasToken: false }],
+      });
       fakeRunsApi([run]);
       renderRun(run.id);
       await heading();
@@ -220,7 +247,10 @@ describe('Run page', () => {
     });
 
     it('shows a name as plain text, never as markup or a link', async () => {
-      const run = aRun({ ...started, mcpServers: [{ name: 'a<b>c', reachable: true }] });
+      const run = aRun({
+        ...started,
+        mcpServers: [{ name: 'a<b>c', reachable: true, hasToken: false }],
+      });
       fakeRunsApi([run]);
       renderRun(run.id);
       await heading();

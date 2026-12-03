@@ -1064,6 +1064,10 @@ export type RunMcpServerOutput = {
      * Whether the server answered in the last step; null when not known yet.
      */
     reachable: boolean | null;
+    /**
+     * Whether the server had a token when the Run took it; never the token.
+     */
+    hasToken: boolean;
 };
 
 export type RunLimitsOutput = {
@@ -1853,9 +1857,13 @@ export type McpServerOutput = {
      */
     url: string;
     /**
-     * The last connection check; null when none ran, or the address changed since.
+     * The last connection check; null when none ran, or the address or the token changed since.
      */
     lastCheck: McpConnectionCheckOutput | null;
+    /**
+     * Whether a token is kept for the server; it is never returned.
+     */
+    hasToken: boolean;
 };
 
 export type McpConnectionCheckOutput = {
@@ -1899,6 +1907,10 @@ export type CreateMcpServerRequest = {
      * An absolute https address without user name, password or fragment.
      */
     url: string;
+    /**
+     * Write only: kept in the secret store and never returned. 1 to 4096 printable ASCII characters without spaces and without "${". An agent in a Run can read it.
+     */
+    token?: string;
 };
 
 export type UpdateMcpServerRequest = {
@@ -1910,6 +1922,10 @@ export type UpdateMcpServerRequest = {
      * The new https address; it clears the last check.
      */
     url?: string;
+    /**
+     * Write only. A string replaces the token, null removes it, absent leaves it as it is; a changed token clears the last check. Never returned.
+     */
+    token?: string | null;
 };
 
 export type ProjectMcpServersOutput = {
