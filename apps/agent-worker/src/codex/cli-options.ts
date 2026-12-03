@@ -1,6 +1,7 @@
-import type { ResumeReason } from '@agentic-studio/contracts';
+import type { McpServerClaim, ResumeReason } from '@agentic-studio/contracts';
 import { posix } from 'node:path';
 import { modelOption } from '../model-option.js';
+import { codexMcpArguments } from './mcp-options.js';
 import {
   PROVIDER_PASSED_VARIABLES,
   type ProviderEnvironmentInput,
@@ -105,8 +106,12 @@ export function codexStepFiles(runDir: string) {
   };
 }
 
-/** The options both steps start with: exactly the record's. */
-function common(workingCopy: string, sandbox: CodexSandboxMode): string[] {
+/** The options both steps start with: the record's, then the Project's MCP servers (if any). */
+function common(
+  workingCopy: string,
+  sandbox: CodexSandboxMode,
+  mcpServers: readonly McpServerClaim[] = [],
+): string[] {
   return [
     'exec',
     '--json',
@@ -116,6 +121,7 @@ function common(workingCopy: string, sandbox: CodexSandboxMode): string[] {
     sandbox,
     '-c',
     'approval_policy="never"',
+    ...codexMcpArguments(mcpServers),
   ];
 }
 
@@ -125,6 +131,8 @@ export interface CodexArgumentsInput {
   files: ReturnType<typeof codexStepFiles>;
   /** The Run's recorded model: a value of the Provider's list; `default` adds no option. */
   model?: string;
+  /** The Project's MCP servers of the claim: `-c` options of this step only. */
+  mcpServers?: readonly McpServerClaim[];
 }
 
 /**
@@ -134,7 +142,7 @@ export interface CodexArgumentsInput {
  */
 export function codexStartArguments(input: CodexArgumentsInput): string[] {
   return [
-    ...common(input.workingCopy, input.sandbox),
+    ...common(input.workingCopy, input.sandbox, input.mcpServers),
     ...modelOption('codex', input.model),
     '--output-schema',
     input.files.schemaFile,
@@ -152,7 +160,7 @@ export function codexResumeArguments(
   input: CodexArgumentsInput & { sessionRef: string },
 ): string[] {
   return [
-    ...common(input.workingCopy, input.sandbox),
+    ...common(input.workingCopy, input.sandbox, input.mcpServers),
     ...modelOption('codex', input.model),
     'resume',
     input.sessionRef,

@@ -89,6 +89,14 @@ export class ClaudeStream {
     private readonly mcpServerNames: readonly string[] = [],
   ) {}
 
+  /**
+   * The state of each server of the claim as the init event listed it; known whatever the step
+   * ended with, so a failing step still reports it.
+   */
+  get mcpServers(): McpServerStatusReport[] {
+    return this.servers ?? [];
+  }
+
   /** The session id the CLI reported, once it has. */
   get sessionRef(): string | undefined {
     return this.session;
@@ -205,7 +213,8 @@ export class ClaudeStream {
       } else if (block.type === 'tool_use') {
         // The server and the tool only: the call's input could hold anything the agent chose.
         const tool = MCP_TOOL.exec(text(block.name) ?? '');
-        if (tool !== null) events.push({ type: 'command', text: `MCP ${tool[1]} · ${tool[2]}` });
+        // Output, not a command: a tool call is not a line the agent typed in a shell.
+        if (tool !== null) events.push({ type: 'output', text: `MCP ${tool[1]} · ${tool[2]}` });
       }
     }
     return events;

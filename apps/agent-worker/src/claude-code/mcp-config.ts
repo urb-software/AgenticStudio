@@ -3,7 +3,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { AgentFailedError } from '../runner.js';
 
 /** Why a step with a claim of this shape never starts. */
-const MALFORMED_SERVERS =
+export const MALFORMED_SERVERS =
   "The claim's MCP servers are malformed, so the step did not start. Start the run again.";
 
 /**

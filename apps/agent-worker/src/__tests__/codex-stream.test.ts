@@ -223,6 +223,138 @@ describe('the Codex stream', () => {
     });
   });
 
+  describe('MCP servers', () => {
+    const SERVERS = ['docs', 'wiki', 'notes', 'absent'];
+    const named = (name: string) => {
+      const stream = new CodexStream(undefined, undefined, undefined, SERVERS);
+      const events: RunnerEvent[] = [];
+      for (const line of recording(name).split('\n')) events.push(...stream.accept(line));
+      return { stream, events };
+    };
+
+    it('logs a tool call once, with the server and the tool only, not read as a command', () => {
+      const { events } = named('mcp-connected');
+
+      expect(events.filter((event) => event.text.includes('docs'))).toEqual([
+        { type: 'output', text: 'MCP docs · search' },
+      ]);
+      expect(JSON.stringify(events)).not.toContain('SECRET-ARGUMENT');
+      expect(events.some((event) => event.type === 'command')).toBe(false);
+      expect(events.every((event) => !event.text.startsWith('$'))).toBe(true);
+      for (const event of events) expect(runnerEventSchema.safeParse(event).success).toBe(true);
+    });
+
+    it('logs a call whose start was not seen, and leaves an update alone', () => {
+      const stream = new CodexStream(undefined, undefined, undefined, SERVERS);
+      const call = { id: 'c', type: 'mcp_tool_call', server: 'wiki', tool: 'get_page' };
+      const accept = (type: string) => stream.accept(JSON.stringify({ type, item: call }));
+
+      expect(accept('item.updated')).toEqual([]);
+      expect(accept('item.completed')).toEqual([{ type: 'output', text: 'MCP wiki · get_page' }]);
+      expect(accept('item.completed')).toEqual([]);
+    });
+
+    it('skips a call whose server or tool is not a name a server and a tool can have', () => {
+      const stream = new CodexStream(undefined, undefined, undefined, SERVERS);
+      for (const item of [
+        { id: '1', type: 'mcp_tool_call', server: 'Evil Server', tool: 'x' },
+        { id: '2', type: 'mcp_tool_call', server: 'docs', tool: 'a b\nc' },
+        { id: '3', type: 'mcp_tool_call', tool: 'x' },
+      ]) {
+        expect(stream.accept(JSON.stringify({ type: 'item.started', item }))).toEqual([]);
+      }
+    });
+
+    it('reports a server whose tool call succeeded as connected, with the result', () => {
+      const { stream } = named('mcp-connected');
+
+      expect(stream.mcpServers).toEqual([{ name: 'docs', status: 'connected' }]);
+      expect(stream.finish(ok, file('mcp-connected'))).toMatchObject({
+        result: { outcome: 'done', mcpServers: [{ name: 'docs', status: 'connected' }] },
+      });
+    });
+
+    it('reports a server that failed to start or to answer as failed, one the call failed otherwise as not known', () => {
+      const { stream } = named('mcp-unreachable');
+
+      expect(stream.mcpServers).toEqual([
+        { name: 'docs', status: 'failed' },
+        { name: 'wiki', status: 'failed' },
+      ]);
+      expect(stream.finish(ok, file('mcp-unreachable'))).toMatchObject({
+        result: { outcome: 'done' },
+      });
+    });
+
+    it('does not fail the step for a server that did not answer', () => {
+      const { stream } = named('mcp-unreachable');
+      const outcome = stream.finish(ok, file('mcp-unreachable'));
+
+      expect('result' in outcome).toBe(true);
+    });
+
+    it('reports a server that was never called as not known: nothing is said of it', () => {
+      const { stream } = named('success');
+
+      expect(stream.mcpServers).toEqual([]);
+      expect(stream.finish(ok, file('success'))).not.toHaveProperty('result.mcpServers');
+    });
+
+    it('reports only the names of the claim, never one the CLI or the agent made up', () => {
+      const stream = new CodexStream(undefined, undefined, undefined, ['docs']);
+      const call = (server: string) =>
+        stream.accept(
+          JSON.stringify({
+            type: 'item.completed',
+            item: { id: server, type: 'mcp_tool_call', server, tool: 't', status: 'completed' },
+          }),
+        );
+      call('other');
+      stream.accept(
+        JSON.stringify({ type: 'error', message: 'MCP client for `other` failed to start: x' }),
+      );
+      call('docs');
+
+      expect(stream.mcpServers).toEqual([{ name: 'docs', status: 'connected' }]);
+    });
+
+    it('reports nothing when the claim has no servers', () => {
+      const { stream } = replay('mcp-connected');
+
+      expect(stream.mcpServers).toEqual([]);
+      expect(stream.finish(ok, file('mcp-connected'))).not.toHaveProperty('result.mcpServers');
+    });
+
+    it('keeps a server that answered as connected, whatever a later call said', () => {
+      const stream = new CodexStream(undefined, undefined, undefined, ['docs']);
+      const item = (id: string, status: string, error?: string) =>
+        stream.accept(
+          JSON.stringify({
+            type: 'item.completed',
+            item: { id, type: 'mcp_tool_call', server: 'docs', tool: 't', status, error },
+          }),
+        );
+      item('a', 'completed');
+      item('b', 'failed', { message: 'connection reset' } as unknown as string);
+
+      expect(stream.mcpServers).toEqual([{ name: 'docs', status: 'connected' }]);
+    });
+
+    it('still has what the CLI stated when the step fails for another reason', () => {
+      const stream = new CodexStream(undefined, undefined, undefined, ['docs', 'wiki']);
+      for (const line of recording('mcp-unreachable').split('\n')) {
+        if (!line.includes('turn.completed')) stream.accept(line);
+      }
+      const outcome = stream.finish({ exitCode: 1, spawnFailed: false }, { kind: 'last-message' });
+
+      expect('error' in outcome).toBe(true);
+      expect(stream.mcpServers).toEqual([
+        { name: 'docs', status: 'failed' },
+        { name: 'wiki', status: 'failed' },
+      ]);
+    });
+  });
+
   it('logs a command once, also when only its completion is seen', () => {
     const stream = new CodexStream();
     const events = [

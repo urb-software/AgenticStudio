@@ -344,7 +344,37 @@ describe('the MCP servers in the Claude Code event stream', () => {
 
     const { events } = run([lines[0]!, call], ['docs']);
 
-    expect(events).toEqual([{ type: 'command', text: 'MCP docs · search-pages' }]);
+    expect(events).toEqual([{ type: 'output', text: 'MCP docs · search-pages' }]);
+    expect(events.some((event) => event.type === 'command' || event.text.startsWith('$'))).toBe(
+      false,
+    );
+  });
+
+  it('still has what the CLI stated when the step ends for another reason', () => {
+    const stream = new ClaudeStream(undefined, undefined, false, ['docs']);
+    stream.accept(init([{ name: 'docs', status: 'failed' }]));
+    stream.accept(JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true }));
+    const outcome = stream.finish({ exitCode: 1, spawnFailed: false });
+
+    expect('error' in outcome).toBe(true);
+    expect(stream.mcpServers).toEqual([{ name: 'docs', status: 'failed' }]);
+  });
+
+  it('still has it when the result is not valid, and when nothing was listed', () => {
+    const stream = new ClaudeStream(undefined, undefined, false, ['docs']);
+    expect(stream.mcpServers).toEqual([]);
+    stream.accept(init([{ name: 'docs', status: 'connected' }]));
+    stream.accept(
+      JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        structured_output: {},
+      }),
+    );
+
+    expect('error' in stream.finish({ exitCode: 0, spawnFailed: false })).toBe(true);
+    expect(stream.mcpServers).toEqual([{ name: 'docs', status: 'connected' }]);
   });
 
   it.each([

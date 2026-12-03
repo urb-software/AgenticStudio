@@ -1,4 +1,7 @@
 import {
+  MCP_SERVER_NAME_PATTERN,
+  type McpServerStatus,
+  type McpServerStatusReport,
   type RunnerEvent,
   type RunStepResult,
   runStepResultSchema,
@@ -24,6 +27,17 @@ const EVENT_TEXT_MAX = 20_000;
 
 /** How the CLI's own failure says the plan's usage limit was reached (only failure events). */
 const USAGE_LIMIT_TEXT = /usage[ _]limit|hit your (usage )?limit|rate[ _]limit[ _]reached/i;
+
+/** A tool of an MCP server as the CLI names it. */
+const MCP_TOOL_NAME = /^[A-Za-z0-9_.-]{1,100}$/;
+
+/** A startup failure of a server: "MCP client for `<name>` failed to start: <reason>". */
+const MCP_START_FAILURE = /MCP client for `([^`]{1,64})` failed to start\b/i;
+
+/** How a failed call or a failed start says that the server could not be reached or used. */
+const MCP_AUTH_TEXT = /\b401\b|unauthori[sz]ed|authentication|log ?in|needs[ _-]auth/i;
+const MCP_CONNECTION_TEXT =
+  /connect|refused|reset|unreachable|resolve|dns|tls|ssl|certificate|transport|network|handshake|timed? ?out|error sending request|channel closed|failed to start|ECONN|ENOTFOUND/i;
 
 type Json = Record<string, unknown>;
 
@@ -67,17 +81,39 @@ export class CodexStream {
   private lastMessage: string | undefined;
   private readonly commands = new Set<string>();
   private usage: StepUsage | undefined;
+  private readonly mcpCalls = new Set<string>();
+  private readonly mcpStates = new Map<string, McpServerStatus>();
 
   /**
    * @param resumed A resumed step's session, kept when the stream reports none of its own.
-   * @param phase The Phase the step belongs to: a review's result carries a Verdict.
-   * @param requestedModel The model the step was asked for: the stream names none.
+   * @param phase The Phase of the step (a review's result carries a Verdict).
+   * @param requestedModel The model asked for. @param mcpServerNames The claim's servers.
    */
   constructor(
     private readonly resumed?: string,
     private readonly phase?: { kind?: 'work' | 'review' },
     private readonly requestedModel?: string,
+    private readonly mcpServerNames: readonly string[] = [],
   ) {}
+
+  /**
+   * What the stream shows of the claim's servers, in the claim's order: `connected` for one whose
+   * tool call succeeded, `failed` or `needs_auth` for one that could not start or answer. The CLI
+   * lists no servers at startup, so a server it never showed is left out (not known).
+   */
+  get mcpServers(): McpServerStatusReport[] {
+    return this.mcpServerNames.flatMap((name) => {
+      const status = this.mcpStates.get(name);
+      return status === undefined ? [] : [{ name, status }];
+    });
+  }
+
+  /** A server's state from what the CLI said; a call that succeeded is never undone. */
+  private noteServer(name: string | undefined, status: McpServerStatus): void {
+    if (name === undefined || !this.mcpServerNames.includes(name)) return;
+    if (this.mcpStates.get(name) === 'connected') return;
+    this.mcpStates.set(name, status);
+  }
 
   /** The session id the CLI reported, else the resumed one. */
   get sessionRef(): string | undefined {
@@ -108,6 +144,7 @@ export class CodexStream {
       case 'turn.failed':
       case 'error': {
         const reason = failureText(event);
+        this.noteStartFailure(reason);
         this.failures.push(reason);
         if (event.type === 'turn.failed') this.turnFailed = true;
         return [
@@ -186,14 +223,59 @@ export class CodexStream {
           },
         ];
       }
+      case 'mcp_tool_call':
+        return this.mcpToolCall(item, id, phase);
       case 'error': {
         if (phase !== 'item.completed') return [];
         const message = text(item.message)?.trim();
+        this.noteStartFailure(message ?? '');
         return [{ type: 'notice', text: cut(`Codex notice: ${message || 'an error item'}`) }];
       }
       default:
         return [];
     }
+  }
+
+  private noteStartFailure(reason: string): void {
+    const name = MCP_START_FAILURE.exec(reason)?.[1];
+    if (name === undefined) return;
+    this.noteServer(name, MCP_AUTH_TEXT.test(reason) ? 'needs_auth' : 'failed');
+  }
+
+  /**
+   * A call of an MCP server's tool: logged once, the server and the tool only (the arguments could
+   * hold anything the agent chose); its end tells whether the server answered.
+   */
+  private mcpToolCall(item: Json, id: string | undefined, phase: string): RunnerEvent[] {
+    const server = text(item.server);
+    const tool = text(item.tool);
+    if (server === undefined || !MCP_SERVER_NAME_PATTERN.test(server)) return [];
+    const events: RunnerEvent[] = [];
+    const key = id ?? `${server}/${tool ?? ''}`;
+    if (
+      tool !== undefined &&
+      MCP_TOOL_NAME.test(tool) &&
+      phase !== 'item.updated' &&
+      !this.mcpCalls.has(key)
+    ) {
+      this.mcpCalls.add(key);
+      // Output, not a command: it is the agent's tool call, not a line it typed in a shell.
+      events.push({ type: 'output', text: `MCP ${server} · ${tool}` });
+    }
+    if (phase === 'item.completed') this.noteCall(server, item);
+    return events;
+  }
+
+  private noteCall(server: string, item: Json): void {
+    if (item.status === 'completed') {
+      this.noteServer(server, 'connected');
+      return;
+    }
+    if (item.status !== 'failed') return;
+    const error = isObject(item.error) ? text(item.error.message) : text(item.error);
+    if (error === undefined) return;
+    if (MCP_AUTH_TEXT.test(error)) this.noteServer(server, 'needs_auth');
+    else if (MCP_CONNECTION_TEXT.test(error)) this.noteServer(server, 'failed');
   }
 
   /** How the step ended, once the process has exited. */
@@ -238,7 +320,7 @@ export class CodexStream {
       };
     }
     const raw = source.kind === 'file' ? source.text?.trim() : this.lastMessage;
-    const parsed = parseResult(raw, this.sessionRef, this.phase, this.usage);
+    const parsed = parseResult(raw, this.sessionRef, this.phase, this.usage, this.mcpServers);
     if (parsed !== undefined) return { result: parsed, events: [] };
     return {
       error: new AgentFailedError(
@@ -270,6 +352,7 @@ function parseResult(
   session: string | undefined,
   phase: { kind?: 'work' | 'review' } | undefined,
   usage: StepUsage | undefined,
+  mcpServers: McpServerStatusReport[],
 ) {
   if (raw === undefined || raw === '') return undefined;
   let value: unknown;
@@ -286,6 +369,8 @@ function parseResult(
     ...(session ? { sessionRef: session } : {}),
     // From the CLI's own turn, never from the agent's output.
     ...(usage ? { usage } : {}),
+    // What the CLI showed of the claim's servers, never the agent's own words.
+    ...(mcpServers.length > 0 ? { mcpServers } : {}),
   });
   return result.success ? result.data : undefined;
 }

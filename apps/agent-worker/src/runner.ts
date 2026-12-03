@@ -1,4 +1,5 @@
 import type {
+  McpServerStatusReport,
   ResumeReason,
   RunnerEvent,
   RunPayload,
@@ -97,6 +98,25 @@ export class UsageLimitError extends Error {
     super(message);
     this.name = 'UsageLimitError';
   }
+}
+
+const MCP_STATUSES = new WeakMap<Error, readonly McpServerStatusReport[]>();
+
+/**
+ * Notes on a step's error what the CLI stated of the Run's MCP servers before the step failed,
+ * so the worker reports it with the failure. Returns the same error.
+ */
+export function withMcpStatuses<E extends Error>(
+  error: E,
+  servers: readonly McpServerStatusReport[],
+): E {
+  if (servers.length > 0) MCP_STATUSES.set(error, servers);
+  return error;
+}
+
+/** What {@link withMcpStatuses} noted on an error; none when it noted nothing. */
+export function mcpStatusesOf(error: unknown): readonly McpServerStatusReport[] {
+  return error instanceof Error ? (MCP_STATUSES.get(error) ?? []) : [];
 }
 
 /** Runs a step to its end, handing every event to `onEvent`; returns the structured result. */

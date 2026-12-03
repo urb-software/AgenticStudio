@@ -53,7 +53,13 @@ import {
   restoreNotice,
   type WorkingCopySnapshot,
 } from './review-guard.js';
-import { AgentFailedError, drainRunStep, type Runner, UsageLimitError } from './runner.js';
+import {
+  AgentFailedError,
+  drainRunStep,
+  mcpStatusesOf,
+  type Runner,
+  UsageLimitError,
+} from './runner.js';
 import { StepProcesses } from './step-processes.js';
 import { isRunLost, type StudioApi } from './studio-api.js';
 import { PreparationFailedError, type PreparedRun, type WorkingCopyPort } from './working-copy.js';
@@ -1052,10 +1058,13 @@ export class AgentWorker {
         : error instanceof PullRequestEndedError
           ? { pullRequestState: error.state }
           : {};
+    // What the CLI stated of the Run's MCP servers before the step failed.
+    const mcpServers = mcpStatusesOf(error);
+    const servers = mcpServers.length > 0 ? { mcpServers: [...mcpServers] } : {};
     outbox.send('failed', (signal) =>
       api.reportState(
         run.runId,
-        { state: 'failed', failure, ...withWorkingCopy, ...session },
+        { state: 'failed', failure, ...withWorkingCopy, ...session, ...servers },
         signal,
       ),
     );

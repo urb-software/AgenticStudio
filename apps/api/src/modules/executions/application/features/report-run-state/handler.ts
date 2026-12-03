@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { type McpServerStatusReport } from '../../../domain/value-objects/mcp-server-status-report.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import { type PullRequestState } from '../../../domain/value-objects/pull-request-state.js';
 import { type RunDeliveryOutcome } from '../../../domain/value-objects/run-delivery.js';
@@ -30,6 +31,8 @@ export interface ReportRunStateInput {
   bringUpToDateStarted?: { baseCommit: string; integrationCommit: string } | null;
   unchanged?: boolean;
   unchangedDetail?: string | null;
+  /** With a failure: what the CLI stated of the Run's MCP servers before the step failed. */
+  mcpServers?: readonly McpServerStatusReport[] | null;
 }
 
 export type ReportRunStateResult = void;
@@ -71,6 +74,8 @@ export class ReportRunStateHandler {
         },
         this.clock.now(),
       );
+      // A server that did not answer is only noted: it never changes how the Run ended.
+      if (applied && report.mcpServers) run.noteMcpServerStatuses(report.mcpServers);
     });
     if (!changed) throw new RunNotFoundError();
     if (!applied) return;

@@ -1003,6 +1003,11 @@ export const reportRunStateRequestSchema = z
       .strictObject({ baseCommit: commitIdSchema, integrationCommit: commitIdSchema })
       .optional(),
     /**
+     * With `failed` only: what the CLI stated of the Run's MCP servers before the step failed, so
+     * the Run page says which were not reachable even when the step ended for another reason.
+     */
+    mcpServers: z.array(mcpServerStatusSchema).max(MCP_SERVERS_MAX).optional(),
+    /**
      * With `succeeded` only: the bring-up-to-date request changed nothing (already up to date, or
      * the integration branch could not be fetched): no agent was started, nothing pushed, no
      * delivery. The Run goes back to the result it had before.
@@ -1060,6 +1065,10 @@ export const reportRunStateRequestSchema = z
       message: 'A pushed commit on its own comes only with the failure delivery_failed.',
     },
   )
+  .refine((report) => report.mcpServers === undefined || report.state === 'failed', {
+    path: ['mcpServers'],
+    message: 'The state of the MCP servers comes only with the state failed.',
+  })
   .refine((report) => report.bringUpToDateStarted === undefined || report.state === 'running', {
     path: ['bringUpToDateStarted'],
     message: 'The merge start comes only with the state running.',
