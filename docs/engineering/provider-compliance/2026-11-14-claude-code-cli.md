@@ -11,6 +11,7 @@
 - **Revised 2026-11-19 (Issue #109):** Mode gains `--plugin-dir <per-Run plugin>` (operator decision, under "Mode"); technical finding 6 is updated: the repository's skills and subagents now reach the agent through a sanitized plugin. The decision itself is unchanged.
 - **Revised 2026-11-25 (Epic #298):** Mode gains `--model <alias>` (operator decision, under "Mode"). The decision itself is unchanged.
 - **Note 2026-11-16 (Issue #134):** where Studio's hooks and permission rules come from changed (technical finding 7); the Mode's options are unchanged. The decision itself is unchanged.
+- **Amendment 2026-12-03 (Epic #394):** a Run may use remote MCP servers from Studio's registry; the command gains `--mcp-config` (see "Amendment 2026-12-03" at the end). The decision itself is unchanged.
 
 This record reports what Anthropic's published pages say on the date read. It is not legal advice. Accepting the remaining ambiguity is the operator's decision, recorded under "Operator decision" below. `CLAUDE_CODE_ENABLED` stays `false` until the operator enables it; this record changes no runtime configuration.
 
@@ -288,3 +289,55 @@ claude -p "<operator answer>" --resume <session-id> <same options>
 - **Server confirmation:** the headless test ran in WSL as root; the first server run as the ordinary worker user should confirm the same results.
 - The help-centre articles show no exact update date; re-read them at each review.
 - Not legal advice. No account name, plan tier, email, hostname, token, session file or unredacted output is recorded here.
+
+## Amendment 2026-12-03: MCP servers of a Run (Epic #394)
+
+An amendment. The text above is the accepted record and is not rewritten; where this amendment and the Mode above differ, the amendment applies to a Run of a Project that has an MCP server switched on, and to nothing else. The decision itself is unchanged: the operator approved the intended use, and the CLI is still started only on the operator's action. The operator decided on 2026-12-03 (refinement of Epic #394) that a Run may use remote MCP servers from Studio's registry; [ADR 0002](../../architecture/adr/0002-agent-run-isolation.md#mcp-servers-of-a-run-2026-12-03) records the decision. Studio adds nothing of this to a Run until a Story builds it; the worker's tests refuse MCP configuration until then.
+
+### What changes in the command
+
+For a Run of a Project that has at least one server switched on, every step adds one option and keeps all others as in the Mode:
+
+```text
+  --mcp-config <Run directory>/mcp.json
+```
+
+`--strict-mcp-config` is already in the Mode and stays: with it the CLI uses only the servers of `--mcp-config` and ignores every other source. The file is written by the agent worker for the Run, owner-only, and removed when the Run ends. It holds one entry per server, remote only:
+
+```json
+{ "mcpServers": { "<name>": { "type": "http", "url": "https://<address>" } } }
+```
+
+A server with a token gets `"headers": { "Authorization": "Bearer <token>" }` in its entry (the token only in this file, never in the command line). A Run of a Project with no server switched on starts exactly as before, without `--mcp-config`.
+
+### What it allows, and what stays refused
+
+- **Allowed:** the tools of the servers in that file, nothing else. The tool list and the permission mode of the step do not change otherwise (see the check below).
+- **Refused, as before:** a server declared in the working copy (`.mcp.json`), in the user's or a plugin's settings, or offered by the account (connectors); `enableAllProjectMcpServers` stays `false`; the key for MCP servers in agent and skill definition files stays refused; a local (stdio) server is never written.
+- **Not yet decided: how a server's tools are permitted on the target server.** `--allowedTools` does allow `mcp__<name>` locally (finding 6 below), but under the managed settings of the server setup the CLI ignores `--allowedTools` (technical finding 7 of this record, `allowManagedPermissionRulesOnly`), and the managed settings are one static file that cannot name the servers of a Project. Two ways were tried locally and are candidates for the Story that builds this: the managed PreToolUse guard allows tools whose name starts with `mcp__` (a hook decision of `allow` let the tool run in `dontAsk` mode without any rule: finding 7 below), or the managed file names a fixed set of server names. Neither was run against the managed settings; the choice is recorded in a further amendment before a Run uses a server.
+
+### Check of 2026-12-03
+
+- **CLI:** Claude Code 2.1.331 (inside the supported range, `>=2.1.325 <2.2.0`), on the operator's Windows machine with the operator's own subscription login, not on the target server. No managed settings were installed there, so everything that ranks above `--settings` is untested.
+- **Test server:** a hand-written MCP server over streamable HTTP, one read-only tool `echo` that returns a fixed marker, listening on `127.0.0.1` on a random port; a second one on another port declared in the working copy's `.mcp.json`. In the product the address is HTTPS; the check used `http://127.0.0.1` for the mechanism only. No real token and no real server.
+- **Command (redacted):** the Mode's first-step command with the prompt and the result schema replaced by tiny test ones, `--settings` pointing at a file holding `{}`, plus `--mcp-config <file>` and an allow rule:
+
+```text
+claude -p "<tiny prompt>" --output-format stream-json --verbose --permission-mode dontAsk --permission-prompts none --allowedTools "Read,Glob,Grep,mcp__good__*" --setting-sources user --settings <{} file> --strict-mcp-config --mcp-config <file with server "good"> --max-turns 6 --append-system-prompt-file <file> --json-schema <schema>
+```
+
+Findings:
+
+1. **Listed:** the `init` event shows `mcp_servers: [{"name":"good","status":"connected","source":"dynamic"}]`; the run without `--mcp-config` shows `[]`.
+2. **Callable without a prompt:** the agent called `mcp__good__echo`, the marker came back in the tool result and in the structured result; the server logged `initialize`, `tools/list` and `tools/call`.
+3. **Repository server not loaded:** the working copy's `.mcp.json` named a second server; it received no request in any run. Control: without `--strict-mcp-config`, with project settings and `enableAllProjectMcpServers`, that server was connected from source `project`, and a run without `--strict-mcp-config` also listed the operator's own plugin, user and account servers, so `--strict-mcp-config` is what keeps all of them out.
+4. **Nothing else changes:** compared with the run without a server, the only added tool is `mcp__good__echo`; permission mode `dontAsk`, the other tools, plugins, agents and skills are identical.
+5. **Without an allow rule the tool is refused, not asked:** with `--allowedTools "Read,Glob,Grep"` only, the call was denied (reported in `permission_denials`), the server received no `tools/call`.
+6. **The allow rule's form:** `mcp__<name>` and `mcp__<name>__*` allowed the tool; `mcp__*`, `mcp__*__*` and `mcp__go*` did not (the tool was denied). A rule must name the server.
+7. **A hook can allow:** a PreToolUse hook with matcher `mcp__.*` that answers `permissionDecision: "allow"` let the tool run in `dontAsk` mode with no allow rule. Tested with a hook in `--settings`, not as a managed hook.
+8. **A token in the file:** a test server that answers `401` unless it gets `Authorization: Bearer <test token>` worked with the header written literally in `--mcp-config`, and also with `${VARIABLE}` in the header, expanded from the process environment (an alternative; the Mode keeps the token in the owner-only file, not in the environment). The test token did not appear anywhere in the event stream.
+
+### Revalidation triggers added
+
+- A change to how Studio permits a server's tools, to the form of the file, or to which source of servers the CLI reads under `--strict-mcp-config`.
+- A Claude Code version outside the range above, since the options and the permission behaviour above were seen on 2.1.331 only.
