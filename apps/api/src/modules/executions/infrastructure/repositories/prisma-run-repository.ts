@@ -586,6 +586,21 @@ function toRun(row: RunRow): Run {
   });
 }
 
+/**
+ * Final Runs whose snapshots are no longer needed: a failed delivery that can still be retried
+ * keeps them, and so does a Run stopped at the usage limit, which can be resumed.
+ */
+function releasableSnapshot(retryableFinishedBefore: Date): Prisma.RunWhereInput {
+  return {
+    state: { in: [...FINAL_RUN_STATES] },
+    NOT: {
+      state: 'failed',
+      failureCode: { in: ['delivery_failed', 'usage_limit'] },
+      OR: [{ deliveryRequested: true }, { finishedAt: { gte: retryableFinishedBefore } }],
+    },
+  };
+}
+
 /** The servers a Run recorded; an entry of another form is left out, never guessed. */
 function mcpServersOf(value: Prisma.JsonValue): RunMcpServerData[] {
   if (!Array.isArray(value)) return [];
@@ -596,7 +611,14 @@ function mcpServersOf(value: Prisma.JsonValue): RunMcpServerData[] {
     typeof item.name === 'string' &&
     typeof item.url === 'string' &&
     (item.reachable === null || typeof item.reachable === 'boolean')
-      ? [{ name: item.name, url: item.url, reachable: item.reachable }]
+      ? [
+          {
+            name: item.name,
+            url: item.url,
+            reachable: item.reachable,
+            ...(item.hasToken === true ? { hasToken: true } : {}),
+          },
+        ]
       : [],
   );
 }
@@ -1067,12 +1089,13 @@ export class PrismaRunRepository implements RunRepository {
           WHERE a.id <> ${runId}::uuid AND ${HOLDS_PLACE}`;
         const row = await tx.run.findUnique({
           where: { id: runId },
-          select: { environmentFileSecretId: true },
+          select: { environmentFileSecretId: true, mcpTokensSecretId: true },
         });
         mutate(run, {
           projectPlaceTaken: (places?.project ?? 0) > 0,
           serverPlacesTaken: places?.server ?? 0,
           environmentFileSnapshotKept: row?.environmentFileSecretId != null,
+          mcpTokensSnapshotKept: row?.mcpTokensSecretId != null,
         });
       });
     } catch (error) {
@@ -1220,6 +1243,9 @@ export class PrismaRunRepository implements RunRepository {
     }
     if (changes.environmentFileSecretRef !== undefined) {
       data.environmentFileSecretId = changes.environmentFileSecretRef;
+    }
+    if (changes.mcpTokensSecretRef !== undefined) {
+      data.mcpTokensSecretId = changes.mcpTokensSecretRef;
     }
     if (Object.keys(data).length > 0) await tx.run.update({ where: { id: run.id }, data });
   }
@@ -1409,19 +1435,45 @@ export class PrismaRunRepository implements RunRepository {
   ): Promise<{ runId: string; secretRef: string }[]> {
     const rows = await this.db.run.findMany({
       where: {
-        state: { in: [...FINAL_RUN_STATES] },
         environmentFileSecretId: { not: null },
-        // A failed delivery that can still be retried keeps its snapshot, and so does a Run stopped
-        // at the usage limit, which can be resumed.
-        NOT: {
-          state: 'failed',
-          failureCode: { in: ['delivery_failed', 'usage_limit'] },
-          OR: [{ deliveryRequested: true }, { finishedAt: { gte: retryableFinishedBefore } }],
-        },
+        ...releasableSnapshot(retryableFinishedBefore),
       },
       select: { id: true, environmentFileSecretId: true },
     });
     return rows.map((row) => ({ runId: row.id, secretRef: row.environmentFileSecretId! }));
+  }
+
+  async findMcpTokensSecret(runId: string): Promise<string | null> {
+    const row = await this.db.run.findUnique({
+      where: { id: runId },
+      select: { mcpTokensSecretId: true },
+    });
+    return row?.mcpTokensSecretId ?? null;
+  }
+
+  async listReleasableMcpTokenSecrets(
+    retryableFinishedBefore: Date,
+  ): Promise<{ runId: string; secretRef: string }[]> {
+    const rows = await this.db.run.findMany({
+      where: { mcpTokensSecretId: { not: null }, ...releasableSnapshot(retryableFinishedBefore) },
+      select: { id: true, mcpTokensSecretId: true },
+    });
+    return rows.map((row) => ({ runId: row.id, secretRef: row.mcpTokensSecretId! }));
+  }
+
+  async clearMcpTokensSecret(runId: string, secretRef: string): Promise<void> {
+    await this.db.run.updateMany({
+      where: { id: runId, mcpTokensSecretId: secretRef },
+      data: { mcpTokensSecretId: null },
+    });
+  }
+
+  async listMcpTokensSecretRefs(): Promise<string[]> {
+    const rows = await this.db.run.findMany({
+      where: { mcpTokensSecretId: { not: null } },
+      select: { mcpTokensSecretId: true },
+    });
+    return rows.map((row) => row.mcpTokensSecretId!);
   }
 
   async clearEnvironmentFileSecret(runId: string, secretRef: string): Promise<void> {

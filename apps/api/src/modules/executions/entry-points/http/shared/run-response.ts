@@ -384,6 +384,9 @@ export const runResponseSchema = z
               .boolean()
               .nullable()
               .describe('Whether the server answered in the last step; null when not known yet.'),
+            hasToken: z
+              .boolean()
+              .describe('Whether the server had a token when the Run took it; never the token.'),
           })
           .meta({ id: 'RunMcpServer' }),
       )
@@ -557,7 +560,7 @@ export function toRunResponse(
         | { id: string; kind: 'checkpoint'; text: string }
       )[];
     } | null;
-    mcpServers: readonly { name: string; reachable: boolean | null }[];
+    mcpServers: readonly { name: string; reachable: boolean | null; hasToken: boolean }[];
     sendBack: { used: number; limit: number } | null;
     reviewNotPassed: boolean;
     phases: readonly {
@@ -706,7 +709,11 @@ export function toRunResponse(
             commit: run.workflow.commit,
             items: run.workflow.items.map((item) => ({ ...item })),
           },
-    mcpServers: run.mcpServers.map(({ name, reachable }) => ({ name, reachable })),
+    mcpServers: run.mcpServers.map(({ name, reachable, hasToken }) => ({
+      name,
+      reachable,
+      hasToken,
+    })),
     sendBacks: run.sendBack === null ? null : { ...run.sendBack },
     reviewNotPassed: run.reviewNotPassed,
     phases: run.phases.map((phase) => {

@@ -833,7 +833,9 @@ export class Run {
       // Follow-up works without it.
       (this.claim.environmentFileSupplied &&
         !facts.environmentFileSnapshotKept &&
-        !this.progress.inFollowUp)
+        !this.progress.inFollowUp) ||
+      // The servers are not taken again at this resume, so their tokens must still be there.
+      (this.mcpServers.hasTokens && !facts.mcpTokensSnapshotKept)
     ) {
       throw new RunNotResumableError();
     }
@@ -909,11 +911,12 @@ export class Run {
   }
 
   /**
-   * A retryable Run keeps its snapshot: its retention period has just begun.
+   * Whether the Run's snapshots (its Environment file and its servers' tokens) go now. A
+   * retryable Run keeps them: its retention period has just begun.
    */
-  releasesEnvironmentFileAfterReport(): boolean {
+  releasesSnapshotsAfterReport(): boolean {
     return (
-      this.claim.environmentFileSupplied &&
+      (this.claim.environmentFileSupplied || this.mcpServers.hasTokens) &&
       this.lifecycle.isFinal &&
       !this.lifecycle.keepsEnvironmentFileForRetry
     );
@@ -1288,14 +1291,24 @@ export class Run {
   }
 
   /**
-   * The Project's servers as taken at this claim, kept with the Run. Throws
+   * The Project's servers as taken at this claim, kept with the Run. Their tokens are kept by the
+   * store under `tokensSecretRef`, which a server with a token requires; `null` for none. Throws
    * {@link RunNotHeldError} when the Run is no longer `preparing` or held by this worker.
    */
-  recordMcpServers(workerId: string, servers: readonly { name: string; url: string }[]): void {
+  recordMcpServers(
+    workerId: string,
+    servers: readonly { name: string; url: string; token?: string | null }[],
+    tokensSecretRef: string | null = null,
+  ): void {
     if (this.lifecycle.state !== 'preparing' || !this.claim.isHeldBy(workerId)) {
       throw new RunNotHeldError();
     }
-    this.changeMcpServers(RunMcpServers.taken(servers));
+    const taken = RunMcpServers.taken(servers);
+    if (taken.hasTokens && tokensSecretRef === null) {
+      throw new Error('The tokens of the servers need a reference to be kept by.');
+    }
+    this.changeMcpServers(taken);
+    CHANGES.get(this)!.mcpTokensSecretRef = tokensSecretRef;
   }
 
   /**

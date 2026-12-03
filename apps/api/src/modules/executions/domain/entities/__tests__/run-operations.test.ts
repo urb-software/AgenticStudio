@@ -360,6 +360,7 @@ describe('Run.resumeAfterUsageLimit', () => {
     projectPlaceTaken: false,
     serverPlacesTaken: 0,
     environmentFileSnapshotKept: true,
+    mcpTokensSnapshotKept: true,
   };
   const limited = (overrides: Partial<RestoreData<typeof Run>> = {}) =>
     inState('failed', {
@@ -396,6 +397,21 @@ describe('Run.resumeAfterUsageLimit', () => {
     run.resumeAfterUsageLimit(T1, FREE);
 
     expect(run.lifecycle.state).toBe('queued');
+  });
+
+  it('refuses a Run whose servers had a token that is gone, also inside a Follow-up', () => {
+    const gone = { ...FREE, mcpTokensSnapshotKept: false };
+    const withToken = [
+      { name: 'docs', url: 'https://docs.example.com/mcp', reachable: null, hasToken: true },
+    ];
+    const first = limited({ mcpServers: withToken });
+    const inFollowUp = limited({ mcpServers: withToken, followUpCount: 1 });
+
+    expect(() => first.resumeAfterUsageLimit(T1, gone)).toThrow(RunNotResumableError);
+    expect(() => inFollowUp.resumeAfterUsageLimit(T1, gone)).toThrow(RunNotResumableError);
+    noChanges(first);
+    limited().resumeAfterUsageLimit(T1, gone);
+    limited({ mcpServers: withToken }).resumeAfterUsageLimit(T1, FREE);
   });
 
   it('refuses a Run whose Environment file snapshot is gone, unless it is in a Follow-up', () => {

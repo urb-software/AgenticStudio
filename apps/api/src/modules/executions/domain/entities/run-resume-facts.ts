@@ -8,4 +8,6 @@ export interface ResumeFacts {
   serverPlacesTaken: number;
   /** The Run's Environment file snapshot (its secret) still exists. */
   environmentFileSnapshotKept: boolean;
+  /** The Run's snapshot of its servers' tokens (its secret) still exists. */
+  mcpTokensSnapshotKept: boolean;
 }

@@ -50,7 +50,8 @@ function sizeText(bytes: number): string {
 /**
  * Checks a server over MCP's streamable HTTP: `initialize`, `initialized`, then `tools/list`.
  * No redirect is followed, one time limit covers it all, answers are size-limited, and the
- * outcome holds only Studio's own wording and tool names and descriptions.
+ * outcome holds only Studio's own wording and tool names and descriptions. A token is sent as
+ * a bearer token on every request to the address, which is never followed elsewhere.
  */
 export class StreamableHttpConnectionChecker implements McpConnectionChecker {
   private readonly settings: ConnectionCheckerSettings;
@@ -59,7 +60,7 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
   }
 
-  async check(url: string): Promise<ConnectionOutcome> {
+  async check(url: string, token?: string): Promise<ConnectionOutcome> {
     const controller = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {
@@ -71,7 +72,7 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
     let session: Record<string, string> | null = null;
     try {
       return await Promise.race([
-        this.run(url, controller.signal, (headers) => (session = headers)),
+        this.run(url, token, controller.signal, (headers) => (session = headers)),
         deadline,
       ]);
     } catch (error) {
@@ -96,10 +97,13 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
 
   private async run(
     url: string,
+    token: string | undefined,
     signal: AbortSignal,
     onSession: (headers: Record<string, string>) => void,
   ): Promise<ConnectionOutcome> {
-    const initialized = await this.request(url, signal, {}, 1, 'initialize', {
+    const auth: Record<string, string> =
+      token === undefined ? {} : { authorization: `Bearer ${token}` };
+    const initialized = await this.request(url, signal, auth, 1, 'initialize', {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
       clientInfo: { name: 'agentic-studio', version: '0' },
@@ -109,6 +113,7 @@ export class StreamableHttpConnectionChecker implements McpConnectionChecker {
       sessionId !== null && HEADER_VALUE.test(sessionId) ? { 'mcp-session-id': sessionId } : {};
     const negotiated = isRecord(initialized.answer) ? initialized.answer.protocolVersion : null;
     const headers = {
+      ...auth,
       ...session,
       'mcp-protocol-version':
         typeof negotiated === 'string' && HEADER_VALUE.test(negotiated)

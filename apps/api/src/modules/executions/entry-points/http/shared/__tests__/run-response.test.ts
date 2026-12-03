@@ -47,7 +47,7 @@ const run = {
     skills: [] as string[],
   },
   workflow: null,
-  mcpServers: [] as { name: string; reachable: boolean | null }[],
+  mcpServers: [] as { name: string; reachable: boolean | null; hasToken: boolean }[],
   sendBack: null as { used: number; limit: number } | null,
   reviewNotPassed: false,
   phases: [
@@ -927,8 +927,8 @@ describe('Run response: Run steps', () => {
 
 describe('the MCP servers of a Run in the answer', () => {
   const servers = [
-    { name: 'docs', reachable: true },
-    { name: 'wiki', reachable: null },
+    { name: 'docs', reachable: true, hasToken: true },
+    { name: 'wiki', reachable: null, hasToken: false },
   ];
 
   it('shows the servers by name with what is known of them in a single-Run answer', () => {
@@ -940,6 +940,17 @@ describe('the MCP servers of a Run in the answer', () => {
 
     expect(answer.mcpServers).toEqual([]);
     expect(JSON.stringify(toRunResponse({ ...run, mcpServers: servers }))).not.toContain('https');
+  });
+
+  it('says which servers had a token, and holds no token and no reference to one', () => {
+    const answer = toRunResponse({
+      ...run,
+      mcpServers: servers.map((server) => ({ ...server, token: 'fake-token-1' })),
+    });
+
+    expect(answer.mcpServers?.map((server) => server.hasToken)).toEqual([true, false]);
+    expect(JSON.stringify(answer)).not.toContain('fake-token-1');
+    expect(answer.mcpServers?.[0]).toEqual({ name: 'docs', reachable: true, hasToken: true });
   });
 
   it('leaves them out of a list item', () => {

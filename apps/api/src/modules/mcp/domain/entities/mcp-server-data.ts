@@ -6,5 +6,7 @@ export interface McpServerData {
   readonly name: string;
   readonly url: string;
   readonly lastCheck: ConnectionCheckData | null;
+  /** The secret store's reference to the server's token; `null` for a server without one. */
+  readonly tokenRef: string | null;
   readonly createdAt: Date;
 }

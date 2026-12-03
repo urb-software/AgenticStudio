@@ -6,6 +6,9 @@ export type ConnectionOutcome =
 
 /** Contacts a server from Studio; its adapter is the only code that connects to one. */
 export interface McpConnectionChecker {
-  /** Never throws for a server that does not answer; that is a failed outcome. */
-  check(url: string): Promise<ConnectionOutcome>;
+  /**
+   * Never throws for a server that does not answer; that is a failed outcome. A `token` is sent
+   * as a bearer token and never appears in the outcome.
+   */
+  check(url: string, token?: string): Promise<ConnectionOutcome>;
 }

@@ -8,7 +8,7 @@ import {
 import { createHash, createSecretKey, randomBytes, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
 import { problemDetailsSchema } from '../platform/http/problem-details.js';
 import {
@@ -3132,6 +3132,105 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         reason: 'provider_unavailable',
         openUntil: expect.any(String),
       });
+    });
+  });
+
+  describe('the token of an MCP server', () => {
+    const asOperator = (call: request.Test) => call.set({ Origin: STUDIO_ORIGIN, Cookie: cookie });
+    const secretRows = async (id: string) =>
+      (
+        await db().$queryRaw<
+          { id: string }[]
+        >`SELECT id::text AS id FROM secrets WHERE id = ${id}::uuid`
+      ).length;
+
+    afterEach(async () => {
+      await db().$executeRaw`TRUNCATE TABLE mcp_servers CASCADE`;
+    });
+
+    async function projectWithTokenServer() {
+      const project = await readyProject('Tokens');
+      const added = await asOperator(http().post('/api/mcp/servers')).send({
+        name: 'docs',
+        url: 'https://docs.example.test/mcp',
+        token: 'fake-token-1',
+      });
+      expect(added.status).toBe(201);
+      const set = await asOperator(http().put(`/api/projects/${project.id}/mcp-servers`)).send({
+        serverIds: [added.body.id],
+      });
+      expect(set.status).toBe(200);
+      return project;
+    }
+
+    it('goes to the claiming worker only, and every answer to an operator says only that there was one', async () => {
+      const project = await projectWithTokenServer();
+      const run = await queuedRun(project.id);
+
+      const unauthenticated = await claim().set('Authorization', 'Bearer wrong');
+      expect(unauthenticated.status).toBe(401);
+      expect(JSON.stringify(unauthenticated.body)).not.toContain('fake-token-1');
+      const claimed = await claim();
+
+      expect(claimed.status).toBe(200);
+      expect(claimed.body.mcpServers).toEqual([
+        { name: 'docs', url: 'https://docs.example.test/mcp', token: 'fake-token-1' },
+      ]);
+      const shown = await getRun(run.id);
+      expect(shown.body.mcpServers).toEqual([{ name: 'docs', reachable: null, hasToken: true }]);
+      expect(JSON.stringify(shown.body)).not.toContain('fake-token-1');
+      const listed = await http().get('/api/runs').set('Cookie', cookie);
+      expect(JSON.stringify(listed.body)).not.toContain('fake-token-1');
+      const [row] = await db().$queryRaw<{ ref: string | null; servers: unknown }[]>`
+        SELECT mcp_tokens_secret_id::text AS ref, mcp_servers AS servers FROM runs
+        WHERE id = ${run.id}::uuid`;
+      expect(row?.ref).toMatch(UUID);
+      expect(JSON.stringify(row?.servers)).not.toContain('fake-token-1');
+    });
+
+    it("keeps a working Run's token when the server's token is replaced or the server removed", async () => {
+      const project = await projectWithTokenServer();
+      const run = await queuedRun(project.id);
+      await claim();
+      const [server] = await db().$queryRaw<
+        { id: string }[]
+      >`SELECT id::text AS id FROM mcp_servers`;
+      const replaced = await asOperator(http().patch(`/api/mcp/servers/${server!.id}`)).send({
+        token: 'fake-token-2',
+      });
+      expect(replaced.status).toBe(200);
+      expect(replaced.body.hasToken).toBe(true);
+      expect(JSON.stringify(replaced.body)).not.toContain('fake-token');
+
+      await asOperator(http().delete(`/api/mcp/servers/${server!.id}`));
+
+      const [row] = await db().$queryRaw<{ ref: string | null }[]>`
+        SELECT mcp_tokens_secret_id::text AS ref FROM runs WHERE id = ${run.id}::uuid`;
+      expect(await secretRows(row!.ref!)).toBe(1);
+      expect((await getRun(run.id)).body.mcpServers).toEqual([
+        { name: 'docs', reachable: null, hasToken: true },
+      ]);
+    });
+
+    it("deletes the Run's copy when the Run ends", async () => {
+      const project = await projectWithTokenServer();
+      const run = await queuedRun(project.id);
+      await claim();
+      const [before] = await db().$queryRaw<{ ref: string }[]>`
+        SELECT mcp_tokens_secret_id::text AS ref FROM runs WHERE id = ${run.id}::uuid`;
+      expect(await secretRows(before!.ref)).toBe(1);
+      expect((await report(run.id, { state: 'running' })).status).toBe(204);
+
+      const ended = await report(run.id, {
+        state: 'failed',
+        failure: { code: 'agent_failed', detail: 'The agent exited with code 1.' },
+      });
+
+      expect(ended.status).toBe(204);
+      expect(await secretRows(before!.ref)).toBe(0);
+      const [after] = await db().$queryRaw<{ ref: string | null }[]>`
+        SELECT mcp_tokens_secret_id::text AS ref FROM runs WHERE id = ${run.id}::uuid`;
+      expect(after?.ref).toBeNull();
     });
   });
 });

@@ -13,7 +13,8 @@ import { RUN_DIFF_REPOSITORY } from './domain/repositories/run-diff-repository.j
 import { PREPARED_FOLLOW_UP_REPOSITORY } from './domain/repositories/prepared-follow-up-repository.js';
 import { REVIEW_COMMENT_REPOSITORY } from './domain/repositories/review-comment-repository.js';
 import { RUN_LOOKUP_REPOSITORY } from './domain/repositories/run-lookup-repository.js';
-import { RUN_REPOSITORY } from './domain/repositories/run-repository.js';
+import { RUN_REPOSITORY, type RunRepository } from './domain/repositories/run-repository.js';
+import { SECRET_STORE, type SecretStore } from '../../platform/secrets/index.js';
 import { RUN_MERGE_REVIEW_REPOSITORY } from './domain/repositories/run-merge-review-repository.js';
 import { GetMergeReviewEndpoint } from './entry-points/http/operator/get-merge-review/endpoint.js';
 import { GetMergeReviewHandler } from './application/features/get-merge-review/handler.js';
@@ -123,7 +124,9 @@ import { StreamRunEventsHandler } from './application/features/stream-run-events
 import { LogStreamSlots } from './application/features/stream-run-events/log-stream-slots.js';
 import { StreamSession } from './application/features/stream-run-events/stream-session.js';
 import { SweepLostWorkersHandler } from './application/features/sweep-lost-workers/handler.js';
+import { CombinedRunSecretValues } from './infrastructure/adapters/combined-run-secret-values.js';
 import { EnvironmentFileSecretValues } from './infrastructure/adapters/environment-file-secret-values.js';
+import { McpTokenSecretValues } from './infrastructure/adapters/mcp-token-secret-values.js';
 import { SecretStoreEnvironmentFileSnapshots } from './infrastructure/adapters/environment-file-snapshots.js';
 import {
   ENVIRONMENT_FILE_SNAPSHOTS,
@@ -262,7 +265,15 @@ export class ExecutionsModule {
         { provide: OPERATOR_SESSIONS, useClass: PlatformOperatorSessions },
         options.secretValues
           ? { provide: RUN_SECRET_VALUES, useValue: options.secretValues }
-          : { provide: RUN_SECRET_VALUES, useClass: EnvironmentFileSecretValues },
+          : {
+              provide: RUN_SECRET_VALUES,
+              useFactory: (runs: RunRepository, secrets: SecretStore) =>
+                new CombinedRunSecretValues([
+                  new EnvironmentFileSecretValues(runs, secrets),
+                  new McpTokenSecretValues(runs, secrets),
+                ]),
+              inject: [RUN_REPOSITORY, SECRET_STORE],
+            },
         {
           provide: RUN_LOG_SETTINGS,
           useFactory: (config: AppConfig): RunLogSettings => ({

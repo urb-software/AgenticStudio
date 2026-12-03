@@ -53,6 +53,7 @@ import type {
 type StoredRun = Omit<RestoreData<typeof Run>, 'messages'> & {
   messages: RunMessage[];
   environmentFileSecret: string | null;
+  mcpTokensSecret: string | null;
 };
 
 /** The count of a Run against the limit does not depend on the settings. */
@@ -178,6 +179,7 @@ export class InMemoryRunRepository implements RunRepository {
       environmentFileSupplied: false,
       environmentFilePath: null,
       environmentFileSecret: null,
+      mcpTokensSecret: null,
       lastClaimedBy: null,
       stepCount: 0,
       followUpCount: 0,
@@ -353,6 +355,7 @@ export class InMemoryRunRepository implements RunRepository {
         projectPlaceTaken: others.some((other) => other.projectId === stored.projectId),
         serverPlacesTaken: others.length,
         environmentFileSnapshotKept: stored.environmentFileSecret !== null,
+        mcpTokensSnapshotKept: stored.mcpTokensSecret !== null,
       });
     });
   }
@@ -411,6 +414,9 @@ export class InMemoryRunRepository implements RunRepository {
     }
     if (changes.environmentFileSecretRef !== undefined) {
       stored.environmentFileSecret = changes.environmentFileSecretRef;
+    }
+    if (changes.mcpTokensSecretRef !== undefined) {
+      stored.mcpTokensSecret = changes.mcpTokensSecretRef;
     }
     stored.messages.push(...structuredClone(changes.messages));
   }
@@ -787,6 +793,39 @@ export class InMemoryRunRepository implements RunRepository {
     );
   }
 
+  findMcpTokensSecret(runId: string): Promise<string | null> {
+    return Promise.resolve(
+      this.runs.find((candidate) => candidate.id === runId)?.mcpTokensSecret ?? null,
+    );
+  }
+
+  listReleasableMcpTokenSecrets(
+    retryableFinishedBefore: Date,
+  ): Promise<{ runId: string; secretRef: string }[]> {
+    const rule = EnvironmentFileSnapshotRule.finishedBefore(retryableFinishedBefore);
+    return Promise.resolve(
+      this.runs
+        .filter(
+          (run) =>
+            run.mcpTokensSecret !== null &&
+            rule.releasable(Run.restore(this.data(run)).snapshotFacts()),
+        )
+        .map((run) => ({ runId: run.id, secretRef: run.mcpTokensSecret! })),
+    );
+  }
+
+  clearMcpTokensSecret(runId: string, secretRef: string): Promise<void> {
+    const run = this.runs.find((candidate) => candidate.id === runId);
+    if (run?.mcpTokensSecret === secretRef) run.mcpTokensSecret = null;
+    return Promise.resolve();
+  }
+
+  listMcpTokensSecretRefs(): Promise<string[]> {
+    return Promise.resolve(
+      this.runs.flatMap((run) => (run.mcpTokensSecret ? [run.mcpTokensSecret] : [])),
+    );
+  }
+
   listDueForDailyRefresh(attemptedBefore: Date, limit: number): Promise<string[]> {
     const rule = PullRequestRefreshRule.staleSince(attemptedBefore);
     return Promise.resolve(
@@ -809,8 +848,9 @@ export class InMemoryRunRepository implements RunRepository {
   }
 
   private data(run: StoredRun): RestoreData<typeof Run> {
-    const { environmentFileSecret, ...rest } = run;
+    const { environmentFileSecret, mcpTokensSecret, ...rest } = run;
     void environmentFileSecret;
+    void mcpTokensSecret;
     return structuredClone(rest);
   }
 }

@@ -165,6 +165,7 @@ describe('a Follow-up to a finished Workflow Run', () => {
       projectPlaceTaken: false,
       serverPlacesTaken: 0,
       environmentFileSnapshotKept: true,
+      mcpTokensSnapshotKept: true,
     });
     run.claimBy(WORKER, AT);
     run.reportState(WORKER, { state: 'running', failure: null }, AT);
@@ -276,6 +277,7 @@ describe('the part and the round of a Run step after a Follow-up', () => {
       projectPlaceTaken: false,
       serverPlacesTaken: 0,
       environmentFileSnapshotKept: true,
+      mcpTokensSnapshotKept: true,
     });
     run.claimBy(WORKER, AT);
     run.reportState(WORKER, { state: 'running', failure: null }, AT);

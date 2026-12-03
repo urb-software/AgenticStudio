@@ -17,6 +17,9 @@ import { isMcpServerId } from '../../domain/value-objects/mcp-server-id.js';
 /** One transaction-scoped advisory lock serialises the adds, so the count and the insert agree. */
 const ADD_LOCK = 'studio.mcp.add';
 
+/** Prisma's code for a delete or update of a row that does not exist. */
+const NOT_FOUND = 'P2025';
+
 type Row = Prisma.McpServerGetPayload<Record<string, never>>;
 
 function toolsOf(value: Prisma.JsonValue | null): { name: string; description: string }[] {
@@ -46,6 +49,7 @@ function toServer(row: Row): McpServer {
             tools: toolsOf(row.lastCheckTools),
           }
         : null,
+    tokenRef: row.tokenSecretId,
     createdAt: row.createdAt,
   };
   return McpServer.restore(data);
@@ -57,6 +61,7 @@ function columnsOf(server: McpServer) {
   return {
     name: server.name.value,
     url: server.url.value,
+    tokenSecretId: server.tokenRef,
     lastCheckAt: check?.at ?? null,
     lastCheckOk: check?.ok ?? null,
     lastCheckReason: check?.reason ?? null,
@@ -123,9 +128,15 @@ export class PrismaMcpServerRepository implements McpServerRepository {
     }
   }
 
-  async remove(id: string): Promise<boolean> {
-    if (!isMcpServerId(id)) return false;
-    const { count } = await this.db.mcpServer.deleteMany({ where: { id } });
-    return count > 0;
+  async remove(id: string): Promise<McpServer | null> {
+    if (!isMcpServerId(id)) return null;
+    try {
+      return toServer(await this.db.mcpServer.delete({ where: { id } }));
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === NOT_FOUND) {
+        return null;
+      }
+      throw error;
+    }
   }
 }

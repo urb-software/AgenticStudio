@@ -17,6 +17,41 @@ describe('RunMcpServers', () => {
     expect(RunMcpServers.none().forClaim()).toEqual([]);
   });
 
+  describe('tokens', () => {
+    const WITH_TOKEN = { ...DOCS, token: 'fake-token-1' };
+
+    it('notes which servers had a token and holds none of them', () => {
+      const taken = RunMcpServers.taken([WIKI, WITH_TOKEN, { ...WIKI, name: 'zed', token: null }]);
+
+      expect(taken.toData()).toEqual([
+        { ...DOCS, reachable: null, hasToken: true },
+        { ...WIKI, reachable: null },
+        { ...WIKI, name: 'zed', reachable: null },
+      ]);
+      expect(JSON.stringify(taken.toData())).not.toContain('fake-token-1');
+      expect(taken.hasTokens).toBe(true);
+      expect(RunMcpServers.taken([WIKI]).hasTokens).toBe(false);
+      expect(RunMcpServers.none().hasTokens).toBe(false);
+    });
+
+    it('never hands the claim a token, only name and address', () => {
+      expect(RunMcpServers.taken([WITH_TOKEN]).forClaim()).toEqual([DOCS]);
+    });
+
+    it('keeps the note through a reported status and a restore', () => {
+      const reported = RunMcpServers.taken([WITH_TOKEN]).withStatuses([
+        { name: 'docs', status: 'connected' },
+      ]);
+
+      expect(reported.toData()).toEqual([{ ...DOCS, reachable: true, hasToken: true }]);
+      expect(RunMcpServers.restore(reported.toData()).hasTokens).toBe(true);
+    });
+
+    it('treats a server recorded before tokens existed as one without a token', () => {
+      expect(RunMcpServers.restore([{ ...DOCS, reachable: null }]).hasTokens).toBe(false);
+    });
+  });
+
   it('keeps what a step reported: connected answers, failed ones do not, the rest say nothing', () => {
     const taken = RunMcpServers.taken([DOCS, WIKI, { name: 'zed', url: 'https://z.example.com/' }]);
 

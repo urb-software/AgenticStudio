@@ -703,21 +703,43 @@ describe('the removal of a Working copy the agent worker reports', () => {
   });
 });
 
-describe('releasing the Environment file snapshot after a report', () => {
+describe('releasing the snapshots after a report', () => {
   const supplied = { environmentFileSupplied: true, environmentFilePath: '.env' };
   const failedWith = (code: 'delivery_failed' | 'usage_limit' | 'agent_failed') =>
     inState('failed', { ...supplied, failure: { code, detail: 'x' } });
 
   it('releases a final Run that cannot be retried', () => {
-    expect(inState('succeeded', supplied).releasesEnvironmentFileAfterReport()).toBe(true);
-    expect(failedWith('agent_failed').releasesEnvironmentFileAfterReport()).toBe(true);
+    expect(inState('succeeded', supplied).releasesSnapshotsAfterReport()).toBe(true);
+    expect(failedWith('agent_failed').releasesSnapshotsAfterReport()).toBe(true);
   });
 
   it('keeps the snapshot of a retryable Run, a Run still going and a Run without one', () => {
-    expect(failedWith('delivery_failed').releasesEnvironmentFileAfterReport()).toBe(false);
-    expect(failedWith('usage_limit').releasesEnvironmentFileAfterReport()).toBe(false);
-    expect(inState('running', supplied).releasesEnvironmentFileAfterReport()).toBe(false);
-    expect(inState('succeeded').releasesEnvironmentFileAfterReport()).toBe(false);
+    expect(failedWith('delivery_failed').releasesSnapshotsAfterReport()).toBe(false);
+    expect(failedWith('usage_limit').releasesSnapshotsAfterReport()).toBe(false);
+    expect(inState('running', supplied).releasesSnapshotsAfterReport()).toBe(false);
+    expect(inState('succeeded').releasesSnapshotsAfterReport()).toBe(false);
+  });
+
+  describe('of the tokens of the servers', () => {
+    const tokened = {
+      mcpServers: [
+        { name: 'docs', url: 'https://docs.example.com/mcp', reachable: null, hasToken: true },
+      ],
+    };
+
+    it('releases a final Run with a token and no Environment file', () => {
+      expect(inState('succeeded', tokened).releasesSnapshotsAfterReport()).toBe(true);
+    });
+
+    it('keeps them for a retryable Run and a Run still going', () => {
+      expect(
+        inState('failed', {
+          ...tokened,
+          failure: { code: 'usage_limit', detail: 'x' },
+        }).releasesSnapshotsAfterReport(),
+      ).toBe(false);
+      expect(inState('running', tokened).releasesSnapshotsAfterReport()).toBe(false);
+    });
   });
 });
 
@@ -782,6 +804,30 @@ describe('the MCP servers the claim gives a Run', () => {
 
     expect(run.mcpServers.forClaim()).toEqual([]);
     expect(run.pendingChanges().fields.mcpServers).toEqual([]);
+  });
+
+  it('records the reference to the tokens with the servers, and notes which servers have one', () => {
+    const run = inState('preparing');
+
+    run.recordMcpServers(WORKER, [{ ...docs, token: 'fake-token-1' }], 'secret-ref-1');
+
+    expect(run.mcpServers.toData()).toEqual([{ ...docs, reachable: null, hasToken: true }]);
+    expect(run.pendingChanges().mcpTokensSecretRef).toBe('secret-ref-1');
+    expect(JSON.stringify(run.pendingChanges())).not.toContain('fake-token-1');
+  });
+
+  it('clears the reference when the servers it records have no token', () => {
+    const run = inState('preparing');
+
+    run.recordMcpServers(WORKER, [docs]);
+
+    expect(run.pendingChanges().mcpTokensSecretRef).toBeNull();
+  });
+
+  it('refuses servers with a token and no reference to keep it by', () => {
+    expect(() =>
+      inState('preparing').recordMcpServers(WORKER, [{ ...docs, token: 'fake-token-1' }]),
+    ).toThrow();
   });
 
   it.each(['queued', 'running', 'succeeded'] as const)('refuses a %s Run', (state) => {

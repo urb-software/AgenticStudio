@@ -4564,7 +4564,7 @@
         ]
       },
       "post": {
-        "description": "Registers an MCP server by name and https address. It is not contacted: use the check.",
+        "description": "Registers an MCP server by name and https address, with an optional token kept in the secret store. It is not contacted: use the check.",
         "operationId": "createMcpServer",
         "parameters": [],
         "requestBody": {
@@ -4617,7 +4617,7 @@
     },
     "/api/mcp/servers/{id}": {
       "patch": {
-        "description": "Changes the name and/or the address; a new address clears the last check.",
+        "description": "Changes the name, the address and/or the token; a new address or token clears the last check.",
         "operationId": "updateMcpServer",
         "parameters": [
           {
@@ -7745,11 +7745,16 @@
               "boolean",
               "null"
             ]
+          },
+          "hasToken": {
+            "type": "boolean",
+            "description": "Whether the server had a token when the Run took it; never the token."
           }
         },
         "required": [
           "name",
-          "reachable"
+          "reachable",
+          "hasToken"
         ],
         "additionalProperties": false
       },
@@ -11334,14 +11339,19 @@
                 "type": "null"
               }
             ],
-            "description": "The last connection check; null when none ran, or the address changed since."
+            "description": "The last connection check; null when none ran, or the address or the token changed since."
+          },
+          "hasToken": {
+            "type": "boolean",
+            "description": "Whether a token is kept for the server; it is never returned."
           }
         },
         "required": [
           "id",
           "name",
           "url",
-          "lastCheck"
+          "lastCheck",
+          "hasToken"
         ],
         "additionalProperties": false
       },
@@ -11420,6 +11430,11 @@
             "minLength": 1,
             "maxLength": 2048,
             "description": "An absolute https address without user name, password or fragment."
+          },
+          "token": {
+            "description": "Write only: kept in the secret store and never returned. 1 to 4096 printable ASCII characters without spaces and without \"${\". An agent in a Run can read it.",
+            "type": "string",
+            "maxLength": 8192
           }
         },
         "required": [
@@ -11441,6 +11456,18 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048
+          },
+          "token": {
+            "description": "Write only. A string replaces the token, null removes it, absent leaves it as it is; a changed token clears the last check. Never returned.",
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8192
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false

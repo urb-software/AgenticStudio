@@ -525,4 +525,95 @@ describe('StreamableHttpConnectionChecker', () => {
       reason,
     });
   });
+
+  describe('with a token', () => {
+    const TOKEN = 'fake-token-1';
+
+    it('sends it as a bearer token on every request, also the one that ends the session', async () => {
+      respond = wellBehaved({ '': { tools: [{ name: 'a', description: '' }] } }, { session: 's1' });
+
+      const outcome = await checker().check(ADDRESS, TOKEN);
+      await vi.waitFor(() => expect(seen.some((entry) => entry.method === 'DELETE')).toBe(true));
+
+      expect(outcome).toMatchObject({ ok: true });
+      expect(seen.length).toBeGreaterThanOrEqual(4);
+      for (const entry of seen) {
+        expect(entry.headers.authorization).toBe(`Bearer ${TOKEN}`);
+      }
+    });
+
+    it('sends no Authorization header without one', async () => {
+      respond = wellBehaved({ '': { tools: [] } });
+
+      await checker().check(ADDRESS);
+
+      for (const entry of seen) expect(entry.headers.authorization).toBeUndefined();
+    });
+
+    it('never puts it in the reason when the server echoes it in an error body', async () => {
+      respond = (request, response) =>
+        void response
+          .writeHead(401)
+          .end(`invalid credential ${request.headers.authorization ?? ''}`);
+
+      const outcome = await checker().check(ADDRESS, TOKEN);
+
+      expect(outcome).toEqual({ ok: false, reason: 'The server answered HTTP 401.' });
+      expect(JSON.stringify(outcome)).not.toContain(TOKEN);
+    });
+
+    it('never puts it in the reason when the server redirects to an address that holds it', async () => {
+      respond = (request, response) =>
+        void response
+          .writeHead(302, {
+            location: `https://login.example.net/?token=${request.headers.authorization?.slice(7)}`,
+          })
+          .end();
+
+      const outcome = await checker().check(ADDRESS, TOKEN);
+
+      expect(outcome).toEqual({ ok: false, reason: expect.stringMatching(/redirect/i) });
+      expect(JSON.stringify(outcome)).not.toContain(TOKEN);
+    });
+
+    it('never puts it in the reason when the server echoes it in a JSON-RPC error', async () => {
+      respond = (request, response) =>
+        json(response, {
+          jsonrpc: '2.0',
+          id: 1,
+          error: { code: -32001, message: `bad ${request.headers.authorization}` },
+        });
+
+      const outcome = await checker().check(ADDRESS, TOKEN);
+
+      expect(JSON.stringify(outcome)).not.toContain(TOKEN);
+    });
+
+    it('never puts it in the reason when the fetch itself fails with a message holding it', async () => {
+      const failing = (() =>
+        Promise.reject(new TypeError(`fetch failed: Bearer ${TOKEN}`))) as unknown as typeof fetch;
+
+      const outcome = await new StreamableHttpConnectionChecker({ fetch: failing }).check(
+        ADDRESS,
+        TOKEN,
+      );
+
+      expect(outcome.ok).toBe(false);
+      expect(JSON.stringify(outcome)).not.toContain(TOKEN);
+    });
+
+    it('does not send it to another host when the server redirects there', async () => {
+      const reached: string[] = [];
+      respond = (_request, response) =>
+        void response.writeHead(307, { location: 'https://other.example.net/mcp' }).end();
+      const spying = ((input: string | URL | Request, init?: RequestInit) => {
+        reached.push(String(input));
+        return rewriting()(input, init);
+      }) as typeof fetch;
+
+      await new StreamableHttpConnectionChecker({ fetch: spying }).check(ADDRESS, TOKEN);
+
+      expect(reached).toEqual([ADDRESS]);
+    });
+  });
 });

@@ -34,7 +34,28 @@ describe('ListServersHandler', () => {
       name: 'alpha',
       url: 'https://alpha.example.com/mcp',
       lastCheck: null,
+      hasToken: false,
       createdAt: NOW,
     });
+  });
+
+  it('says which servers have a token, and never holds the reference or the token', async () => {
+    const repository = new InMemoryMcpServerRepository();
+    repository.servers.set(
+      'a',
+      McpServer.create(
+        'a',
+        McpServerName.of('alpha'),
+        McpServerUrl.of('https://alpha.example.com/mcp'),
+        NOW,
+        '5b4d0e3a-6f7c-4d8e-9f9a-0b1c2d3e4f5a',
+      ),
+    );
+    repository.servers.set('b', server('b', 'zeta'));
+
+    const listed = await new ListServersHandler(repository).execute();
+
+    expect(listed.map((item) => item.hasToken)).toEqual([true, false]);
+    expect(JSON.stringify(listed)).not.toContain('5b4d0e3a');
   });
 });

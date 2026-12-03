@@ -15,8 +15,11 @@ const STORED: RestoreData<typeof McpServer> = {
   name: 'docs',
   url: 'https://mcp.example.com/mcp',
   lastCheck: { at: NOW, ok: true, reason: null, tools: [{ name: 'search', description: 'Find' }] },
+  tokenRef: null,
   createdAt: NOW,
 };
+const TOKEN_REF = '5b4d0e3a-6f7c-4d8e-9f9a-0b1c2d3e4f5a';
+const OTHER_TOKEN_REF = '6c5e1f4b-7a8d-4e9f-8a0b-1c2d3e4f5a6b';
 
 describe('McpServer', () => {
   it('is created without a check', () => {
@@ -76,5 +79,63 @@ describe('McpServer', () => {
     const checked = server.withCheck(check, url('https://old.example.com/mcp'));
 
     expect(checked.lastCheck).toBeNull();
+  });
+
+  describe('its token', () => {
+    it('has none unless created or restored with a reference', () => {
+      const bare = McpServer.create(ID, McpServerName.of('docs'), url(STORED.url), NOW);
+      const keeping = McpServer.create(
+        ID,
+        McpServerName.of('docs'),
+        url(STORED.url),
+        NOW,
+        TOKEN_REF,
+      );
+
+      expect(bare.hasToken).toBe(false);
+      expect(bare.tokenRef).toBeNull();
+      expect(keeping.hasToken).toBe(true);
+      expect(McpServer.restore({ ...STORED, tokenRef: TOKEN_REF }).tokenRef).toBe(TOKEN_REF);
+    });
+
+    it('keeps its token when only the name changes', () => {
+      const server = McpServer.restore({ ...STORED, tokenRef: TOKEN_REF });
+
+      expect(server.edited({ name: McpServerName.of('manuals') }).tokenRef).toBe(TOKEN_REF);
+    });
+
+    it('takes another token and clears the last check, which was made with the other', () => {
+      const edited = McpServer.restore({ ...STORED, tokenRef: TOKEN_REF }).edited({
+        tokenRef: OTHER_TOKEN_REF,
+      });
+
+      expect(edited.tokenRef).toBe(OTHER_TOKEN_REF);
+      expect(edited.lastCheck).toBeNull();
+    });
+
+    it('loses its token when it is edited with none, and clears the last check', () => {
+      const edited = McpServer.restore({ ...STORED, tokenRef: TOKEN_REF }).edited({
+        tokenRef: null,
+      });
+
+      expect(edited.hasToken).toBe(false);
+      expect(edited.lastCheck).toBeNull();
+    });
+
+    it('keeps the last check when the same token is given again', () => {
+      const edited = McpServer.restore({ ...STORED, tokenRef: TOKEN_REF }).edited({
+        tokenRef: TOKEN_REF,
+      });
+
+      expect(edited.lastCheck).not.toBeNull();
+    });
+
+    it('keeps its token when a check is recorded', () => {
+      const server = McpServer.restore({ ...STORED, tokenRef: TOKEN_REF, lastCheck: null });
+
+      const checked = server.withCheck(ConnectionCheck.answered(LATER, []), url(STORED.url));
+
+      expect(checked.tokenRef).toBe(TOKEN_REF);
+    });
   });
 });

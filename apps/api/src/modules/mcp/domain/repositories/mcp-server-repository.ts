@@ -24,6 +24,6 @@ export interface McpServerRepository {
    */
   update(id: string, change: (server: McpServer) => McpServer): Promise<McpServer | null>;
 
-  /** Deletes the server; `false` when it did not exist. */
-  remove(id: string): Promise<boolean>;
+  /** Deletes the server and returns it as it was; `null` when it did not exist. */
+  remove(id: string): Promise<McpServer | null>;
 }

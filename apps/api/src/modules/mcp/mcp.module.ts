@@ -1,5 +1,8 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { DatabaseModule } from '../../platform/database/database.module.js';
+import { SecretsModule } from '../../platform/secrets/secrets.module.js';
+import { ServerTokens } from './application/server-tokens.js';
+import { TakeRunServersHandler } from './application/features/take-run-servers/handler.js';
 import { AddServerHandler } from './application/features/add-server/handler.js';
 import { CheckServerHandler } from './application/features/check-server/handler.js';
 import { ListServersHandler } from './application/features/list-servers/handler.js';
@@ -35,7 +38,7 @@ export class McpModule {
   static register(projects: DynamicModule): DynamicModule {
     return {
       module: McpModule,
-      imports: [DatabaseModule, projects],
+      imports: [DatabaseModule, SecretsModule, projects],
       controllers: [
         ListServersEndpoint,
         AddServerEndpoint,
@@ -53,6 +56,8 @@ export class McpModule {
         CheckServerHandler,
         GetProjectServersHandler,
         SetProjectServersHandler,
+        TakeRunServersHandler,
+        ServerTokens,
         { provide: PROJECT_MCP_SERVERS, useClass: HandlerProjectMcpServers },
         {
           provide: PROJECT_MCP_SERVERS_REPOSITORY,
