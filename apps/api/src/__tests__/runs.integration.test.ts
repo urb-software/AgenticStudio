@@ -287,6 +287,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         stepBudget: _stepBudget,
         workflow: _workflow,
         sendBacks: _sendBacks,
+        mcpServers: _mcpServers,
         followUp: _followUp,
         merge: _merge,
         integrationBranch: _integrationBranch,
@@ -297,6 +298,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
       void _stepBudget;
       void _workflow;
       void _sendBacks;
+      void _mcpServers;
       void _messages;
       void _followUp;
       void _merge;
