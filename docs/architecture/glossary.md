@@ -262,6 +262,20 @@ _Avoid_: Preview account, controller user
 The secret that protects every Preview at the reverse proxy. It is not Studio's login and is kept outside Git.
 _Avoid_: Preview token
 
+### `mcp`
+
+**MCP server**:
+A remote tool server, reached over HTTPS, that the operator registers once in Studio with a name, an address and optionally a token. Its tools are offered to the agents of the Projects it is switched on for. A server declared in a repository, in an agent's home or in a definition file is not an MCP server of Studio and is never used by a Run.
+_Avoid_: Integration, connector, plugin
+
+**Switched on for a Project**:
+The state of an MCP server that the operator has chosen for one Project: every Run of that Project can use it, and no Run of another Project can. A server that is registered but not switched on for a Project is not used there.
+_Avoid_: Binding, assignment, attached
+
+**Connection check**:
+The operator's request to Studio to connect to an MCP server and list its tools, to see that the address and token work before a Run uses it. It proves nothing about what a Run can reach from the agent side.
+_Avoid_: Ping, test, validation
+
 ### Architecture vocabulary
 
 Terms of the API's structure rules ([Backend](backend.md) §3), not of the business domain.
