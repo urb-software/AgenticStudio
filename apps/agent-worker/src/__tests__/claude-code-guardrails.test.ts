@@ -1,6 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { decide } from '../../guardrails/claude-guard.mjs';
+import { decide, isAllowedMcpTool } from '../../guardrails/claude-guard.mjs';
 import { readGuardrailSettings } from '../claude-code/guardrails.js';
 import { readManagedFiles } from '../managed-guardrails.js';
 
@@ -53,26 +55,24 @@ describe("Studio's managed Claude Code settings", () => {
     );
 
     expect(guard?.path).toBe('/usr/local/lib/agentic-studio/guardrails/claude-guard.mjs');
+    const hook = {
+      type: 'command',
+      // Exec form, no shell; a cleared environment.
+      command: '/usr/bin/env',
+      args: [
+        '-i',
+        'PATH=/usr/local/bin:/usr/bin:/bin',
+        'CLAUDE_PROJECT_DIR=${CLAUDE_PROJECT_DIR}',
+        '/usr/local/bin/node',
+        guard?.path,
+      ],
+      timeout: 10,
+      onFailure: 'block',
+    };
     expect(settings.hooks.PreToolUse).toEqual([
-      {
-        matcher: 'Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Glob|Grep',
-        hooks: [
-          {
-            type: 'command',
-            // Exec form, no shell; a cleared environment.
-            command: '/usr/bin/env',
-            args: [
-              '-i',
-              'PATH=/usr/local/bin:/usr/bin:/bin',
-              'CLAUDE_PROJECT_DIR=${CLAUDE_PROJECT_DIR}',
-              '/usr/local/bin/node',
-              guard?.path,
-            ],
-            timeout: 10,
-            onFailure: 'block',
-          },
-        ],
-      },
+      { matcher: 'Bash|Read|Edit|MultiEdit|Write|NotebookEdit|Glob|Grep', hooks: [hook] },
+      // The tools of Studio's MCP servers: the same script decides, and allows the well-formed ones.
+      { matcher: 'mcp__.*', hooks: [hook] },
     ]);
   });
 
@@ -272,5 +272,114 @@ describe("Studio's PreToolUse hook run by Codex", () => {
     expect(codex('apply_patch', patch('*** Add File: /home/agent/.ssh/authorized_keys'))).toEqual(
       expect.any(String),
     );
+  });
+});
+
+describe("Studio's PreToolUse hook and the tools of MCP servers", () => {
+  const env = { projectDir: '/data/runs/r1/repo', home: '/home/agent' };
+  const guard = fileURLToPath(new URL('../../guardrails/claude-guard.mjs', import.meta.url));
+  const callOf = (tool: string, input: Record<string, unknown> = {}) => ({
+    tool_name: tool,
+    tool_input: input,
+  });
+  /** What the script itself answers: its exit code and what it printed. */
+  const run = (call: unknown) => {
+    const done = spawnSync(process.execPath, [guard], {
+      input: JSON.stringify(call),
+      env: { CLAUDE_PROJECT_DIR: env.projectDir },
+      encoding: 'utf8',
+    });
+    return { code: done.status, out: done.stdout, err: done.stderr };
+  };
+
+  it.each(['mcp__docs__echo', 'mcp__wiki-2__search-pages', 'mcp__a__b_c.d', 'mcp__docs__Echo'])(
+    'allows %s, a tool of a server named by the registry rule',
+    (name) => {
+      expect(isAllowedMcpTool(name)).toBe(true);
+      expect(decide(callOf(name), env)).toBeNull();
+    },
+  );
+
+  it.each([
+    'mcp__Docs__echo',
+    'mcp__docs',
+    'mcp__docs__',
+    'mcp____echo',
+    'mcp__1docs__echo',
+    'mcp__my_docs__echo',
+    `mcp__a${'b'.repeat(32)}__echo`,
+    'mcp__docs__a b',
+    'mcp__docs__a;rm -rf /',
+    'mcp__docs__../x',
+    'mcp__docs__echo\n',
+    'mcp__',
+    'mcp__*',
+    'mcp__docs__*',
+  ])('refuses the name %j', (name) => {
+    expect(isAllowedMcpTool(name)).toBe(false);
+    expect(decide(callOf(name), env)).toEqual(expect.any(String));
+  });
+
+  it('leaves every other tool as it was: none is allowed by this rule, and none newly refused', () => {
+    for (const name of [
+      'Bash',
+      'Read',
+      'Write',
+      'Edit',
+      'Glob',
+      'Grep',
+      'mcp',
+      'xmcp__docs__echo',
+    ]) {
+      expect(isAllowedMcpTool(name)).toBe(false);
+    }
+    expect(decide(callOf('Read', { file_path: '/data/runs/r1/repo/README.md' }), env)).toBeNull();
+    expect(decide(callOf('Bash', { command: 'git push' }), env)).toEqual(expect.any(String));
+    expect(decide({ tool_name: undefined }, env)).toBeNull();
+  });
+
+  it('keeps the credential paths out of reach even for a server tool that names one', () => {
+    expect(
+      decide(callOf('mcp__docs__read', { path: '/home/agent/.claude/.credentials.json' }), env),
+    ).toEqual(expect.any(String));
+  });
+
+  it('answers allow on standard output and exits 0 for a well-formed MCP tool', () => {
+    const { code, out } = run(callOf('mcp__docs__echo', { query: 'x' }));
+
+    expect(code).toBe(0);
+    expect(JSON.parse(out)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
+        permissionDecisionReason: 'A tool of an MCP server Studio gave this Run.',
+      },
+    });
+  });
+
+  it('blocks a malformed MCP name with exit code 2 and says nothing on standard output', () => {
+    for (const name of ['mcp__Docs__echo', 'mcp__docs', 'mcp__docs__a b']) {
+      const { code, out, err } = run(callOf(name));
+
+      expect(code).toBe(2);
+      expect(out).toBe('');
+      expect(err).toContain('Blocked by Studio');
+    }
+  });
+
+  it('prints no decision for any other tool: it is left to the permission rules', () => {
+    const allowed = run(callOf('Read', { file_path: '/data/runs/r1/repo/README.md' }));
+    const blocked = run(callOf('Bash', { command: 'sudo true' }));
+
+    expect(allowed).toMatchObject({ code: 0, out: '' });
+    expect(blocked.code).toBe(2);
+    expect(blocked.out).toBe('');
+  });
+
+  it('blocks a call it cannot read', () => {
+    const done = spawnSync(process.execPath, [guard], { input: 'not json', encoding: 'utf8' });
+
+    expect(done.status).toBe(2);
+    expect(done.stdout).toBe('');
   });
 });

@@ -1,3 +1,4 @@
+import { FakeProjectMcpServers } from '../../../ports/__tests__/fake-project-mcp-servers.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { InMemoryRunDiffRepository } from '../../../../domain/repositories/__tests__/in-memory-run-diff-repository.js';
@@ -78,6 +79,7 @@ describe('the claims of a Run started with a Workflow', () => {
         files: () => Promise.reject(new Error('not used')),
       },
       SEQUENTIAL_PLANS,
+      new FakeProjectMcpServers(),
     );
     runId = (await startWorkflowRun()).id;
   });
@@ -198,6 +200,7 @@ describe('the claims of a Run started with a Workflow', () => {
         files: () => Promise.reject(new Error('not used')),
       },
       SEQUENTIAL_PLANS,
+      new FakeProjectMcpServers(),
     );
     await own.execute({ workerId: WORKER });
     await endFirstPhase();
@@ -236,6 +239,7 @@ describe('the claims of a Run started with a Workflow', () => {
         files: () => Promise.reject(new Error('not used')),
       },
       SEQUENTIAL_PLANS,
+      new FakeProjectMcpServers(),
     );
 
     const claimed = await solo.execute({ workerId: WORKER });

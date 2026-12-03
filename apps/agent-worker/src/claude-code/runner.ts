@@ -38,6 +38,7 @@ import {
   type VersionCheck,
 } from './cli-options.js';
 import { prepareRunSettings } from './guardrails.js';
+import { prepareMcpConfig, removeMcpConfig } from './mcp-config.js';
 import {
   agentNotice,
   skillsNotice,
@@ -147,6 +148,8 @@ export class ClaudeCodeRunner implements Runner {
     if (listed !== null) yield { type: 'notice', text: listed };
     const guardrails = await prepareRunSettings(files.settingsFile, this.options.guardrails?.dir);
     signal.throwIfAborted();
+    // Studio's own servers only: written for this step from the claim, removed when it ends.
+    const mcpConfigFile = await prepareMcpConfig(files.mcpConfigFile, run.mcpServers);
     const args = claudeArguments({
       prompt: sent.text,
       allowedTools: guardrails.allowedTools,
@@ -158,22 +161,28 @@ export class ClaudeCodeRunner implements Runner {
       model: run.agent.model,
       ...(plugin.dir === null ? {} : { pluginDir: plugin.dir }),
       ...(sessionRef === undefined ? {} : { sessionRef }),
+      ...(mcpConfigFile === undefined ? {} : { mcpConfigFile }),
     });
     const env = claudeEnvironment({
       base: this.options.env,
       tmpDir: files.tmpDir,
       composeProjectName: workspace.env.COMPOSE_PROJECT_NAME,
     });
-    return yield* this.execute(
-      args,
-      env,
-      workspace.repoDir,
-      processes,
-      signal,
-      run.agent.model,
-      run.phase,
-      sessionRef !== undefined,
-    );
+    try {
+      return yield* this.execute(
+        args,
+        env,
+        workspace.repoDir,
+        processes,
+        signal,
+        run.agent.model,
+        run.phase,
+        sessionRef !== undefined,
+        run.mcpServers.map((server) => server.name),
+      );
+    } finally {
+      await removeMcpConfig(files.mcpConfigFile);
+    }
   }
 
   private async *execute(
@@ -185,6 +194,7 @@ export class ClaudeCodeRunner implements Runner {
     model: string,
     phase: RunPayload['phase'],
     resumed: boolean,
+    mcpServerNames: readonly string[],
   ): RunStep {
     const child = spawnProviderCli(
       this.options.cli,
@@ -203,7 +213,7 @@ export class ClaudeCodeRunner implements Runner {
     child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
       stderr = (stderr + chunk).slice(-STDERR_MAX);
     });
-    const stream = new ClaudeStream(phase, model, resumed);
+    const stream = new ClaudeStream(phase, model, resumed, mcpServerNames);
     if (child.stdout) {
       for await (const line of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
         for (const event of stream.accept(line)) yield event;

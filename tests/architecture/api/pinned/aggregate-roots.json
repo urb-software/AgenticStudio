@@ -37,6 +37,9 @@
     "mcp/McpServer": {
       "reason": "Its own id that the web view and the check refer to, its own repository and table; edited, checked and removed in its own transaction; refers to no other aggregate."
     },
+    "mcp/ProjectMcpServers": {
+      "reason": "Its own repository and table, replaced as a whole in its own transaction; refers to the project and to the servers by id only, and no rule spans it and either."
+    },
     "projects/EnvironmentFile": {
       "reason": "Its own repository; it outlives disconnecting the Repository and holds only the secret store reference; refers to the Project by id."
     },

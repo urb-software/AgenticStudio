@@ -140,6 +140,24 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env",
+            "args": [
+              "-i",
+              "PATH=/usr/local/bin:/usr/bin:/bin",
+              "CLAUDE_PROJECT_DIR=${CLAUDE_PROJECT_DIR}",
+              "/usr/local/bin/node",
+              "/usr/local/lib/agentic-studio/guardrails/claude-guard.mjs"
+            ],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
       }
     ]
   }

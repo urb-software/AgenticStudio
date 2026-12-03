@@ -196,6 +196,13 @@
       },
       "remove": { "kind": "save" }
     },
+    "mcp/ProjectMcpServersRepository": {
+      "find": { "kind": "load" },
+      "replace": {
+        "kind": "atomic",
+        "reason": "One transaction checks that every chosen server is registered, deletes the project's set and inserts the new one, and the foreign keys decide a server removed meanwhile, so a replacement is all or nothing."
+      }
+    },
     "projects/EnvironmentFileRepository": {
       "find": { "kind": "load" },
       "save": { "kind": "save" },

@@ -231,6 +231,34 @@ describe('CodexRunner at the spawn boundary', () => {
     });
   });
 
+  it('ignores the MCP servers of the claim: the command, the environment and the prompt are as without', async () => {
+    replaying('success');
+    const plain = input('Add a health check');
+    await drain(runner().start(plain));
+    const [, plainArgs, plainOptions] = spawn.mock.calls[0]!;
+    const plainPrompt = readFileSync(join(runDir, 'codex', 'prompt.md'), 'utf8');
+    const plainConfig = readFileSync(join(home, '.codex', 'config.toml'), 'utf8');
+    spawn.mockClear();
+    replaying('success');
+
+    await drain(
+      runner().start({
+        ...plain,
+        run: {
+          ...plain.run,
+          mcpServers: [{ name: 'docs', url: 'https://docs.example.com/mcp' }],
+        },
+      }),
+    );
+
+    const [, args, options] = spawn.mock.calls[0]!;
+    expect(args).toEqual(plainArgs);
+    expect(options).toEqual(plainOptions);
+    expect(readFileSync(join(runDir, 'codex', 'prompt.md'), 'utf8')).toBe(plainPrompt);
+    expect(readFileSync(join(home, '.codex', 'config.toml'), 'utf8')).toBe(plainConfig);
+    expect(existsSync(join(runDir, 'mcp.json'))).toBe(false);
+  });
+
   it("writes the prompt and the schema into the Run's directory, not the Working copy", async () => {
     replaying('success');
 

@@ -162,6 +162,75 @@ describe('Run page', () => {
     },
   );
 
+  describe('the MCP servers of the Run', () => {
+    const started = { state: 'running', startedAt: '2026-11-15T10:00:05.000Z' } as const;
+    const term = () => screen.getByText('MCP servers', { selector: 'dt' });
+
+    it('names each server with whether it was reachable, not reachable or not known', async () => {
+      const run = aRun({
+        ...started,
+        mcpServers: [
+          { name: 'docs', reachable: true },
+          { name: 'wiki', reachable: false },
+          { name: 'zed', reachable: null },
+        ],
+      });
+      fakeRunsApi([run]);
+      const { container } = renderRun(run.id);
+      await heading();
+
+      const list = within(term().nextElementSibling as HTMLElement).getByRole('list', {
+        name: 'MCP servers of the run',
+      });
+      expect(
+        within(list)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['docsreachable', 'wikinot reachable', 'zednot known']);
+      expect(
+        screen.getByText('The run went on without the tools of a server that was not reachable.'),
+      ).toBeTruthy();
+      await expect(container).toHaveNoAxeViolations();
+    });
+
+    it('says nothing about tools when every server answered or none is known', async () => {
+      const run = aRun({ ...started, mcpServers: [{ name: 'docs', reachable: null }] });
+      fakeRunsApi([run]);
+      renderRun(run.id);
+      await heading();
+
+      expect(screen.queryByText(/went on without the tools/)).toBeNull();
+    });
+
+    it.each([
+      [{ ...started, mcpServers: [] as RunOutput['mcpServers'] }, 'None'],
+      [{ ...started }, 'None'],
+      [
+        { state: 'queued', mcpServers: [] as RunOutput['mcpServers'] },
+        'Decided when the run starts',
+      ],
+      [{ state: 'cancelled', mcpServers: [] as RunOutput['mcpServers'] }, 'None'],
+    ] as const)('says %j has: %s', async (fields, text) => {
+      const run = aRun(fields);
+      fakeRunsApi([run]);
+      renderRun(run.id);
+      await heading();
+
+      expect(term().nextElementSibling?.textContent).toBe(text);
+    });
+
+    it('shows a name as plain text, never as markup or a link', async () => {
+      const run = aRun({ ...started, mcpServers: [{ name: 'a<b>c', reachable: true }] });
+      fakeRunsApi([run]);
+      renderRun(run.id);
+      await heading();
+
+      const cell = term().nextElementSibling as HTMLElement;
+      expect(within(cell).getByText('a<b>c')).toBeTruthy();
+      expect(cell.querySelector('b, a')).toBeNull();
+    });
+  });
+
   it('says why a queued Run waits when another Run holds the project', async () => {
     const queued = aRun({ state: 'queued' });
     fakeRunsApi([queued, aRun({ state: 'waiting_for_operator' })]);

@@ -498,6 +498,9 @@ test('connect says the platform is unsupported on an API host that is not Linux'
 // prepares a Follow-up with the failed job's log, which the operator edits and sends.
 const RUN_TEST = 'operator starts runs and follows them to their result';
 
+/** The MCP server the Run test registers and switches on, one per Playwright project. */
+const runTestServerName = (project: string) => `smoke-${project}-docs`;
+
 /**
  * Story #100 (review of #124): whatever happened in the Run test, its project's unfinished Runs
  * are cancelled afterwards, so no Run of it holds a server slot for a later test.
@@ -506,6 +509,18 @@ test.afterEach(async ({ page }, testInfo) => {
   if (testInfo.title !== RUN_TEST || process.env.E2E_API_PLATFORM !== 'linux') return;
   try {
     const origin = String(testInfo.project.use.baseURL ?? new URL(page.url()).origin);
+    // The MCP server this test registered must not stay in the registry for a later test.
+    const registry = await page.request.get('/api/mcp/servers');
+    if (registry.ok()) {
+      for (const server of ((await registry.json()) as { items: { id: string; name: string }[] })
+        .items) {
+        if (server.name === runTestServerName(testInfo.project.name)) {
+          await page.request.delete(`/api/mcp/servers/${server.id}`, {
+            headers: { Origin: origin },
+          });
+        }
+      }
+    }
     const projects = await page.request.get('/api/projects');
     if (!projects.ok()) return;
     const project = (
@@ -580,6 +595,27 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expectInBothThemes(page, envCard.getByText('An environment file is set.'));
   expect(await page.content()).not.toContain(envValue);
 
+  // An MCP server registered in Studio is switched on for the project, so its Runs get it: the
+  // address is one nothing answers at, the fake runner reports every server of the claim.
+  const origin = String(testInfo.project.use.baseURL ?? new URL(page.url()).origin);
+  const serverName = runTestServerName(testInfo.project.name);
+  const registered = await page.request.post('/api/mcp/servers', {
+    headers: { Origin: origin },
+    data: { name: serverName, url: 'https://127.0.0.1:9/mcp' },
+  });
+  expect(registered.status()).toBe(201);
+  await page.reload();
+  const mcpCard = main.getByRole('region', { name: 'MCP servers' });
+  const mcpSwitch = mcpCard.getByRole('checkbox', { name: serverName });
+  await expect(mcpSwitch).not.toBeChecked();
+  await mcpSwitch.check();
+  await mcpCard.getByRole('button', { name: 'Save MCP servers' }).click();
+  await expect(page.getByText('MCP servers saved')).toBeVisible();
+  await page.reload();
+  await expect(mcpSwitch).toBeChecked();
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
+  await expectInBothThemes(page, mcpSwitch);
+
   // Start a Run: the dialog opens with the Default agent of Claude Code chosen; submitting opens
   // the Run page.
   await runs.getByRole('button', { name: 'New run' }).click();
@@ -597,6 +633,10 @@ test(RUN_TEST, async ({ page }, testInfo) => {
   await expect(main.getByText('Claude Code', { exact: true })).toBeVisible();
   // Issue #104: the Run was given the project's Environment file (not its content).
   await expect(main.getByText('Environment file supplied')).toBeVisible();
+  // The Run had the project's MCP server, by name, and the fake runner reported it connected.
+  const runServers = main.getByRole('list', { name: 'MCP servers of the run' });
+  await expect(runServers.getByText(serverName, { exact: true })).toBeVisible();
+  await expect(runServers.getByText('reachable', { exact: true })).toBeVisible();
   // Issue #102: the fake agent changed nothing, so nothing was pushed.
   await expect(main.getByText('No changes.')).toBeVisible();
   // The fake runner reports the figures of one Run step: total tokens, split, and the estimate.
@@ -2049,6 +2089,52 @@ test('the MCP view lists servers with their checks and shows tool text as text, 
   await expect(tools.getByText('Looks <b>things</b> up')).toBeVisible();
   await expect(tools.locator('b')).toHaveCount(0);
   await expectInBothThemes(page, servers);
+  expect(foreign, 'a request left the Studio origin').toEqual([]);
+});
+
+// The Project settings with routed MCP answers: every registered server with a switch, one
+// switched on, a second switched with the keyboard and saved, in both themes, no sideways scroll,
+// axe clean.
+test('the Project settings list MCP servers with a switch each, in both themes', async ({
+  page,
+}, testInfo) => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const servers = [
+    { id: id(1), name: 'docs', url: 'https://docs.example.com/mcp', lastCheck: null },
+    { id: id(2), name: 'wiki', url: 'https://wiki.example.com/mcp', lastCheck: null },
+  ];
+  let switchedOn = [id(1)];
+  await page.route('**/api/mcp/servers', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: servers }) }),
+  );
+  await page.route('**/api/projects/*/mcp-servers', async (route) => {
+    if (route.request().method() === 'PUT') {
+      switchedOn = (route.request().postDataJSON() as { serverIds: string[] }).serverIds;
+    }
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ serverIds: switchedOn }),
+    });
+  });
+  const foreign = watchForeignRequests(page);
+
+  await signIn(page);
+  const main = await createAndOpenProject(page, `MCP switches ${testInfo.project.name}`);
+  const card = main.getByRole('region', { name: 'MCP servers' });
+  await expect(card.getByRole('checkbox', { name: 'docs' })).toBeChecked();
+  await expect(card.getByRole('checkbox', { name: 'wiki' })).not.toBeChecked();
+  await expect(card.getByText('https://wiki.example.com/mcp')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Save MCP servers' })).toBeDisabled();
+
+  await card.getByRole('checkbox', { name: 'wiki' }).focus();
+  await page.keyboard.press('Space');
+  await expect(card.getByRole('checkbox', { name: 'wiki' })).toBeChecked();
+  await card.getByRole('button', { name: 'Save MCP servers' }).click();
+  await expect(page.getByText('MCP servers saved')).toBeVisible();
+  expect(switchedOn).toEqual([id(1), id(2)]);
+  await expect(card.getByRole('button', { name: 'Save MCP servers' })).toBeDisabled();
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
+  await expectInBothThemes(page, card.getByRole('checkbox', { name: 'docs' }));
   expect(foreign, 'a request left the Studio origin').toEqual([]);
 });
 

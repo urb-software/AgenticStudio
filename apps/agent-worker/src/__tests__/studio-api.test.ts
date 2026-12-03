@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { agentFields } from './agent-fixtures.js';
 import { isRunLost, isTransient, StudioApi, StudioApiError } from '../studio-api.js';
 
 // The worker's client of the worker routes, against a stubbed fetch.
@@ -205,6 +206,40 @@ describe('StudioApi', () => {
       'Content-Type': 'application/json',
     });
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ workerId: WORKER_ID });
+  });
+
+  describe('the MCP servers of a claim', () => {
+    const claim = (mcpServers: unknown) => ({
+      runId: '0b8e5c2d-1f3a-4d6e-9a7b-2c4d6e8f0a1b',
+      projectId: '3a5c7e9b-2d4f-4a6c-8e0b-1d3f5a7c9e2b',
+      provider: 'claude_code',
+      ...agentFields('claude_code'),
+      mcpServers,
+      task: 'Add a health check',
+      startCommit: 'a'.repeat(40),
+      repository: { remoteUrl: 'https://git.example.test/acme/shop.git' },
+      integrationBranch: 'dev',
+      kind: 'start',
+      studioPaths: [],
+      limits: { stepMinutes: 60, maxSteps: 10 },
+      completedSteps: 0,
+    });
+    const claimed = (body: unknown) => client(async () => Response.json(body)).api.claim();
+
+    it('hands the servers on, by name and address', async () => {
+      const servers = [{ name: 'docs', url: 'https://docs.example.com/mcp' }];
+
+      expect((await claimed(claim(servers)))?.mcpServers).toEqual(servers);
+    });
+
+    it.each([
+      ['a name that is not allowed', [{ name: 'Docs', url: 'https://docs.example.com/' }]],
+      ['an address that is not https', [{ name: 'docs', url: 'http://docs.example.com/' }]],
+      ['an address with a placeholder', [{ name: 'docs', url: 'https://x.test/${HOME}' }]],
+      ['a claim without the list', undefined],
+    ])('refuses a claim with %s, so nothing reaches a CLI', async (_label, servers) => {
+      await expect(claimed(claim(servers))).rejects.toThrow();
+    });
   });
 
   it('reports the status to /api/worker/status with the worker id', async () => {

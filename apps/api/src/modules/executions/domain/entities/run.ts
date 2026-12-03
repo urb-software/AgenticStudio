@@ -65,6 +65,8 @@ import type { RunPhaseRound } from '../value-objects/run-phase-round.js';
 import type { RunPhaseState, RunPhaseVerdict } from '../value-objects/run-phase.js';
 import type { RunPhaseView } from '../value-objects/run-phase-view.js';
 import type { RunWaiting } from '../value-objects/run-waiting.js';
+import type { McpServerStatusReport } from '../value-objects/mcp-server-status-report.js';
+import { RunMcpServers } from '../value-objects/run-mcp-servers.js';
 import { RunWorkflow } from '../value-objects/run-workflow.js';
 import { StepBudget } from '../value-objects/step-budget.js';
 import type { RunUsageRecording } from '../value-objects/run-usage-recording.js';
@@ -82,6 +84,7 @@ type RunPatch = Partial<
     | 'phases'
     | 'currentPhase'
     | 'workflow'
+    | 'mcpServers'
     | 'phasePending'
     | 'checkpointItem'
     | 'workflowEnded'
@@ -159,6 +162,8 @@ export class Run {
   declare readonly sendBacksUsed: number;
   /** The review Phase that sent work back and has to run again; `null` outside such a round. */
   declare readonly sendBackReview: number | null;
+  /** The servers the Run had when it started, or when it was last followed up. */
+  declare readonly mcpServers: RunMcpServers;
   declare readonly task: RunData['task'];
   declare readonly startCommit: RunData['startCommit'];
   /** Never a credential. */
@@ -183,6 +188,7 @@ export class Run {
       provider: data.provider,
       agent: RunAgent.restore(data.agent),
       workflow: data.workflow == null ? null : RunWorkflow.restore(data.workflow),
+      mcpServers: RunMcpServers.restore(data.mcpServers ?? []),
       currentPhase: data.currentPhase ?? 0,
       phasePending: data.phasePending ?? false,
       checkpointItem: data.checkpointItem ?? null,
@@ -1279,6 +1285,31 @@ export class Run {
     }
     this.apply({ environmentFileSupplied: file !== null, environmentFilePath: file?.path ?? null });
     CHANGES.get(this)!.environmentFileSecretRef = file?.secretRef ?? null;
+  }
+
+  /**
+   * The Project's servers as taken at this claim, kept with the Run. Throws
+   * {@link RunNotHeldError} when the Run is no longer `preparing` or held by this worker.
+   */
+  recordMcpServers(workerId: string, servers: readonly { name: string; url: string }[]): void {
+    if (this.lifecycle.state !== 'preparing' || !this.claim.isHeldBy(workerId)) {
+      throw new RunNotHeldError();
+    }
+    this.changeMcpServers(RunMcpServers.taken(servers));
+  }
+
+  /**
+   * What a step reported of the Run's servers; a name the Run does not have is ignored. Never
+   * changes the state of the Run.
+   */
+  noteMcpServerStatuses(reports: readonly McpServerStatusReport[]): void {
+    if (this.mcpServers.servers.length === 0 || reports.length === 0) return;
+    this.changeMcpServers(this.mcpServers.withStatuses(reports));
+  }
+
+  private changeMcpServers(servers: RunMcpServers): void {
+    Object.assign(this, { mcpServers: servers });
+    CHANGES.get(this)!.fields.mcpServers = servers.toData();
   }
 
   /** `false` when the Run is not `preparing` and held by `workerId`, or has a cancel request. */

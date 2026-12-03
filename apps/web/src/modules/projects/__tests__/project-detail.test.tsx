@@ -1245,6 +1245,7 @@ describe('project screen of the definitions Repository', () => {
     expect(screen.queryByRole('region', { name: 'Environment file' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Runs' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Merge method' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'MCP servers' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New run' })).toBeNull();
     await expect(container).toHaveNoAxeViolations();
   });
@@ -1257,5 +1258,6 @@ describe('project screen of the definitions Repository', () => {
     expect(screen.getByRole('region', { name: 'Environment file' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Runs' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Merge method' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'MCP servers' })).toBeTruthy();
   });
 });

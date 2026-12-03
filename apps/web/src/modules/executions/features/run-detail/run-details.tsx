@@ -76,6 +76,44 @@ function EnvironmentFileFact({ run }: { run: RunOutput }) {
   return <span className="text-text-dim">None</span>;
 }
 
+/** What the Run page says of one MCP server of the Run; never colour alone. */
+function reachability(reachable: boolean | null): string {
+  if (reachable === null) return 'not known';
+  return reachable ? 'reachable' : 'not reachable';
+}
+
+/**
+ * The MCP servers the Run had when it started or was last followed up, by name, with whether
+ * they answered in the last run step. A server that did not answer never failed the Run.
+ */
+function McpServersFact({ run }: { run: RunOutput }) {
+  const servers = run.mcpServers ?? [];
+  if (servers.length === 0) {
+    // The servers are taken when an agent worker claims the Run, like the Environment file.
+    if (!run.startedAt && !FINAL_STATES.includes(run.state)) {
+      return <span className="text-text-dim">Decided when the run starts</span>;
+    }
+    return <span className="text-text-dim">None</span>;
+  }
+  return (
+    <>
+      <ul aria-label="MCP servers of the run" className="m-0 flex list-none flex-col gap-1 p-0">
+        {servers.map((server) => (
+          <li key={server.name} className="flex flex-wrap items-baseline gap-x-2">
+            <span className="font-mono text-code break-all">{server.name}</span>
+            <span className="text-small text-text-muted">{reachability(server.reachable)}</span>
+          </li>
+        ))}
+      </ul>
+      {servers.some((server) => server.reachable === false) ? (
+        <span className="mt-1 block text-small text-text-muted">
+          The run went on without the tools of a server that was not reachable.
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * What a Codex Run runs under: the agent worker's sandbox mode (ADR 0002; the only mode it
  * accepts, and each Run step states it in the log) and the accepted risks of the Codex
@@ -295,6 +333,9 @@ export function RunDetails({ run }: { run: RunOutput }) {
             ) : null}
             <Fact term="Environment file">
               <EnvironmentFileFact run={run} />
+            </Fact>
+            <Fact term="MCP servers">
+              <McpServersFact run={run} />
             </Fact>
             <Fact term="Created">
               <When iso={run.createdAt} />

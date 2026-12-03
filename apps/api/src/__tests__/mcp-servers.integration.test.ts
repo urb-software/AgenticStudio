@@ -19,6 +19,8 @@ import {
 const NOT_FOUND = 'urn:agentic-studio:problem:mcp-server-not-found';
 const LIMIT = 'urn:agentic-studio:problem:mcp-server-limit';
 const UNKNOWN = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const PROJECT_NOT_FOUND = 'urn:agentic-studio:problem:mcp-project-not-found';
+const SERVERS_UNKNOWN = 'urn:agentic-studio:problem:mcp-servers-unknown';
 
 describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
   let services: StudioServices;
@@ -47,7 +49,7 @@ describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
   });
 
   beforeEach(async () => {
-    await db().$executeRaw`TRUNCATE TABLE mcp_servers`;
+    await db().$executeRaw`TRUNCATE TABLE mcp_servers CASCADE`;
   });
 
   describe('who may call it', () => {
@@ -242,6 +244,111 @@ describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
       });
 
       expect(renamed.body.lastCheck).toMatchObject({ ok: false });
+    });
+  });
+  describe('switching servers on for a project', () => {
+    let projectId: string;
+    let otherProjectId: string;
+    const serversOf = (id: string) =>
+      http().get(`/api/projects/${id}/mcp-servers`).set('Cookie', cookie);
+    const setServers = (id: string, serverIds: unknown) =>
+      asOperator(http().put(`/api/projects/${id}/mcp-servers`)).send({ serverIds });
+    const createProject = async (name: string) =>
+      (await asOperator(http().post('/api/projects')).send({ name })).body.id as string;
+
+    beforeEach(async () => {
+      await db().$executeRaw`TRUNCATE TABLE projects CASCADE`;
+      projectId = await createProject('Shop');
+      otherProjectId = await createProject('Blog');
+    });
+
+    it.each([
+      ['get', '/api/projects/9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d/mcp-servers'],
+      ['put', '/api/projects/9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d/mcp-servers'],
+    ] as const)('answers %s %s with 401 without the operator session', async (method, path) => {
+      const response = await http()[method](path).set('Origin', STUDIO_ORIGIN).send({});
+
+      expect(response.status).toBe(401);
+    });
+
+    it('has no server switched on at first, and finds no unknown project', async () => {
+      expect((await serversOf(projectId)).body).toEqual({ serverIds: [] });
+
+      const missing = await serversOf(UNKNOWN);
+      expect(missing.status).toBe(404);
+      expect(problemDetailsSchema.parse(missing.body).type).toBe(PROJECT_NOT_FOUND);
+      expect((await serversOf('not-an-id')).status).toBe(404);
+      expect((await setServers(UNKNOWN, [])).status).toBe(404);
+    });
+
+    it('replaces the set, for this project only', async () => {
+      const docs = (await add('docs')).body.id as string;
+      const wiki = (await add('wiki', 'https://wiki.example.com/mcp')).body.id as string;
+
+      const first = await setServers(projectId, [docs, wiki]);
+      expect(first.status).toBe(200);
+      expect([...first.body.serverIds].sort()).toEqual([docs, wiki].sort());
+      await setServers(otherProjectId, [wiki]);
+
+      const second = await setServers(projectId, [wiki]);
+
+      expect(second.body).toEqual({ serverIds: [wiki] });
+      expect((await serversOf(projectId)).body).toEqual({ serverIds: [wiki] });
+      expect((await serversOf(otherProjectId)).body).toEqual({ serverIds: [wiki] });
+      expect((await setServers(projectId, [])).body).toEqual({ serverIds: [] });
+      expect((await serversOf(otherProjectId)).body).toEqual({ serverIds: [wiki] });
+    });
+
+    it('refuses a server that is not registered with a 422, and changes nothing', async () => {
+      const docs = (await add('docs')).body.id as string;
+      await setServers(projectId, [docs]);
+
+      const response = await setServers(projectId, [UNKNOWN]);
+
+      expect(response.status).toBe(422);
+      expect(problemDetailsSchema.parse(response.body).type).toBe(SERVERS_UNKNOWN);
+      expect((await setServers(projectId, ['not-an-id'])).status).toBe(422);
+      expect((await serversOf(projectId)).body).toEqual({ serverIds: [docs] });
+    });
+
+    it('refuses a body that is not a list of at most the limit', async () => {
+      expect((await setServers(projectId, 'docs')).status).toBe(400);
+      expect(
+        (
+          await setServers(
+            projectId,
+            Array.from({ length: 51 }, () => UNKNOWN),
+          )
+        ).status,
+      ).toBe(400);
+      const withExtra = await asOperator(http().put(`/api/projects/${projectId}/mcp-servers`)).send(
+        {
+          serverIds: [],
+          token: 'x',
+        },
+      );
+      expect(withExtra.status).toBe(400);
+    });
+
+    it('switches a server off for every project when it is removed from the registry', async () => {
+      const docs = (await add('docs')).body.id as string;
+      await setServers(projectId, [docs]);
+      await setServers(otherProjectId, [docs]);
+
+      const removed = await asOperator(http().delete(`/api/mcp/servers/${docs}`));
+
+      expect(removed.status).toBe(204);
+      expect((await serversOf(projectId)).body).toEqual({ serverIds: [] });
+      expect((await serversOf(otherProjectId)).body).toEqual({ serverIds: [] });
+    });
+
+    it('removes the binding with the project', async () => {
+      const docs = (await add('docs')).body.id as string;
+      await setServers(projectId, [docs]);
+
+      await db().$executeRaw`DELETE FROM projects WHERE id = ${projectId}::uuid`;
+
+      expect(await db().projectMcpServer.count()).toBe(0);
     });
   });
 });

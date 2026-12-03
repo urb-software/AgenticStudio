@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { RunMcpServers } from '../run-mcp-servers.js';
+
+const DOCS = { name: 'docs', url: 'https://docs.example.com/mcp' };
+const WIKI = { name: 'wiki', url: 'https://wiki.example.com/mcp' };
+
+describe('RunMcpServers', () => {
+  it('takes the servers by name, none known to answer yet', () => {
+    expect(RunMcpServers.taken([WIKI, DOCS]).toData()).toEqual([
+      { ...DOCS, reachable: null },
+      { ...WIKI, reachable: null },
+    ]);
+  });
+
+  it('hands the claim name and address only, and nothing for no servers', () => {
+    expect(RunMcpServers.taken([DOCS]).forClaim()).toEqual([DOCS]);
+    expect(RunMcpServers.none().forClaim()).toEqual([]);
+  });
+
+  it('keeps what a step reported: connected answers, failed ones do not, the rest say nothing', () => {
+    const taken = RunMcpServers.taken([DOCS, WIKI, { name: 'zed', url: 'https://z.example.com/' }]);
+
+    const reported = taken.withStatuses([
+      { name: 'docs', status: 'connected' },
+      { name: 'wiki', status: 'failed' },
+      { name: 'zed', status: 'pending' },
+    ]);
+
+    expect(reported.toData().map((server) => server.reachable)).toEqual([true, false, null]);
+  });
+
+  it('forgets nothing when a later step does not say, and a later report replaces an earlier one', () => {
+    const first = RunMcpServers.taken([DOCS]).withStatuses([{ name: 'docs', status: 'connected' }]);
+
+    expect(first.withStatuses([{ name: 'docs', status: 'unknown' }]).toData()[0]?.reachable).toBe(
+      true,
+    );
+    expect(
+      first.withStatuses([{ name: 'docs', status: 'needs_auth' }]).toData()[0]?.reachable,
+    ).toBe(false);
+    expect(first.withStatuses([]).toData()[0]?.reachable).toBe(true);
+  });
+
+  it('never adds a server a report names that the Run does not have', () => {
+    const reported = RunMcpServers.taken([DOCS]).withStatuses([
+      { name: 'intruder', status: 'connected' },
+    ]);
+
+    expect(reported.toData()).toEqual([{ ...DOCS, reachable: null }]);
+  });
+});

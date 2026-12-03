@@ -63,6 +63,9 @@ import {
   WORKING_COPY_REPORT_MAX_BYTES,
   workingCopyReportSchema,
   workerStatusRequestSchema,
+  mcpServerClaimListSchema,
+  mcpServerStatusSchema,
+  MCP_SERVERS_MAX,
 } from '../index.js';
 
 const WORKER_ID = '6f1c2a4e-9b7d-4c3a-8e21-0d5f6a7b8c9d';
@@ -81,6 +84,7 @@ const AGENT_FIELDS = {
     instructions: '',
   },
   skills: [],
+  mcpServers: [],
 };
 
 describe('run payload (claim response)', () => {
@@ -2034,5 +2038,72 @@ describe('bringing a Run branch up to date', () => {
       expect(valid({ state: 'succeeded', unchanged: true, unchangedDetail: '' })).toBe(false);
       expect(valid({ state: 'succeeded' })).toBe(false);
     });
+  });
+});
+
+describe('the MCP servers of a claim', () => {
+  const claim = {
+    runId: RUN_ID,
+    projectId: PROJECT_ID,
+    provider: 'claude_code',
+    ...AGENT_FIELDS,
+    task: 'Add a health check',
+    startCommit: 'a'.repeat(40),
+    repository: { remoteUrl: 'git@github.com:acme/shop.git' },
+    integrationBranch: 'dev',
+    kind: 'start',
+    studioPaths: [],
+    limits: { stepMinutes: 60, maxSteps: 10 },
+    completedSteps: 0,
+  };
+  const valid = (mcpServers: unknown) =>
+    runPayloadSchema.safeParse({ ...claim, mcpServers }).success;
+  const server = { name: 'docs', url: 'https://docs.example.test/mcp' };
+
+  it('is always present: empty for none, a list of names and https addresses otherwise', () => {
+    const { mcpServers: _none, ...without } = claim as typeof claim & { mcpServers?: unknown };
+    void _none;
+    expect(runPayloadSchema.safeParse(without).success).toBe(false);
+    expect(valid([])).toBe(true);
+    expect(valid([server, { name: 'a-1', url: 'https://x.test/' }])).toBe(true);
+  });
+
+  it.each([
+    ['an upper-case name', { ...server, name: 'Docs' }],
+    ['an underscore in the name', { ...server, name: 'my_docs' }],
+    ['a name that starts with a digit', { ...server, name: '1docs' }],
+    ['a name of 33 characters', { ...server, name: `a${'b'.repeat(32)}` }],
+    ['a name with a flag in it', { ...server, name: 'docs --bare' }],
+    ['an http address', { ...server, url: 'http://docs.example.test/mcp' }],
+    ['user information', { ...server, url: 'https://user:pw@docs.example.test/mcp' }],
+    ['an empty user name', { ...server, url: 'https://@docs.example.test/mcp' }],
+    ['a placeholder', { ...server, url: 'https://docs.example.test/${HOME}' }],
+    ['a space', { ...server, url: 'https://docs.example.test/a b' }],
+    ['a line break', { ...server, url: 'https://docs.example.test/a\nb' }],
+    ['a fragment', { ...server, url: 'https://docs.example.test/#x' }],
+    ['a local command', { ...server, url: 'npx evil' }],
+    ['an extra key', { ...server, headers: { Authorization: 'x' } }],
+  ])('refuses %s', (_label, entry) => {
+    expect(valid([entry])).toBe(false);
+  });
+
+  it('refuses a name twice and more than the registry holds', () => {
+    expect(valid([server, server])).toBe(false);
+    const many = Array.from({ length: MCP_SERVERS_MAX + 1 }, (_, i) => ({
+      name: `s${i}`,
+      url: 'https://x.test/',
+    }));
+    expect(mcpServerClaimListSchema.safeParse(many).success).toBe(false);
+  });
+
+  it('reports a status per server in a step result, from the known list', () => {
+    const result = (mcpServers: unknown) =>
+      runStepResultSchema.safeParse({ outcome: 'done', summary: 'Done.', mcpServers }).success;
+    expect(result([{ name: 'docs', status: 'connected' }])).toBe(true);
+    expect(result([{ name: 'docs', status: 'on fire' }])).toBe(false);
+    expect(result([{ name: 'Docs', status: 'failed' }])).toBe(false);
+    expect(mcpServerStatusSchema.safeParse({ name: 'docs', status: 'failed', x: 1 }).success).toBe(
+      false,
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { FakeProjectMcpServers } from '../../../ports/__tests__/fake-project-mcp-servers.js';
 import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSkills } from '../../../../../agents/contracts/index.js';
@@ -87,6 +88,7 @@ describe('ClaimRunHandler', () => {
       diffs,
       { describe: describeSkills, files: () => Promise.reject(new Error('not used')) },
       SEQUENTIAL_PLANS,
+      new FakeProjectMcpServers(),
     );
   });
 
@@ -848,6 +850,7 @@ describe('ClaimRunHandler with Environment files', () => {
         files: () => Promise.reject(new Error('not used')),
       },
       SEQUENTIAL_PLANS,
+      new FakeProjectMcpServers(),
     );
   });
 

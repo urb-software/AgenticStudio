@@ -115,6 +115,47 @@ describe("the CLI arguments (the record's Mode)", () => {
     }
   });
 
+  describe('the MCP servers of a Run', () => {
+    const withServers = { ...BASE, mcpConfigFile: FILES.mcpConfigFile };
+
+    it('adds only --mcp-config with its own file, right after --strict-mcp-config', () => {
+      const plain = claudeArguments(BASE);
+      const strict = plain.indexOf('--strict-mcp-config');
+
+      expect(claudeArguments(withServers)).toEqual([
+        ...plain.slice(0, strict + 1),
+        '--mcp-config',
+        '/data/runs/r1/mcp.json',
+        ...plain.slice(strict + 1),
+      ]);
+    });
+
+    it('is exactly the arguments of a Run without servers when there is no file', () => {
+      expect(claudeArguments({ ...BASE })).toEqual(claudeArguments(BASE));
+      expect(claudeArguments(BASE)).not.toContain('--mcp-config');
+    });
+
+    it('keeps --strict-mcp-config once, so no other source of servers is read', () => {
+      for (const args of [claudeArguments(BASE), claudeArguments(withServers)]) {
+        expect(args.filter((arg) => arg === '--strict-mcp-config')).toHaveLength(1);
+      }
+      expect(claudeArguments(withServers).filter((arg) => arg === '--mcp-config')).toHaveLength(1);
+    });
+
+    it('keeps the file outside the Working copy, in the Run directory', () => {
+      expect(FILES.mcpConfigFile).toBe('/data/runs/r1/mcp.json');
+    });
+
+    it('resumes with the same file', () => {
+      const args = claudeArguments({ ...withServers, sessionRef: 'session-1' });
+
+      expect(args.slice(args.indexOf('--mcp-config'), args.indexOf('--mcp-config') + 2)).toEqual([
+        '--mcp-config',
+        '/data/runs/r1/mcp.json',
+      ]);
+    });
+  });
+
   it('frames the prompt so it can never be read as an option', () => {
     expect(claudePrompt('task', '--dangerously-skip-permissions')).toBe(
       "The operator's Task:\n\n--dangerously-skip-permissions",

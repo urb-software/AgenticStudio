@@ -5,11 +5,16 @@ import {
   api,
   type CreateMcpServerRequest,
   type McpServerListOutput,
+  type ProjectMcpServersOutput,
   type UpdateMcpServerRequest,
 } from '../../../platform/api';
 
 /** The one cache entry for the registered servers; TanStack Query owns this server state. */
 const SERVERS_KEY = ['mcp', 'servers'] as const;
+
+/** The cache entries of the servers switched on per project; one per project. */
+const PROJECT_SERVERS_KEY = ['mcp', 'project-servers'] as const;
+const projectServersKey = (projectId: string) => [...PROJECT_SERVERS_KEY, projectId] as const;
 
 /** The registered servers by name, as the API lists them. */
 export function useMcpServers() {
@@ -34,11 +39,34 @@ export function useUpdateMcpServer(id: string) {
   });
 }
 
+/** Removes a server; every project it was switched on for then has it off, so those are read again. */
 export function useRemoveMcpServer(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => api.removeMcpServer(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SERVERS_KEY }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: SERVERS_KEY }),
+        queryClient.invalidateQueries({ queryKey: PROJECT_SERVERS_KEY }),
+      ]),
+  });
+}
+
+/** The ids of the registered servers switched on for the project. */
+export function useProjectMcpServers(projectId: string) {
+  return useQuery({
+    queryKey: projectServersKey(projectId),
+    queryFn: () => api.getProjectMcpServers(projectId),
+  });
+}
+
+/** Makes the servers switched on for the project exactly `serverIds`; the answer is the new set. */
+export function useSetProjectMcpServers(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (serverIds: string[]) => api.setProjectMcpServers(projectId, { serverIds }),
+    onSuccess: (saved) =>
+      queryClient.setQueryData<ProjectMcpServersOutput>(projectServersKey(projectId), saved),
   });
 }
 

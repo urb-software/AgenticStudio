@@ -187,6 +187,8 @@ export class ExecutionsModule {
     agents: DynamicModule,
     /** Provides `WORKFLOW_PLANS`; `executions` imports nothing of what implements it. */
     workflowPlans: DynamicModule,
+    /** Provides `PROJECT_MCP_SERVERS`; `executions` imports nothing of what implements it. */
+    mcp: DynamicModule,
     options: ExecutionsModuleOptions = {},
   ): DynamicModule {
     return {
@@ -199,6 +201,7 @@ export class ExecutionsModule {
         environments,
         agents,
         workflowPlans,
+        mcp,
       ],
       controllers: [
         StartRunEndpoint,
