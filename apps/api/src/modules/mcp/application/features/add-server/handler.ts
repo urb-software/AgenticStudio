@@ -23,10 +23,9 @@ export interface AddServerInput {
 export type AddServerResult = ServerView;
 
 /**
- * Throws `InvalidMcpServerNameError`, `InvalidMcpServerUrlError` or `InvalidMcpServerTokenError`
- * for a name, address or token of another form, `McpServerNameTakenError` for a taken name and
- * `McpServerLimitReachedError` at the limit. A token stored for a server that is then refused is
- * deleted again.
+ * Throws `InvalidMcpServerNameError`, `InvalidMcpServerUrlError` or `InvalidMcpServerTokenError`,
+ * `McpServerNameTakenError` and `McpServerLimitReachedError`. A token stored for a server that is
+ * then refused is deleted again.
  */
 @Injectable()
 export class AddServerHandler {

@@ -10,6 +10,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
+import { SECRET_STORE, type SecretStore } from '../platform/secrets/index.js';
 import { problemDetailsSchema } from '../platform/http/problem-details.js';
 import {
   signIn,
@@ -3137,12 +3138,15 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
 
   describe('the token of an MCP server', () => {
     const asOperator = (call: request.Test) => call.set({ Origin: STUDIO_ORIGIN, Cookie: cookie });
-    const secretRows = async (id: string) =>
-      (
-        await db().$queryRaw<
-          { id: string }[]
-        >`SELECT id::text AS id FROM secrets WHERE id = ${id}::uuid`
-      ).length;
+    /** 1 while the secret store still holds the secret, 0 once it is gone. */
+    const secretRows = (reference: string) =>
+      app
+        .get<SecretStore>(SECRET_STORE)
+        .get(reference)
+        .then(
+          () => 1,
+          () => 0,
+        );
 
     afterEach(async () => {
       await db().$executeRaw`TRUNCATE TABLE mcp_servers CASCADE`;

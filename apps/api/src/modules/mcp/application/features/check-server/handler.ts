@@ -25,10 +25,9 @@ export interface CheckServerInput {
 export type CheckServerResult = ConnectionCheckView;
 
 /**
- * Contacts the server at its stored address and keeps what it found as the server's last check.
- * The result is shown even when the server was removed or got another address while the check
- * ran; then nothing is kept. A server with a token is contacted with it; a token Studio cannot
- * read fails the check without contacting the server. Throws `McpServerNotFoundError`.
+ * Contacts the server at its stored address, with its token, and keeps what it found as its last
+ * check; shown, not kept, when the server was removed or re-addressed meanwhile. A token Studio
+ * cannot read fails the check unsent. Throws `McpServerNotFoundError`.
  */
 @Injectable()
 export class CheckServerHandler {

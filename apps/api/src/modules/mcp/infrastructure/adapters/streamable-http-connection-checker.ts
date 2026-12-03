@@ -49,9 +49,8 @@ function sizeText(bytes: number): string {
 
 /**
  * Checks a server over MCP's streamable HTTP: `initialize`, `initialized`, then `tools/list`.
- * No redirect is followed, one time limit covers it all, answers are size-limited, and the
- * outcome holds only Studio's own wording and tool names and descriptions. A token is sent as
- * a bearer token on every request to the address, which is never followed elsewhere.
+ * No redirect is followed, one time limit covers it all, answers are size-limited, and the outcome
+ * holds only Studio's own wording and tool names and descriptions. A token is sent as a bearer.
  */
 export class StreamableHttpConnectionChecker implements McpConnectionChecker {
   private readonly settings: ConnectionCheckerSettings;

@@ -500,9 +500,8 @@ export class ClaimRunHandler {
 
   /**
    * The Project's current Environment file (`null` when it has none) and, when `servers` is set,
-   * its MCP servers with their tokens, all recorded on the Run in one change: the tokens as one
-   * secret of the Run, the earlier one deleted. A failure fails the Run instead of starting
-   * without them. `replace` deletes the Run's earlier file snapshot first.
+   * its MCP servers with their tokens (one secret of the Run, the earlier one deleted), recorded
+   * in one change. A failure fails the Run. `replace` deletes the earlier file snapshot first.
    */
   private async snapshot(
     run: Run,

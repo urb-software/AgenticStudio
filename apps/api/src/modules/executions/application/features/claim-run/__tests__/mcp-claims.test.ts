@@ -10,7 +10,7 @@ import {
   phaseAgent,
   WORKFLOW_RECORD,
 } from '../../../../domain/entities/__tests__/workflow-run-fixtures.js';
-import { SecretStoreEnvironmentFileSnapshots } from '../../../../infrastructure/adapters/environment-file-snapshots.js';
+import { InMemoryEnvironmentFileSnapshots } from '../../../ports/__tests__/in-memory-environment-file-snapshots.js';
 import { RUN_MCP_TOKENS_SECRET_OWNER } from '../../../ports/environment-file-snapshots.js';
 import { ClaimRunHandler } from '../handler.js';
 
@@ -50,7 +50,7 @@ describe('the MCP servers a claim carries', () => {
       { seconds: 60 },
       { forProject: () => Promise.resolve(null) },
       secrets,
-      new SecretStoreEnvironmentFileSnapshots(runs, secrets),
+      new InMemoryEnvironmentFileSnapshots(runs, secrets),
       new InMemoryRunDiffRepository(),
       {
         describe: () => Promise.resolve({ status: 'found', skills: [] }),

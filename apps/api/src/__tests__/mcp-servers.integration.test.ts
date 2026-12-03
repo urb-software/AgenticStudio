@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
+import { SECRET_STORE, type SecretStore } from '../platform/secrets/index.js';
 import { problemDetailsSchema } from '../platform/http/problem-details.js';
 import { refusedPorts, type RefusedPorts } from './refused-port.js';
 import {
@@ -360,12 +361,15 @@ describe('MCP registry API (PostgreSQL + Redis via Testcontainers)', () => {
         await db().$queryRaw<{ ref: string | null }[]>`
           SELECT token_secret_id::text AS ref FROM mcp_servers WHERE id = ${id}::uuid`
       )[0]?.ref ?? null;
-    const secretRows = async (ref: string) =>
-      (
-        await db().$queryRaw<
-          { id: string }[]
-        >`SELECT id::text AS id FROM secrets WHERE id = ${ref}::uuid`
-      ).length;
+    /** 1 while the secret store still holds the secret, 0 once it is gone. */
+    const secretRows = (reference: string) =>
+      app
+        .get<SecretStore>(SECRET_STORE)
+        .get(reference)
+        .then(
+          () => 1,
+          () => 0,
+        );
     const addWithToken = (name: string, token: string | undefined) =>
       asOperator(http().post('/api/mcp/servers')).send({
         name,

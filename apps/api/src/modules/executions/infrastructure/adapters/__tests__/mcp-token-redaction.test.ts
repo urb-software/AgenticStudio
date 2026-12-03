@@ -1,19 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { InMemoryRunDiffRepository } from '../../domain/repositories/__tests__/in-memory-run-diff-repository.js';
-import { InMemoryRunRepository } from '../../domain/repositories/__tests__/in-memory-run-repository.js';
-import { REDACTED } from '../../domain/value-objects/log-redaction.js';
-import { CombinedRunSecretValues } from '../../infrastructure/adapters/combined-run-secret-values.js';
-import { EnvironmentFileSecretValues } from '../../infrastructure/adapters/environment-file-secret-values.js';
-import { McpTokenSecretValues } from '../../infrastructure/adapters/mcp-token-secret-values.js';
-import { AppendRunEventsHandler } from '../features/append-run-events/handler.js';
-import { GetRunDiffFileHandler } from '../features/get-run-diff-file/handler.js';
-import { ReportRunDiffHandler } from '../features/report-run-diff/handler.js';
-import { ReportRunStepHandler } from '../features/report-run-step/handler.js';
-import { InMemoryRunLog } from '../ports/__tests__/in-memory-run-log.js';
-import { InMemorySecretStore } from '../ports/__tests__/in-memory-secret-store.js';
-import { SEQUENTIAL_PLANS } from '../ports/__tests__/fake-workflow-plans.js';
-import { RUN_MCP_TOKENS_SECRET_OWNER } from '../ports/environment-file-snapshots.js';
-import { inMemoryExecutions } from './in-memory-executions.js';
+import { InMemoryRunDiffRepository } from '../../../domain/repositories/__tests__/in-memory-run-diff-repository.js';
+import { InMemoryRunRepository } from '../../../domain/repositories/__tests__/in-memory-run-repository.js';
+import { REDACTED } from '../../../domain/value-objects/log-redaction.js';
+import { CombinedRunSecretValues } from '../combined-run-secret-values.js';
+import { EnvironmentFileSecretValues } from '../environment-file-secret-values.js';
+import { McpTokenSecretValues } from '../mcp-token-secret-values.js';
+import { AppendRunEventsHandler } from '../../../application/features/append-run-events/handler.js';
+import { GetRunDiffFileHandler } from '../../../application/features/get-run-diff-file/handler.js';
+import { ReportRunDiffHandler } from '../../../application/features/report-run-diff/handler.js';
+import { ReportRunStepHandler } from '../../../application/features/report-run-step/handler.js';
+import { InMemoryRunLog } from '../../../application/ports/__tests__/in-memory-run-log.js';
+import { InMemorySecretStore } from '../../../application/ports/__tests__/in-memory-secret-store.js';
+import { SEQUENTIAL_PLANS } from '../../../application/ports/__tests__/fake-workflow-plans.js';
+import { RUN_MCP_TOKENS_SECRET_OWNER } from '../../../application/ports/environment-file-snapshots.js';
+import { inMemoryExecutions } from '../../../application/__tests__/in-memory-executions.js';
 
 // The tokens of a Run's MCP servers are known values wherever the Environment file's values are:
 // the Run log, the Run's diffs and the results of Run steps. Test values only.
