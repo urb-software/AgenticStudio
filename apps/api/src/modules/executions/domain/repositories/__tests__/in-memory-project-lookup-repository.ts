@@ -29,6 +29,7 @@ const recordOf = (lookup: ProjectLookup): FakeProjectLookup => ({
 
 const asks = (lookup: FakeProjectLookup, question: ProjectLookupQuestion): boolean =>
   lookup.projectId === question.projectId &&
+  lookup.remoteUrl === question.remoteUrl &&
   lookup.kind === question.kind &&
   lookup.search === (question.search ?? null) &&
   lookup.number === (question.number ?? null);

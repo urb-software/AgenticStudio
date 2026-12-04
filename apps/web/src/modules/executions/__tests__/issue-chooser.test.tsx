@@ -285,11 +285,15 @@ describe('New run dialog: from an Issue', () => {
     });
     await userEvent.click(fromIssue());
     await within(chooser()).findByRole('alert');
+    // The first answer goes to the request that asks again (refresh=1), the second to the read.
+    api.respondNext('issues', 200, { state: 'loading', issues: [] });
     api.respondNext('issues', 200, { state: 'ready', issues: SUMMARIES });
 
     await userEvent.click(within(chooser()).getByRole('button', { name: 'Try again' }));
 
     expect(await within(chooser()).findByRole('list', { name: 'Open Issues' })).toBeTruthy();
+    expect(api.calls('issues')[1]!.query!.get('refresh')).toBe('1');
+    expect(api.calls('issues')[2]!.query!.has('refresh')).toBe(false);
   });
 
   it('shows the API detail when the list request is refused, and no raw body', async () => {
@@ -302,6 +306,16 @@ describe('New run dialog: from an Issue', () => {
     await userEvent.click(fromIssue());
 
     expect((await within(chooser()).findByRole('alert')).textContent).toContain('not on GitHub');
+  });
+
+  it('says that the title search covers the newest 500 Issues and the number any open one', async () => {
+    const api = await openDialog();
+    await openChooser(api);
+
+    expect(within(chooser()).getByText(/newest 500 open Issues/)).toBeTruthy();
+    expect(
+      within(chooser()).getByLabelText('Search by title').getAttribute('aria-describedby'),
+    ).toBeTruthy();
   });
 
   it('says why one Issue cannot be read and offers Try again', async () => {
@@ -320,6 +334,7 @@ describe('New run dialog: from an Issue', () => {
     expect(alerts.map((alert) => alert.textContent).join(' ')).toContain(
       'Issue #99: Issue #99 was not found in acme/shop.',
     );
+    api.respondNext('issue', 200, { state: 'loading', issue: null });
     api.respondNext('issue', 200, { state: 'ready', issue: { ...ISSUE, number: 99 } });
 
     await userEvent.click(within(chooser()).getByRole('button', { name: 'Try again' }));

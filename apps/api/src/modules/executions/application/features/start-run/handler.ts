@@ -103,7 +103,7 @@ export class StartRunHandler {
       case 'repository_not_ready':
         throw new RepositoryNotReadyError('not_ready');
       case 'ready': {
-        const issue = await this.issueOf(input);
+        const issue = await this.issueOf(input, startPoint.remoteUrl);
         if (requested.workflow !== undefined) {
           return this.startWorkflow(input, requested.workflow, startPoint, issue);
         }
@@ -229,10 +229,14 @@ export class StartRunHandler {
   }
 
   /** The Issue as a worker read it for this Project, not as the request describes it. */
-  private async issueOf(input: StartRunInput): Promise<RunIssueData | undefined> {
+  private async issueOf(
+    input: StartRunInput,
+    remoteUrl: string,
+  ): Promise<RunIssueData | undefined> {
     if (input.issue === undefined) return undefined;
     const read = await this.projectLookups.findLatestDone({
       projectId: input.projectId,
+      remoteUrl,
       kind: 'issue',
       number: input.issue.number,
     });

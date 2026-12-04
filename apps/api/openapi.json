@@ -2128,6 +2128,13 @@
             }
           },
           {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "description": "Send 1 to ask again after a failure: a failed answer is then not shown again.",
+            "schema": {}
+          },
+          {
             "name": "query",
             "required": false,
             "in": "query",
@@ -2209,6 +2216,15 @@
             "name": "number",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "description": "Send 1 to ask again after a failure: a failed answer is then not shown again.",
             "schema": {
               "type": "string"
             }

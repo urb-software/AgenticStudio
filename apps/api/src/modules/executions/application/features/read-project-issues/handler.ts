@@ -27,9 +27,13 @@ import { MERGE_SETTINGS, type MergeSettings } from '../../ports/merge-settings.j
 import { WORKER_LEASE, type WorkerLease } from '../../ports/worker-lease.js';
 import { WORKER_STATUS_STORE, type WorkerStatusStore } from '../../ports/worker-status-store.js';
 
-export type ReadProjectIssuesInput =
+export type ReadProjectIssuesInput = (
   | { projectId: string; kind: 'issue_list'; search?: string }
-  | { projectId: string; kind: 'issue'; number: number };
+  | { projectId: string; kind: 'issue'; number: number }
+) & {
+  /** An explicit retry: a failed answer is not shown again, a new read is asked for. */
+  retry?: boolean;
+};
 
 /** `loading`: a worker has been asked; ask again in a moment. */
 export type ReadProjectIssuesResult =
@@ -64,15 +68,16 @@ export class ReadProjectIssuesHandler {
     const remoteUrl = await this.remoteOf(input.projectId);
     const question: ProjectLookupQuestion =
       input.kind === 'issue'
-        ? { projectId: input.projectId, kind: 'issue', number: input.number }
+        ? { projectId: input.projectId, remoteUrl, kind: 'issue', number: input.number }
         : {
             projectId: input.projectId,
+            remoteUrl,
             kind: 'issue_list',
             ...(searchOf(input.search) === undefined ? {} : { search: searchOf(input.search)! }),
           };
     const now = this.clock.now();
     const latest = await this.lookups.findLatest(question);
-    const { decision } = ProjectLookupReuse.of(latest, now);
+    const { decision } = ProjectLookupReuse.of(latest, now, input.retry === true);
     if (decision === 'wait') return { state: 'loading' };
     if (decision === 'show' && latest !== null) return viewOf(latest);
     const workers = WorkerPresence.of(this.statuses.latest(), Lease.ofSeconds(this.lease.seconds));
@@ -81,7 +86,6 @@ export class ReadProjectIssuesHandler {
       ProjectLookup.request({
         id: randomUUID(),
         ...question,
-        remoteUrl,
         now,
       }),
     );

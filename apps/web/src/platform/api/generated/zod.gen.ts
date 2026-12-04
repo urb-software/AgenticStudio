@@ -2223,6 +2223,7 @@ export const zListProjectIssuesPath = z.object({
 });
 
 export const zListProjectIssuesQuery = z.object({
+    refresh: z.unknown().optional(),
     query: z.unknown().optional()
 });
 
@@ -2231,6 +2232,10 @@ export const zListProjectIssuesResponse = zProjectIssuesResponseOutput;
 export const zGetProjectIssuePath = z.object({
     id: z.string(),
     number: z.string()
+});
+
+export const zGetProjectIssueQuery = z.object({
+    refresh: z.string().optional()
 });
 
 export const zGetProjectIssueResponse = zProjectIssueResponseOutput;

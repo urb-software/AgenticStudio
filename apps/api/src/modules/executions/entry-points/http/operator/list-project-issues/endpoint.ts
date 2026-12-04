@@ -29,6 +29,7 @@ const querySchema = z.strictObject({
     .trim()
     .max(ISSUE_SEARCH_MAX_LENGTH, { error: `Use at most ${ISSUE_SEARCH_MAX_LENGTH} characters.` })
     .optional(),
+  refresh: z.literal('1').optional(),
 });
 
 @ApiTags('runs')
@@ -43,6 +44,11 @@ export class ListProjectIssuesEndpoint {
     required: false,
     description:
       'Words to look for in the title; at most 256 characters, trimmed; blank means none.',
+  })
+  @ApiQuery({
+    name: 'refresh',
+    required: false,
+    description: 'Send 1 to ask again after a failure: a failed answer is then not shown again.',
   })
   @ZodResponse({ status: 200, type: ProjectIssuesResponseDto })
   @ApiProblemResponses({
@@ -65,6 +71,7 @@ export class ListProjectIssuesEndpoint {
           projectId,
           kind: 'issue_list',
           ...(parsed.data.query === undefined ? {} : { search: parsed.data.query }),
+          ...(parsed.data.refresh === undefined ? {} : { retry: true }),
         }),
       );
     } catch (error) {

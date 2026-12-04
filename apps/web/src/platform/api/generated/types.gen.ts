@@ -3154,6 +3154,10 @@ export type ListProjectIssuesData = {
     };
     query?: {
         /**
+         * Send 1 to ask again after a failure: a failed answer is then not shown again.
+         */
+        refresh?: unknown;
+        /**
          * Words to look for in the title; at most 256 characters, trimmed; blank means none.
          */
         query?: unknown;
@@ -3194,7 +3198,12 @@ export type GetProjectIssueData = {
         id: string;
         number: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Send 1 to ask again after a failure: a failed answer is then not shown again.
+         */
+        refresh?: string;
+    };
     url: '/api/projects/{id}/issues/{number}';
 };
 

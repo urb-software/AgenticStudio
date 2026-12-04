@@ -16,11 +16,16 @@ export class ProjectLookupReuse {
   static readonly FAILED_SECONDS = 5;
   static readonly OPEN_SECONDS = 60;
 
-  static of(latest: ProjectLookupFacts | null, now: Date): ProjectLookupReuse {
-    return new ProjectLookupReuse(ProjectLookupReuse.decide(latest, now));
+  /** With `retry` (the operator asked again) a failed answer is never shown again. */
+  static of(latest: ProjectLookupFacts | null, now: Date, retry = false): ProjectLookupReuse {
+    return new ProjectLookupReuse(ProjectLookupReuse.decide(latest, now, retry));
   }
 
-  private static decide(latest: ProjectLookupFacts | null, now: Date): ProjectLookupDecision {
+  private static decide(
+    latest: ProjectLookupFacts | null,
+    now: Date,
+    retry: boolean,
+  ): ProjectLookupDecision {
     if (latest === null) return 'ask';
     const since = (time: Date | null): number =>
       time === null ? Number.POSITIVE_INFINITY : (now.getTime() - time.getTime()) / 1000;
@@ -28,6 +33,7 @@ export class ProjectLookupReuse {
       case 'done':
         return since(latest.finishedAt) <= ProjectLookupReuse.DONE_SECONDS ? 'show' : 'ask';
       case 'failed':
+        if (retry) return 'ask';
         return since(latest.finishedAt) <= ProjectLookupReuse.FAILED_SECONDS ? 'show' : 'ask';
       case 'requested':
         // Rate limited: it waits for its retry, and the operator is told why.

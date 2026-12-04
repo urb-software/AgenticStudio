@@ -1,5 +1,5 @@
-import { Controller, Get, HttpStatus, Param } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, HttpStatus, Param, Query } from '@nestjs/common';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { z } from 'zod';
 import {
@@ -38,14 +38,29 @@ export class GetProjectIssueEndpoint {
 
   @Get(':id/issues/:number')
   @ApiOperation({ operationId: 'getProjectIssue' })
+  @ApiQuery({
+    name: 'refresh',
+    required: false,
+    description: 'Send 1 to ask again after a failure: a failed answer is then not shown again.',
+  })
   @ZodResponse({ status: 200, type: ProjectIssueResponseDto })
   @ApiProblemResponses({
     404: `Unknown project (${EXECUTIONS_PROBLEM_TYPES.projectNotFound})`,
     409: `The project has no repository on GitHub whose Issues can be read, or is the definitions Repository (${EXECUTIONS_PROBLEM_TYPES.issuesNotAvailable}; reason: no_repository, not_github or definitions)`,
     422: 'The number is not a positive whole number up to 2147483647',
   })
-  async get(@Param('id') projectId: string, @Param('number') rawNumber: string) {
+  async get(
+    @Param('id') projectId: string,
+    @Param('number') rawNumber: string,
+    @Query('refresh') refresh?: string,
+  ) {
     const parsed = numberSchema.safeParse(rawNumber);
+    const retryable = z.literal('1').optional().safeParse(refresh);
+    if (!retryable.success) {
+      throw new FieldProblemException(HttpStatus.UNPROCESSABLE_ENTITY, 'The request is invalid.', [
+        { path: 'refresh', message: 'Use 1.' },
+      ]);
+    }
     if (!parsed.success) {
       throw new FieldProblemException(
         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -55,7 +70,12 @@ export class GetProjectIssueEndpoint {
     }
     try {
       return toProjectIssueResponse(
-        await this.handler.execute({ projectId, kind: 'issue', number: parsed.data }),
+        await this.handler.execute({
+          projectId,
+          kind: 'issue',
+          number: parsed.data,
+          ...(retryable.data === undefined ? {} : { retry: true }),
+        }),
       );
     } catch (error) {
       if (error instanceof RunProjectNotFoundError) throw projectNotFound();

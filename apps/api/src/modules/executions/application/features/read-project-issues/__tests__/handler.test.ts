@@ -133,6 +133,31 @@ describe('ReadProjectIssuesHandler', () => {
     expect(lookups.lookups).toHaveLength(2);
   });
 
+  it('does not show an answer read from another remote, after the Project was reconnected', async () => {
+    lookup({
+      remoteUrl: 'https://github.com/acme/former.git',
+      status: 'done',
+      claimedBy: WORKER,
+      finishedAt: ago(1),
+      result: { kind: 'issue_list', issues: [SUMMARY] },
+    });
+
+    expect(await list()).toEqual({ state: 'loading' });
+    expect(lookups.lookups).toHaveLength(2);
+    expect(lookups.lookups[1]).toMatchObject({ remoteUrl: REMOTE });
+  });
+
+  it('asks again on an explicit retry, even within the seconds a failure is shown', async () => {
+    lookup({ status: 'failed', claimedBy: WORKER, finishedAt: ago(1), error: 'No.' });
+
+    expect(
+      await handler().execute({ projectId: PROJECT, kind: 'issue_list', retry: true }),
+    ).toEqual({
+      state: 'loading',
+    });
+    expect(lookups.lookups).toHaveLength(2);
+  });
+
   it('keeps the questions apart: another search, another kind, another number', async () => {
     await list();
     await list('login');

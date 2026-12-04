@@ -34,6 +34,15 @@ describe('ProjectLookupReuse', () => {
     expect(ProjectLookupReuse.of(failed(6), NOW).decision).toBe('ask');
   });
 
+  it('does not show a failed answer again when the operator asks again', () => {
+    const failed = facts({ status: 'failed', requestedAt: ago(5), finishedAt: ago(1) });
+
+    expect(ProjectLookupReuse.of(failed, NOW).decision).toBe('show');
+    expect(ProjectLookupReuse.of(failed, NOW, true).decision).toBe('ask');
+    const done = facts({ status: 'done', requestedAt: ago(5), finishedAt: ago(1) });
+    expect(ProjectLookupReuse.of(done, NOW, true).decision).toBe('show');
+  });
+
   it('waits for an open lookup while it is young, and asks again when it is old', () => {
     for (const status of ['requested', 'claimed'] as const) {
       expect(ProjectLookupReuse.of(facts({ status, requestedAt: ago(60) }), NOW).decision).toBe(

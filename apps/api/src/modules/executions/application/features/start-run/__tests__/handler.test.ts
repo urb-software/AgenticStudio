@@ -498,7 +498,7 @@ describe('StartRunHandler', () => {
         id: `l-${projectLookups.lookups.length}`,
         projectId: PROJECT,
         kind: 'issue',
-        remoteUrl: 'https://github.com/acme/shop.git',
+        remoteUrl: REMOTE,
         search: null,
         number: 12,
         status: 'done',
@@ -589,6 +589,14 @@ describe('StartRunHandler', () => {
       );
       projectLookups.lookups.length = 0;
       read({ projectId: '00000000-0000-4000-8000-000000000000' });
+      await expect(startWith({ provider: 'codex', issue: { number: 12 } })).rejects.toBeInstanceOf(
+        IssueNotChosenError,
+      );
+    });
+
+    it('refuses an Issue read from another remote than the Project has now', async () => {
+      read({ remoteUrl: 'git@github.com:acme/former.git' });
+
       await expect(startWith({ provider: 'codex', issue: { number: 12 } })).rejects.toBeInstanceOf(
         IssueNotChosenError,
       );

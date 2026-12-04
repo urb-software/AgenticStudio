@@ -88,7 +88,9 @@ export class ReportProjectLookupResultHandler {
       allowFileRemotes: this.settings.allowFileRemotes,
     });
     const issue =
-      repository === null ? null : IssueDetails.load(answer.result, repository, redaction);
+      repository === null || answer.result.number !== lookup.number
+        ? null
+        : IssueDetails.load(answer.result, repository, redaction);
     if (issue === null) return lookup.fail(answer.workerId, NOT_OF_REPOSITORY, null, now);
     return lookup.complete(answer.workerId, { kind: 'issue', issue: issue.data }, now);
   }

@@ -263,6 +263,40 @@ describe('Project Issues API (PostgreSQL + Redis via Testcontainers)', () => {
 
       expect((await one(id, 12)).body).toMatchObject({ state: 'failed', issue: null });
     });
+    it('fails the lookup when the answer is another Issue than the one asked for', async () => {
+      const { id } = await project();
+
+      await answered(
+        id,
+        () => one(id, 12),
+        issueAnswer(id, { number: 13, url: `https://github.com/acme/${id}/issues/13` }),
+        'issue',
+      );
+
+      expect((await one(id, 12)).body).toMatchObject({ state: 'failed', issue: null });
+    });
+
+    it('asks again on refresh=1 although a failure is still shown', async () => {
+      const { id } = await project();
+      expect((await one(id, 12)).body.state).toBe('loading');
+      const claimed = await asWorker('lookups/claim', { workerId: W1 });
+      await asWorker(`lookups/${claimed.body[0].id}/result`, {
+        workerId: W1,
+        ok: false,
+        code: 'failed',
+        error: 'No permission.',
+      });
+      expect((await one(id, 12)).body.state).toBe('failed');
+
+      expect(
+        (await http().get(`/api/projects/${id}/issues/12?refresh=1`).set('Cookie', cookie)).body
+          .state,
+      ).toBe('loading');
+      expectProblem(
+        await http().get(`/api/projects/${id}/issues/12?refresh=2`).set('Cookie', cookie),
+        422,
+      );
+    });
   });
 
   describe('starting a Run from an Issue', () => {

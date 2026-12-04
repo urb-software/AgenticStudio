@@ -4,7 +4,7 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import { ApiError } from '../../../../platform/api';
+import { api, ApiError } from '../../../../platform/api';
 import { useProjectIssue, useProjectIssues } from '../../api/runs-queries';
 import { useDebouncedValue } from '../../components/use-debounced-value';
 
@@ -81,6 +81,17 @@ export function IssueChooser({ projectId, opening, onChoose }: IssueChooserProps
     setAsked(number);
   }
 
+  // Asking again after a failure first tells the API not to show the failure again.
+  async function askAgain(number: number) {
+    await api.getProjectIssue(projectId, number, true).catch(() => undefined);
+    ask(number);
+  }
+
+  async function readAgain() {
+    await api.listProjectIssues(projectId, query, true).catch(() => undefined);
+    void list.refetch();
+  }
+
   function chooseByNumber() {
     const number = numberOf(numberText);
     if (number === null) {
@@ -127,7 +138,7 @@ export function IssueChooser({ projectId, opening, onChoose }: IssueChooserProps
             : (list.data?.reason ?? "Couldn't read the Issues.")}
         </p>
         <p className="m-0 text-code text-text-muted">You can still type the Task by hand.</p>
-        <Button type="button" size="sm" onClick={() => void list.refetch()}>
+        <Button type="button" size="sm" onClick={() => void readAgain()}>
           Try again
         </Button>
       </div>
@@ -186,11 +197,15 @@ export function IssueChooser({ projectId, opening, onChoose }: IssueChooserProps
         <Label htmlFor={SEARCH_ID} className="mb-1.5">
           Search by title
         </Label>
+        <p id={`${SEARCH_ID}-hint`} className="mt-0 mb-1.5 text-caption text-text-dim">
+          Searches the newest 500 open Issues. Use the number to find an older one.
+        </p>
         <Input
           id={SEARCH_ID}
           type="search"
           autoComplete="off"
           maxLength={256}
+          aria-describedby={`${SEARCH_ID}-hint`}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           onKeyDown={onSearchKey}
@@ -236,7 +251,7 @@ export function IssueChooser({ projectId, opening, onChoose }: IssueChooserProps
           <p role="alert" className="m-0 text-code break-words text-run-failed">
             Issue #{asked}: {readFailure}
           </p>
-          <Button type="button" size="sm" onClick={() => ask(asked!)}>
+          <Button type="button" size="sm" onClick={() => void askAgain(asked!)}>
             Try again
           </Button>
         </div>

@@ -58,7 +58,8 @@ export class IssueDetails {
     } catch {
       return false;
     }
-    if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) return false;
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com') return false;
+    if (parsed.port || parsed.username || parsed.password) return false;
     return (
       parsed.pathname.toLowerCase() === `/${repository.fullName}/issues/${number}`.toLowerCase()
     );

@@ -158,6 +158,7 @@ export class PrismaProjectLookupRepository implements ProjectLookupRepository {
 function asked(question: ProjectLookupQuestion): Prisma.ProjectLookupWhereInput {
   return {
     projectId: question.projectId,
+    remoteUrl: question.remoteUrl,
     kind: question.kind,
     search: question.search ?? null,
     number: question.number ?? null,

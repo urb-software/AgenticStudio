@@ -12,9 +12,11 @@ export interface ClaimedProjectLookup {
   number: number | null;
 }
 
-/** What a lookup asked: the same kind with the same search text or number. */
+/** What a lookup asked: the same kind and search text or number, of the same remote. */
 export interface ProjectLookupQuestion {
   projectId: string;
+  /** The Project's remote the answer was read from: another remote is another question. */
+  remoteUrl: string;
   kind: ProjectLookupKind;
   search?: string;
   number?: number;

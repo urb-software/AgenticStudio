@@ -36,6 +36,9 @@ describe('IssueDetails', () => {
       'https://github.com/acme/shop/pull/12',
       'https://github.com/acme/shop/issues/12/extra',
       'https://u:p@github.com/acme/shop/issues/12',
+      'http://github.com/acme/shop/issues/12',
+      'https://evil.example.test/acme/shop/issues/12',
+      'https://github.com:8443/acme/shop/issues/12',
       'javascript:alert(1)',
       'not a url',
     ]) {

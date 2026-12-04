@@ -126,6 +126,38 @@ describe('ReportProjectLookupResultHandler', () => {
     expect(lookups.lookups[0]!.error).toMatch(/not an Issue of this repository/);
   });
 
+  it('fails the lookup when the answer is another Issue than the one asked for', async () => {
+    await claimed({ kind: 'issue' });
+
+    await handler.execute({
+      lookupId: 'l-1',
+      answer: {
+        ok: true,
+        workerId: WORKER,
+        kind: 'issue',
+        result: { ...ISSUE, number: 13, url: 'https://github.com/acme/shop/issues/13' },
+      },
+    });
+
+    expect(lookups.lookups[0]).toMatchObject({ status: 'failed', result: null });
+  });
+
+  it('fails the lookup when the link is not on github.com', async () => {
+    await claimed({ kind: 'issue' });
+
+    await handler.execute({
+      lookupId: 'l-1',
+      answer: {
+        ok: true,
+        workerId: WORKER,
+        kind: 'issue',
+        result: { ...ISSUE, url: 'https://evil.example.test/acme/shop/issues/4' },
+      },
+    });
+
+    expect(lookups.lookups[0]).toMatchObject({ status: 'failed', result: null });
+  });
+
   it('records a failure with the redacted reason, and a rate limit as a retry', async () => {
     await claimed({ kind: 'issue_list' });
     await handler.execute({
