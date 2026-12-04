@@ -28,6 +28,8 @@ import type {
   McpServerListOutput,
   McpServerOutput,
   ProjectMcpServersOutput,
+  ProjectIssueResponseOutput,
+  ProjectIssuesResponseOutput,
   SetProjectMcpServersRequest,
   ProblemDetails,
   ProjectDetailOutput,
@@ -123,6 +125,9 @@ export type {
   McpServerListOutput,
   McpServerOutput,
   ProjectMcpServersOutput,
+  ProjectIssueResponseOutput,
+  ProjectIssuesResponseOutput,
+  RunIssueOutput,
   RunMcpServerOutput,
   SetProjectMcpServersRequest,
   ProblemDetails,
@@ -470,6 +475,36 @@ export const api = {
   /** Starts a Run on the project (201: the new Run's id; the Run is read from `getRun`). */
   startRun: (projectId: string, body: StartRunRequest): Promise<StartRunResponseOutput> =>
     unwrap(sdk.startRun({ path: { id: projectId }, body })),
+  /**
+   * The open Issues of the project's GitHub repository, newest first, read by an agent worker:
+   * `loading` until it has answered (ask again), `failed` with Studio's reason.
+   */
+  listProjectIssues: (
+    projectId: string,
+    query: string,
+    /** Ask again after a failure: a failed answer is not shown again. */
+    retry = false,
+  ): Promise<ProjectIssuesResponseOutput> =>
+    unwrap(
+      sdk.listProjectIssues({
+        path: { id: projectId },
+        ...(query === '' && !retry
+          ? {}
+          : { query: { ...(query === '' ? {} : { query }), ...(retry ? { refresh: '1' } : {}) } }),
+      }),
+    ),
+  /** One open Issue by number, read the same way. */
+  getProjectIssue: (
+    projectId: string,
+    number: number,
+    retry = false,
+  ): Promise<ProjectIssueResponseOutput> =>
+    unwrap(
+      sdk.getProjectIssue({
+        path: { id: projectId, number: String(number) },
+        ...(retry ? { query: { refresh: '1' } } : {}),
+      }),
+    ),
   /** The project's Runs, newest first. */
   listProjectRuns: (projectId: string): Promise<RunListOutput> =>
     unwrap(sdk.listProjectRuns({ path: { id: projectId } })),

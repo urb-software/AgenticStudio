@@ -50,6 +50,7 @@ import {
   sandboxNotice,
   type VersionCheck,
 } from './cli-options.js';
+import { issueTaskText } from '../issue-task-message.js';
 import { prepareCodexHome } from './codex-home.js';
 import {
   presentUserLevelFiles,
@@ -181,9 +182,18 @@ export class CodexRunner implements Runner {
       yield { type: 'notice', text: agentNotice(run) };
       const listed = skillsNotice(instructions.listed);
       if (listed !== null) yield { type: 'notice', text: listed };
-      await writeFile(files.promptFile, codexPrompt(instructions.text, run.task), {
-        mode: 0o600,
-      });
+      const issue = run.issue;
+      await writeFile(
+        files.promptFile,
+        codexPrompt(
+          instructions.text,
+          run.task,
+          issue == null
+            ? undefined
+            : issueTaskText({ task: run.task, issueNumber: issue.number, marker }),
+        ),
+        { mode: 0o600 },
+      );
       args = codexStartArguments({
         workingCopy: workspace.repoDir,
         sandbox: this.options.sandbox,

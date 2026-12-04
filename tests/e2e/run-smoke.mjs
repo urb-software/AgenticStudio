@@ -76,9 +76,10 @@ const PLAYWRIGHT_PROJECTS = ['desktop', 'phone'];
 const LINUX_TESTS = [
   'operator connects a repository, fetches it, disconnects it and connects it again',
   'operator starts runs and follows them to their result',
+  'a Run started from an Issue: the chooser, the Task and the link on the Run page, in both themes',
 ];
-/** Fixture Repositories per Playwright project: the repository test's and the Run test's. */
-const FIXTURE_PREFIXES = ['', 'run-'];
+/** Fixture Repositories per Playwright project: the repository test's, the Run test's and the Issues test's. */
+const FIXTURE_PREFIXES = ['', 'run-', 'issues-'];
 
 const cleanups = [];
 let interrupted = false;

@@ -13,6 +13,11 @@ import {
   RUN_START_POINTS,
   type RunStartPoints,
 } from '../../../../projects/contracts/index.js';
+import {
+  PROJECT_LOOKUP_REPOSITORY,
+  type ProjectLookupRepository,
+} from '../../../domain/repositories/project-lookup-repository.js';
+import type { RunIssueData } from '../../../domain/value-objects/run-issue.js';
 import { type Provider } from '../../../domain/value-objects/provider.js';
 import { WORKFLOW_PLANS, type WorkflowPlans } from '../../../contracts/index.js';
 import {
@@ -20,6 +25,7 @@ import {
   AgentNotUsableError,
   AgentUnknownError,
   DefinitionsProjectRunError,
+  IssueNotChosenError,
   RepositoryNotReadyError,
   RunProjectNotFoundError,
   ProviderUnavailableError,
@@ -51,6 +57,8 @@ export interface StartRunInput {
   /** With an `agent`, the Provider the agent must belong to. */
   provider?: Provider;
   task: string;
+  /** The GitHub Issue the Task was taken from: its number only, the rest is Studio's own record. */
+  issue?: { number: number };
 }
 
 export interface StartRunResult {
@@ -58,9 +66,9 @@ export interface StartRunResult {
 }
 
 /**
- * Copies the agent, or the Workflow with each Phase's agent read at one commit, onto the Run. A
- * Provider known to be unavailable is refused (the worker's check stays authoritative). Throws the
- * refusals of `run-errors.ts`, {@link RunProjectNotFoundError} and `InvalidTaskError`.
+ * Copies the agent, or the Workflow with each Phase's agent read at one commit, onto the Run, and
+ * the Issue as a worker read it within the hour, never as the request says. A Provider known to be
+ * unavailable is refused. Throws the refusals of `run-errors.ts` and `InvalidTaskError`.
  */
 @Injectable()
 export class StartRunHandler {
@@ -75,7 +83,11 @@ export class StartRunHandler {
     @Inject(RUN_LIMITS) private readonly limits: RunLimitsSetting,
     @Inject(WORKFLOW_PLANS) private readonly plans: WorkflowPlans,
     @Inject(PROJECT_DEFAULT_AGENTS) private readonly defaults: ProjectDefaultAgents,
+    @Inject(PROJECT_LOOKUP_REPOSITORY) private readonly projectLookups: ProjectLookupRepository,
   ) {}
+
+  /** How long a read Issue can still be started from. */
+  private static readonly ISSUE_READ_SECONDS = 60 * 60;
 
   async execute(input: StartRunInput): Promise<StartRunResult> {
     const requested = await this.requested(input);
@@ -91,8 +103,9 @@ export class StartRunHandler {
       case 'repository_not_ready':
         throw new RepositoryNotReadyError('not_ready');
       case 'ready': {
+        const issue = await this.issueOf(input, startPoint.remoteUrl);
         if (requested.workflow !== undefined) {
-          return this.startWorkflow(input, requested.workflow, startPoint);
+          return this.startWorkflow(input, requested.workflow, startPoint, issue);
         }
         const choice = RunAgentChoice.of({
           ...(requested.agent === undefined ? {} : { agent: requested.agent }),
@@ -116,6 +129,7 @@ export class StartRunHandler {
                 provider: agent.provider,
                 agent,
                 task: Task.of(input.task),
+                ...(issue === undefined ? {} : { issue }),
                 startCommit: startPoint.startCommit,
                 remoteUrl: startPoint.remoteUrl,
                 integrationBranch: startPoint.integrationBranch,
@@ -150,6 +164,7 @@ export class StartRunHandler {
     input: StartRunInput,
     name: string,
     startPoint: Extract<Awaited<ReturnType<RunStartPoints['forProject']>>, { status: 'ready' }>,
+    issue: RunIssueData | undefined,
   ): Promise<StartRunResult> {
     const resolution = await this.plans.resolve(input.projectId, name);
     if (resolution.status === 'unknown') throw new WorkflowUnknownError(name);
@@ -201,6 +216,7 @@ export class StartRunHandler {
               phaseAgents,
             },
             task: Task.of(input.task),
+            ...(issue === undefined ? {} : { issue }),
             startCommit: startPoint.startCommit,
             remoteUrl: startPoint.remoteUrl,
             integrationBranch: startPoint.integrationBranch,
@@ -210,6 +226,29 @@ export class StartRunHandler {
         )
       ).id,
     };
+  }
+
+  /** The Issue as a worker read it for this Project, not as the request describes it. */
+  private async issueOf(
+    input: StartRunInput,
+    remoteUrl: string,
+  ): Promise<RunIssueData | undefined> {
+    if (input.issue === undefined) return undefined;
+    const read = await this.projectLookups.findLatestDone({
+      projectId: input.projectId,
+      remoteUrl,
+      kind: 'issue',
+      number: input.issue.number,
+    });
+    if (
+      read === null ||
+      read.result?.kind !== 'issue' ||
+      !read.endedWithin(StartRunHandler.ISSUE_READ_SECONDS, this.clock.now())
+    ) {
+      throw new IssueNotChosenError();
+    }
+    const { number, title, url } = read.result.issue;
+    return { number, title, url };
   }
 
   private assertAvailable(provider: Provider): void {

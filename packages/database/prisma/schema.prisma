@@ -46,6 +46,8 @@ model Project {
   previewMergeRebuild PreviewMergeRebuild?
   /// The MCP servers switched on for the project (`mcp` module); deleted with it.
   mcpServers          ProjectMcpServer[]
+  /// Reads of the Project's Issues (`executions` module); deleted with it.
+  lookups             ProjectLookup[]
 
   /// Serves the newest-first list (created_at DESC, id DESC as the tie-breaker).
   @@index([createdAt(sort: Desc), id(sort: Desc)], map: "projects_created_at_id_idx")
@@ -268,6 +270,11 @@ model Run {
   /// The MCP servers the Run had when it started or was last followed up, with what is known of
   /// their reachability: a list of { name, url, reachable }. [] for none.
   mcpServers                    Json                 @default("[]") @map("mcp_servers")
+  /// The GitHub Issue the Task was taken from, as it was when chosen; all three or none, never
+  /// changed afterwards. The title is redacted text.
+  issueNumber                   Int?                 @map("issue_number")
+  issueTitle                    String?              @map("issue_title") @db.VarChar(256)
+  issueUrl                      String?              @map("issue_url") @db.VarChar(2048)
   /// The secret store's reference to the Run's snapshot of those servers' tokens, kept for log
   /// redaction and resumes until the Run is final (then deleted and cleared). Never a token.
   mcpTokensSecretId             String?              @map("mcp_tokens_secret_id") @db.Uuid
@@ -637,6 +644,39 @@ model RunLookup {
   @@index([status, requestedAt], map: "run_lookups_status_requested_at_idx")
   @@index([runId], map: "run_lookups_run_id_idx")
   @@map("run_lookups")
+}
+
+/// A question about a Project's own repository that only an agent worker can answer: its open
+/// Issues (a list, with a search text) or one Issue by number. Same life as a run lookup: Studio
+/// records the request, any connected worker claims it and reports the result. The result is
+/// redacted text and is kept only until the lookup is cleaned up.
+model ProjectLookup {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// issue_list | issue.
+  kind        String    @db.VarChar(32)
+  /// The Project's remote when the lookup was asked; never a credential.
+  remoteUrl   String    @map("remote_url") @db.VarChar(2048)
+  /// issue_list only: the trimmed search text (1-256 characters); null for none.
+  search      String?   @db.VarChar(256)
+  /// issue only: the Issue's number.
+  number      Int?
+  /// requested | claimed | done | failed.
+  status      String    @db.VarChar(16)
+  requestedAt DateTime  @default(dbgenerated("now()")) @map("requested_at") @db.Timestamptz(6)
+  claimedBy   String?   @map("claimed_by") @db.Uuid
+  claimedAt   DateTime? @map("claimed_at") @db.Timestamptz(6)
+  finishedAt  DateTime? @map("finished_at") @db.Timestamptz(6)
+  /// What the answer came to (redacted); set with done.
+  result      Json?
+  /// Why it failed (redacted); set with failed, and with a retry scheduled.
+  error       String?   @db.VarChar(500)
+  retryAt     DateTime? @map("retry_at") @db.Timestamptz(6)
+
+  @@index([status, requestedAt], map: "project_lookups_status_requested_at_idx")
+  @@index([projectId, kind, requestedAt(sort: Desc)], map: "project_lookups_project_kind_idx")
+  @@map("project_lookups")
 }
 
 /// One event of a Run's log (Issue #99): the durable record; the live stream is built on it.

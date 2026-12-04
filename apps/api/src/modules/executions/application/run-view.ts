@@ -2,6 +2,7 @@ import type { Run } from '../domain/entities/run.js';
 import type { Provider } from '../domain/value-objects/provider.js';
 import type { RunAgentData } from '../domain/value-objects/run-agent.js';
 import type { RunPhaseView } from '../domain/value-objects/run-phase-view.js';
+import type { RunIssueData } from '../domain/value-objects/run-issue.js';
 import type { RunWorkflowData } from '../domain/value-objects/run-workflow.js';
 import type { RunCancelledBy } from '../domain/value-objects/run-cancelled-by.js';
 import type { RunDeliveryState } from '../domain/value-objects/run-delivery.js';
@@ -72,6 +73,8 @@ export interface RunView {
   workflow: RunWorkflowData | null;
   /** The MCP servers the Run had, by name; `reachable` is `null` while not known. */
   mcpServers: readonly { name: string; reachable: boolean | null; hasToken: boolean }[];
+  /** The GitHub Issue the Task was taken from; `null` for a Run started without one. */
+  issue: RunIssueData | null;
   /** The send-backs used out of the Workflow's limit; `null` for a Run started with an agent. */
   sendBack: { used: number; limit: number } | null;
   /** A review Phase asked for changes: the Run delivered its pull request without an approval. */
@@ -150,6 +153,7 @@ export function runView(run: Run, facts: RunViewFacts): RunView {
       reachable,
       hasToken: hasToken === true,
     })),
+    issue: run.issue === null ? null : run.issue.toData(),
     sendBack: run.sendBack,
     reviewNotPassed: run.reviewNotPassed,
     task: run.task,

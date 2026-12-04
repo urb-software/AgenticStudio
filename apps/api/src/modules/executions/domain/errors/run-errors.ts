@@ -311,3 +311,26 @@ export class SkillsReadFailedError extends Error {
     this.name = 'SkillsReadFailedError';
   }
 }
+
+export class ProjectIssuesNotAvailableError extends Error {
+  constructor(readonly reason: 'no_repository' | 'not_github' | 'definitions') {
+    super(
+      {
+        no_repository: 'The project has no repository, so it has no Issues to choose from.',
+        not_github: "The project's repository is not on GitHub, so its Issues cannot be read.",
+        definitions:
+          'The definitions Repository accepts no Run, so it has no Issues to start one from.',
+      }[reason],
+    );
+    this.name = 'ProjectIssuesNotAvailableError';
+  }
+}
+
+export class IssueNotChosenError extends Error {
+  constructor() {
+    super(
+      'Choose the Issue again: Studio has not read it from the repository within the last hour.',
+    );
+    this.name = 'IssueNotChosenError';
+  }
+}

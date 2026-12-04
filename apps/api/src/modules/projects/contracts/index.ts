@@ -64,6 +64,19 @@ export interface RunStartPoints {
   forProject(projectId: string): Promise<RunStartPoint>;
 }
 
+export const PROJECT_REPOSITORY_REMOTES = Symbol('PROJECT_REPOSITORY_REMOTES');
+
+/** The remote URL of a Project's Repository (never a credential), or why there is none. */
+export type ProjectRepositoryRemote =
+  | { status: 'found'; remoteUrl: string }
+  | { status: 'project_not_found' }
+  | { status: 'no_repository' };
+
+export interface ProjectRepositoryRemotes {
+  /** Whatever state the Repository is in; an id that is not a UUID names no project. */
+  forProject(projectId: string): Promise<ProjectRepositoryRemote>;
+}
+
 export const PROJECT_DEFAULT_AGENTS = Symbol('PROJECT_DEFAULT_AGENTS');
 
 /** The agent or Workflow a Project names as its default, by name only; `project_not_found` for an unknown id. */

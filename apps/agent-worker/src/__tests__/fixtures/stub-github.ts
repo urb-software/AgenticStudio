@@ -72,6 +72,8 @@ export interface StubGitHub {
   inlineComments: Record<string, unknown>[];
   /** What `GET /issues/:n/comments` (conversation comments) answers. */
   issueComments: Record<string, unknown>[];
+  /** The Issues `GET /issues` lists (open ones only, newest first) and `GET /issues/:n` answers. */
+  issues: Record<string, unknown>[];
   /** The review threads the GraphQL query answers: resolved or not, comment ids. */
   reviewThreads: { isResolved: boolean; commentIds: number[]; moreComments?: boolean }[];
   /** Leave out the `Link` header of the comment listings (a proxy that drops it). */
@@ -107,6 +109,7 @@ export async function startStubGitHub(): Promise<StubGitHub> {
     reviews: [],
     inlineComments: [],
     issueComments: [],
+    issues: [],
     reviewThreads: [],
     graphqlErrors: undefined,
     omitLinkHeader: false,
@@ -154,6 +157,17 @@ export async function startStubGitHub(): Promise<StubGitHub> {
                 Link: `<http://${request.headers.host}${url.pathname}?per_page=${size}&page=${last}>; rel="last"`,
               },
         );
+      }
+      if (request.method === 'GET' && /^\/repos\/[^/]+\/[^/]+\/issues$/.test(url.pathname)) {
+        const open = stub.issues.filter((issue) => (issue.state ?? 'open') === 'open');
+        const size = Number(url.searchParams.get('per_page') ?? 30);
+        const page = Number(url.searchParams.get('page') ?? 1);
+        return send(200, open.slice((page - 1) * size, page * size));
+      }
+      const oneIssue = /^\/repos\/[^/]+\/[^/]+\/issues\/(\d+)$/.exec(url.pathname);
+      if (request.method === 'GET' && oneIssue) {
+        const issue = stub.issues.find((candidate) => candidate.number === Number(oneIssue[1]));
+        return issue ? send(200, issue) : send(404, { message: 'Not Found' });
       }
       if (request.method === 'POST' && url.pathname === '/graphql') {
         const body = await readJson(request);

@@ -103,6 +103,24 @@
       "findFile": { "kind": "query" },
       "findState": { "kind": "query" }
     },
+    "executions/ProjectLookupRepository": {
+      "add": { "kind": "save" },
+      "findById": { "kind": "load" },
+      "findLatest": { "kind": "load" },
+      "findLatestDone": { "kind": "load" },
+      "change": {
+        "kind": "atomic",
+        "reason": "Loads the lookup FOR UPDATE, calls a pure callback that runs lookup methods, and saves in one transaction, so a claim between the read and the save is seen, not overwritten."
+      },
+      "claim": {
+        "kind": "atomic",
+        "reason": "Hands out the waiting requests in one statement under the claim lock, so two workers never get the same one; the selection is the domain LookupHandOutRule."
+      },
+      "deleteFinishedBefore": {
+        "kind": "set-wide",
+        "reason": "One DELETE over every lookup finished before a time; the retention limit is the time the caller passes in."
+      }
+    },
     "executions/RunLookupRepository": {
       "add": { "kind": "save" },
       "save": { "kind": "save" },

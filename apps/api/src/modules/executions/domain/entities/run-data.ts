@@ -3,6 +3,7 @@ import type { RunAgentData } from '../value-objects/run-agent.js';
 import type { RunConversationData } from '../value-objects/run-conversation.js';
 import type { RunDeliveryData } from '../value-objects/run-delivery.js';
 import type { RunPhaseData } from '../value-objects/run-phase.js';
+import type { RunIssueData } from '../value-objects/run-issue.js';
 import type { RunMcpServerData } from '../value-objects/run-mcp-server-data.js';
 import type { RunWorkflowData } from '../value-objects/run-workflow.js';
 import type { RunLifecycleData } from '../value-objects/run-lifecycle.js';
@@ -45,6 +46,8 @@ export interface RunData
   sendBacksUsed?: number;
   /** The review Phase that sent work back and is to run again; `null` for none. */
   sendBackReview?: number | null;
+  /** The GitHub Issue the Task was taken from; `null` or absent for none. Set at start, never changed. */
+  issue?: RunIssueData | null;
   task: string;
   startCommit: string;
   /** Never a credential. */

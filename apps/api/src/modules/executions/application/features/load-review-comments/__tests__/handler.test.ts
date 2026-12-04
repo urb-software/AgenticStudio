@@ -21,6 +21,7 @@ import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
 import { REDACTED } from '../../../../domain/value-objects/log-redaction.js';
 import type { WorkerStatusData } from '../../../../domain/value-objects/worker-status-data.js';
 import type { WorkerStatusStore } from '../../../ports/worker-status-store.js';
+import { InMemoryProjectLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-project-lookup-repository.js';
 import { ClaimLookupsHandler } from '../../claim-lookups/handler.js';
 import { GetReviewCommentsHandler } from '../../get-review-comments/handler.js';
 import {
@@ -99,7 +100,12 @@ describe('review comments', () => {
       LEASE,
     );
     get = new GetReviewCommentsHandler(runs, executions.reviewComments, lookups, operator);
-    claims = new ClaimLookupsHandler(new FakeProjectKinds(), lookups, clock);
+    claims = new ClaimLookupsHandler(
+      new FakeProjectKinds(),
+      lookups,
+      new InMemoryProjectLookupRepository(),
+      clock,
+    );
     report = new ReportLookupResultHandler(
       lookups,
       clock,

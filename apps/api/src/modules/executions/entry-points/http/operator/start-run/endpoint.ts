@@ -27,6 +27,7 @@ import {
   RunProjectNotFoundError,
   ProviderUnavailableError,
   InvalidTaskError,
+  IssueNotChosenError,
   WorkflowNotUsableError,
   WorkflowUnknownError,
 } from '../../../../domain/errors/run-errors.js';
@@ -56,7 +57,7 @@ export class StartRunEndpoint {
       `or no Workflow has the name (${EXECUTIONS_PROBLEM_TYPES.workflowUnknown}; reason: workflow_unknown), ` +
       'or the Workflow cannot be used, for instance because it has problems or a review Phase or starts with a Checkpoint ' +
       `(${EXECUTIONS_PROBLEM_TYPES.workflowNotUsable}; reason: workflow_not_usable)`,
-    422: 'Invalid request body (field errors), also for a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named',
+    422: 'Invalid request body (field errors), also for an Issue Studio has not read within the last hour, or a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named',
   })
   async start(@Param('id') projectId: string, @Body() body: unknown) {
     const parsed = startRunRequestSchema.safeParse(body);
@@ -92,6 +93,13 @@ export class StartRunEndpoint {
           HttpStatus.UNPROCESSABLE_ENTITY,
           'The request is invalid.',
           [{ path: 'provider', message: error.message }],
+        );
+      }
+      if (error instanceof IssueNotChosenError) {
+        throw new FieldProblemException(
+          HttpStatus.UNPROCESSABLE_ENTITY,
+          'The request is invalid.',
+          [{ path: 'issue', message: error.message }],
         );
       }
       // The schema reports these first; this keeps the Task's own rule the one that decides.

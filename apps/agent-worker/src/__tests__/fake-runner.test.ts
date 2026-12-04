@@ -53,6 +53,29 @@ async function start(task: string, signal = new AbortController().signal, slowMs
   return { events, result };
 }
 
+describe('the fake runner and an Issue', () => {
+  it('says the Task came from an Issue, marked as data, and says nothing without one', async () => {
+    const events: RunnerEvent[] = [];
+    await drainRunStep(
+      new FakeRunner({ slowMs: 10, slowLineMs: 2 }).start({
+        run: { ...run('Add a feature'), issue: { number: 12 } },
+        workspace,
+        signal: new AbortController().signal,
+        processes,
+      }),
+      (event) => events.push(event),
+    );
+    const texts = events.flatMap((event) => (event.type === 'message' ? [event.text] : []));
+    expect(texts[0]).toBe('fake runner: success');
+    expect(texts[1]).toBe('fake runner: the Task came from GitHub Issue #12, marked as data');
+
+    const plain = (await start('Add a feature')).events.flatMap((event) =>
+      event.type === 'message' ? [event.text] : [],
+    );
+    expect(plain.some((text) => text.includes('GitHub Issue'))).toBe(false);
+  });
+});
+
 describe('fakeScenarioOf', () => {
   it.each([
     ['Add a feature', 'success'],

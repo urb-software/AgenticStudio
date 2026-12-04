@@ -554,6 +554,9 @@ export const zStartRunRequest = z.object({
     task: z.string().min(1).max(20000),
     agent: z.string().min(1).max(64).optional(),
     workflow: z.string().min(1).max(64).optional(),
+    issue: z.object({
+        number: z.int().gte(1).lte(2147483647)
+    }).optional(),
     provider: z.enum(['claude_code', 'codex']).optional()
 });
 
@@ -684,6 +687,12 @@ export const zRunMcpServerOutput = z.object({
     name: z.string(),
     reachable: z.boolean().nullable(),
     hasToken: z.boolean()
+});
+
+export const zRunIssueOutput = z.object({
+    number: z.int().gte(1).lte(9007199254740991),
+    title: z.string(),
+    url: z.string()
 });
 
 export const zRunLimitsOutput = z.object({
@@ -915,6 +924,7 @@ export const zRunOutput = z.object({
     workflowName: z.string().nullable(),
     workflow: zRunWorkflowOutput.nullish(),
     mcpServers: z.array(zRunMcpServerOutput).optional(),
+    issue: zRunIssueOutput.nullish(),
     sendBacks: z.object({
         used: z.int().gte(0).lte(9007199254740991),
         limit: z.int().gte(0).lte(2)
@@ -990,6 +1000,37 @@ export const zRunOutput = z.object({
 });
 
 export const zRunListOutput = z.array(zRunOutput);
+
+export const zProjectIssuesResponseOutput = z.object({
+    state: z.enum([
+        'ready',
+        'loading',
+        'failed'
+    ]),
+    reason: z.string().optional(),
+    issues: z.array(z.object({
+        number: z.int().gte(1).lte(9007199254740991),
+        title: z.string().max(256),
+        labels: z.array(z.string()).max(20),
+        updatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/)
+    })).max(50)
+});
+
+export const zProjectIssueResponseOutput = z.object({
+    state: z.enum([
+        'ready',
+        'loading',
+        'failed'
+    ]),
+    reason: z.string().optional(),
+    issue: z.object({
+        number: z.int().gte(1).lte(9007199254740991),
+        title: z.string(),
+        body: z.string(),
+        bodyCut: z.boolean(),
+        url: z.string()
+    }).nullable()
+});
 
 export const zRunsSummaryOutput = z.object({
     running: z.int().gte(0).lte(9007199254740991),
@@ -2176,6 +2217,28 @@ export const zStartRunPath = z.object({
 });
 
 export const zStartRunResponse = zStartRunResponseOutput;
+
+export const zListProjectIssuesPath = z.object({
+    id: z.string()
+});
+
+export const zListProjectIssuesQuery = z.object({
+    refresh: z.unknown().optional(),
+    query: z.unknown().optional()
+});
+
+export const zListProjectIssuesResponse = zProjectIssuesResponseOutput;
+
+export const zGetProjectIssuePath = z.object({
+    id: z.string(),
+    number: z.string()
+});
+
+export const zGetProjectIssueQuery = z.object({
+    refresh: z.string().optional()
+});
+
+export const zGetProjectIssueResponse = zProjectIssueResponseOutput;
 
 export const zListRunsResponse = zRunListOutput;
 

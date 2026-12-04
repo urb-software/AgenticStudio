@@ -78,3 +78,49 @@ describe('LookupHandOutRule', () => {
     expect(rule.next([edge, fresh], [RUN]).map((candidate) => candidate.id)).toEqual(['edge']);
   });
 });
+
+describe('LookupHandOutRule for Project lookups', () => {
+  const rule = LookupHandOutRule.at(NOW);
+  const own = (id: string, patch: Partial<LookupHandOutView> = {}) => {
+    const { runId: _runId, ...rest } = lookup(id, patch);
+    void _runId;
+    return rest;
+  };
+
+  it('takes them with no Run: oldest first, ties by id, at most the limit given', () => {
+    const lookups = [
+      own('c', { requestedAt: ago(10) }),
+      own('b', { requestedAt: ago(50) }),
+      own('a', { requestedAt: ago(50) }),
+    ];
+
+    expect(rule.nextProjectLookups(lookups, 2).map((candidate) => candidate.id)).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(rule.nextProjectLookups(lookups, 0)).toEqual([]);
+  });
+
+  it('leaves out lookups that are claimed, answered or waiting for a retry', () => {
+    const lookups = [
+      own('claimed', { status: 'claimed', claimedAt: ago(10) }),
+      own('done', { status: 'done' }),
+      own('failed', { status: 'failed' }),
+      own('waiting', { retryAt: later(30) }),
+    ];
+
+    expect(rule.nextProjectLookups(lookups, 5)).toEqual([]);
+  });
+
+  it('hands out a claim older than the lease again, and a retry whose time has come', () => {
+    const lookups = [
+      own('stale', { status: 'claimed', claimedAt: ago(LookupHandOutRule.LEASE_SECONDS + 1) }),
+      own('retry', { retryAt: ago(1) }),
+    ];
+
+    expect(rule.nextProjectLookups(lookups, 5).map((candidate) => candidate.id)).toEqual([
+      'retry',
+      'stale',
+    ]);
+  });
+});

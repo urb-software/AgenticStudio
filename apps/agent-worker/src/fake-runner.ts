@@ -247,6 +247,12 @@ export class FakeRunner implements Runner {
   private async *startStep({ run, workspace, signal }: StartRunStepInput): RunStep {
     const scenario = fakeScenarioOf(run.task);
     yield { type: 'message', text: `fake runner: ${scenario}` };
+    if (run.issue != null) {
+      yield {
+        type: 'message',
+        text: `fake runner: the Task came from GitHub Issue #${run.issue.number}, marked as data`,
+      };
+    }
     const agentLine = fakeAgentLine(run);
     if (agentLine !== null) yield { type: 'message', text: agentLine };
     for (const text of fakePhaseLines(run)) yield { type: 'message', text };

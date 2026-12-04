@@ -13,7 +13,7 @@ const T2 = new Date('2026-11-17T12:00:00.000Z');
 const WORKING_COPY = { runBranch: 'agent/x-r1', commits: [], hasUncommittedChanges: false };
 const PULL_REQUEST = { url: 'https://github.com/acme/shop/pull/7', number: 7 };
 
-const started = Run.start({
+const STARTED_INPUT: Parameters<typeof Run.start>[0] = {
   id: '0b8e5c2d-1f3a-4d6e-9a7b-2c4d6e8f0a1b',
   projectId: '3a5c7e9b-2d4f-4a6c-8e0b-1d3f5a7c9e2b',
   provider: 'codex',
@@ -24,7 +24,8 @@ const started = Run.start({
   integrationBranch: 'dev',
   limits: { stepMinutes: 60, maxSteps: 3, waitingDays: 14, maxTotalSteps: 10 },
   now: T0,
-});
+};
+const started = Run.start(STARTED_INPUT);
 const STARTED_DATA: RestoreData<typeof Run> = {
   id: '0b8e5c2d-1f3a-4d6e-9a7b-2c4d6e8f0a1b',
   projectId: '3a5c7e9b-2d4f-4a6c-8e0b-1d3f5a7c9e2b',
@@ -84,6 +85,27 @@ describe('Run.start', () => {
   it('builds the Run that restore gives for the same data', () => {
     expect(started).toEqual(Run.restore(STARTED_DATA));
     expect(started.pendingChanges()).toEqual({ fields: {}, messages: [] });
+  });
+
+  it('records the Issue the Task was taken from, and none otherwise', () => {
+    const issue = { number: 12, title: 'Fix it', url: 'https://github.com/acme/shop/issues/12' };
+
+    const withIssue = Run.start({
+      ...STARTED_INPUT,
+      issue,
+    });
+
+    expect(withIssue.issue?.toData()).toEqual(issue);
+    expect(withIssue).toEqual(Run.restore({ ...STARTED_DATA, issue }));
+    expect(started.issue).toBeNull();
+  });
+
+  it('refuses an Issue number that is not a positive integer', () => {
+    const bad = (number: number) =>
+      Run.restore({ ...STARTED_DATA, issue: { number, title: 'x', url: 'https://x.test/1' } });
+
+    expect(() => bad(0)).toThrow(TypeError);
+    expect(() => bad(1.5)).toThrow(TypeError);
   });
 });
 
@@ -182,6 +204,7 @@ describe('restoring a Run from its flat record and giving it back', () => {
         'delivery',
         'failingChecks',
         'id',
+        'issue',
         'lifecycle',
         'mcpServers',
         'phasePending',

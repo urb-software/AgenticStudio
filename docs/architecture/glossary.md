@@ -121,6 +121,10 @@ _Avoid_: Job, session, task run
 **Task**:
 The operator's instruction that starts a Run.
 
+**The Run's Issue**:
+The GitHub Issue of the Project's repository that a Run's Task was taken from, recorded on the Run with its number, title and link as they were when the operator chose it. It never changes afterwards, and the Task stays the operator's own edited text. A Run started with a Task typed by hand has none.
+_Avoid_: Ticket, linked issue
+
 **Follow-up**:
 The operator's further instruction to a finished Run: the agent continues the same agent session and the Run delivers to the same pull request. For a Run of a Workflow, the Workflow runs again from its first Phase with the sessions resumed. It is not an Answer: a Follow-up reopens a finished Run.
 _Avoid_: New task, re-run, continuation
@@ -303,5 +307,5 @@ The process that carries out Runs by driving the agent CLIs, on the agents' side
 _Avoid_: Executor, agent host
 
 **Agent account**:
-The separate Git host account through which Run branches are pushed, draft pull requests opened, and a pull request's state, Pull request checks and Review comments read; it is not the operator's account. It never merges or closes: that uses the Merge credential on Studio's side.
+The separate Git host account through which Run branches are pushed, draft pull requests opened, and a pull request's state, Pull request checks, Review comments and a Project's open Issues read; it is not the operator's account. It never merges or closes: that uses the Merge credential on Studio's side.
 _Avoid_: Bot account, machine user, operator account

@@ -393,6 +393,17 @@ export const runResponseSchema = z
       .optional()
       .describe('The MCP servers the Run had when it started or was last followed up.'),
     /** Single-Run answers only. */
+    issue: z
+      .object({
+        number: z.int().min(1).describe("The Issue's number in the Project's repository."),
+        title: z.string().describe("The Issue's title as it was when the Run started; redacted."),
+        url: z.string().describe("The Issue's page on the Git host."),
+      })
+      .meta({ id: 'RunIssue' })
+      .nullable()
+      .optional()
+      .describe('The GitHub Issue the Task was taken from; null for a Run started without one.'),
+    /** Single-Run answers only. */
     sendBacks: z
       .object({
         used: z.int().min(0).describe('The send-backs the Run used since it started its Workflow.'),
@@ -561,6 +572,7 @@ export function toRunResponse(
       )[];
     } | null;
     mcpServers: readonly { name: string; reachable: boolean | null; hasToken: boolean }[];
+    issue?: { number: number; title: string; url: string } | null;
     sendBack: { used: number; limit: number } | null;
     reviewNotPassed: boolean;
     phases: readonly {
@@ -714,6 +726,7 @@ export function toRunResponse(
       reachable,
       hasToken,
     })),
+    issue: run.issue == null ? null : { ...run.issue },
     sendBacks: run.sendBack === null ? null : { ...run.sendBack },
     reviewNotPassed: run.reviewNotPassed,
     phases: run.phases.map((phase) => {
@@ -1012,6 +1025,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
     stepBudget: _stepBudget,
     workflow: _workflow,
     mcpServers: _mcpServers,
+    issue: _issue,
     sendBacks: _sendBacks,
     ...item
   } = toRunResponse(run);
@@ -1022,6 +1036,7 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
   void _stepBudget;
   void _workflow;
   void _mcpServers;
+  void _issue;
   void _sendBacks;
   const { instructions: _instructions, ...agent } = item.agent;
   void _instructions;

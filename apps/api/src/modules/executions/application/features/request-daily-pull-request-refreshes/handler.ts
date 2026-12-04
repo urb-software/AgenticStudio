@@ -4,6 +4,10 @@ import {
   RUN_LOOKUP_REPOSITORY,
   type RunLookupRepository,
 } from '../../../domain/repositories/run-lookup-repository.js';
+import {
+  PROJECT_LOOKUP_REPOSITORY,
+  type ProjectLookupRepository,
+} from '../../../domain/repositories/project-lookup-repository.js';
 import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories/run-repository.js';
 import { CLOCK, type Clock } from '../../ports/clock.js';
 import { RunLookupRequests } from '../../run-lookup-requests.js';
@@ -12,7 +16,7 @@ export interface RequestDailyPullRequestRefreshesResult {
   requested: number;
 }
 
-/** Only records requests, and removes finished lookups older than a week. */
+/** Only records requests, and removes finished lookups, of Runs and of Projects, older than a week. */
 @Injectable()
 export class RequestDailyPullRequestRefreshesHandler {
   constructor(
@@ -20,12 +24,14 @@ export class RequestDailyPullRequestRefreshesHandler {
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
     private readonly requests: RunLookupRequests,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(PROJECT_LOOKUP_REPOSITORY) private readonly projectLookups: ProjectLookupRepository,
   ) {}
 
   async execute(): Promise<RequestDailyPullRequestRefreshesResult> {
     const now = this.clock.now();
     const rule = PullRequestRefreshRule.at(now);
     await this.lookups.deleteFinishedBefore(rule.finishedLookupsBefore);
+    await this.projectLookups.deleteFinishedBefore(rule.finishedLookupsBefore);
     let requested = 0;
     for (const runId of await this.runs.listDueForDailyRefresh(
       rule.staleBefore,

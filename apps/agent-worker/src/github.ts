@@ -100,6 +100,9 @@ export class PullRequestFailedError extends Error {
   }
 }
 
+/** What a call to GitHub is for; it words the refusal the operator reads. */
+type GitHubAction = 'open' | 'read' | 'update' | 'identify' | 'issues';
+
 /** One pull request of a repository, by number. */
 export interface PullRequestNumber {
   owner: string;
@@ -260,6 +263,40 @@ export interface PullRequestReader {
    * REST API does not tell which threads are resolved.
    */
   resolvedInlineCommentIds(pull: PullRequestNumber, signal: AbortSignal): Promise<Set<number>>;
+}
+
+/** An Issue (or pull request) as the Git host lists it, before any bound is applied. */
+export interface IssueReport {
+  number: number;
+  title: string;
+  labels: string[];
+  updatedAt: string;
+  body: string;
+  url: string;
+  isPullRequest: boolean;
+}
+
+/**
+ * The reads of a repository's Issues through the Agent account, all `GET`. Nothing the operator
+ * typed reaches a request: a search is applied to what was read, never sent.
+ */
+export interface IssueReader {
+  /**
+   * The open Issues, newest first, without pull requests, whose title holds `search` (any case);
+   * at most `limit`, out of the newest {@link ISSUE_PAGES_MAX} pages of the repository.
+   */
+  openIssues(
+    repository: { owner: string; repo: string },
+    search: string | undefined,
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<IssueReport[]>;
+  /** One Issue (or pull request: `isPullRequest`) by number; a PullRequestFailedError 404 if none. */
+  issue(
+    repository: { owner: string; repo: string },
+    number: number,
+    signal: AbortSignal,
+  ): Promise<IssueReport>;
 }
 
 const pullRequestAnswer = z.object({ number: z.number(), html_url: z.string() });
@@ -453,12 +490,43 @@ const pullRequestStateAnswer = pullRequestAnswer.extend({
 /** Longest wait for one GitHub API call. */
 const GITHUB_TIMEOUT_MS = 30_000;
 
+/** Most pages of open Issues one read goes through, a hundred entries each. */
+export const ISSUE_PAGES_MAX = 5;
+
+const issueAnswer = z.object({
+  number: z.int().positive(),
+  title: z.string().nullable().optional(),
+  body: z.string().nullable().optional(),
+  html_url: z.string(),
+  updated_at: z.string(),
+  labels: z
+    .array(z.union([z.string(), z.object({ name: z.string().nullable().optional() })]))
+    .optional(),
+  pull_request: z.unknown().optional(),
+});
+const issuesAnswer = z.array(issueAnswer);
+
+function issueReport(answer: z.infer<typeof issueAnswer>): IssueReport {
+  return {
+    number: answer.number,
+    title: answer.title ?? '',
+    labels: (answer.labels ?? []).flatMap((label) => {
+      const name = typeof label === 'string' ? label : label.name;
+      return name ? [name] : [];
+    }),
+    updatedAt: answer.updated_at,
+    body: answer.body ?? '',
+    url: answer.html_url,
+    isPullRequest: answer.pull_request !== undefined && answer.pull_request !== null,
+  };
+}
+
 /**
  * GitHub's REST API as the Agent account: reuses the open pull request of the Run branch, or
  * opens a draft one against the integration branch. Delivery is safe to repeat: a second
  * delivery finds the first one's pull request.
  */
-export class GitHubPullRequests implements PullRequestClient, PullRequestReader {
+export class GitHubPullRequests implements PullRequestClient, PullRequestReader, IssueReader {
   constructor(
     private readonly options: {
       /** Base URL of the REST API, without a trailing slash. */
@@ -495,6 +563,58 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader 
     const parsed = pullRequestAnswer.safeParse(created);
     if (!parsed.success) throw this.invalidAnswer();
     return { ...this.ref(parsed.data), reused: false };
+  }
+
+  async openIssues(
+    repository: { owner: string; repo: string },
+    search: string | undefined,
+    limit: number,
+    signal: AbortSignal,
+  ): Promise<IssueReport[]> {
+    const wanted = search?.toLowerCase();
+    const found: IssueReport[] = [];
+    for (let page = 1; page <= ISSUE_PAGES_MAX && found.length < limit; page += 1) {
+      const answer = await this.call(
+        'GET',
+        `${this.issuesPath(repository)}?state=open&sort=created&direction=desc&per_page=100&page=${page}`,
+        undefined,
+        repository,
+        signal,
+        'issues',
+      );
+      const parsed = issuesAnswer.safeParse(answer);
+      if (!parsed.success) throw this.invalidAnswer('Issues');
+      for (const entry of parsed.data.map(issueReport)) {
+        if (entry.isPullRequest) continue;
+        if (wanted !== undefined && !entry.title.toLowerCase().includes(wanted)) continue;
+        found.push(entry);
+        if (found.length >= limit) break;
+      }
+      if (parsed.data.length < 100) break;
+    }
+    return found;
+  }
+
+  async issue(
+    repository: { owner: string; repo: string },
+    number: number,
+    signal: AbortSignal,
+  ): Promise<IssueReport> {
+    const answer = await this.call(
+      'GET',
+      `${this.issuesPath(repository)}/${number}`,
+      undefined,
+      repository,
+      signal,
+      'issues',
+    );
+    const parsed = issueAnswer.safeParse(answer);
+    if (!parsed.success || parsed.data.number !== number) throw this.invalidAnswer('Issues');
+    return issueReport(parsed.data);
+  }
+
+  private issuesPath(repository: { owner: string; repo: string }): string {
+    return `repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.repo)}/issues`;
   }
 
   async get(pull: PullRequestNumber, signal: AbortSignal): Promise<PullRequestState> {
@@ -941,10 +1061,10 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader 
     return ref.data;
   }
 
-  private invalidAnswer() {
+  private invalidAnswer(what = 'pull request') {
     return new PullRequestFailedError(
-      'GitHub gave an answer that is not a pull request. Check STUDIO_AGENT_GITHUB_API_URL on ' +
-        'the agent worker.',
+      `GitHub gave an answer that is not ${what === 'Issues' ? 'an Issue' : 'a pull request'}. ` +
+        'Check STUDIO_AGENT_GITHUB_API_URL on the agent worker.',
     );
   }
 
@@ -954,7 +1074,7 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader 
     body: object | undefined,
     target: (Pick<PullRequestTarget, 'owner' | 'repo'> & Partial<PullRequestTarget>) | undefined,
     signal: AbortSignal,
-    action: 'open' | 'read' | 'update' | 'identify' = 'open',
+    action: GitHubAction = 'open',
   ): Promise<unknown> {
     const response = await this.send(method, path, body, target, signal, action);
     return response.json().catch(() => {
@@ -969,7 +1089,7 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader 
     body: object | undefined,
     target: (Pick<PullRequestTarget, 'owner' | 'repo'> & Partial<PullRequestTarget>) | undefined,
     signal: AbortSignal,
-    action: 'open' | 'read' | 'update' | 'identify',
+    action: GitHubAction,
     redirect: 'error' | 'manual' = 'error',
     /** The full address, when the call is not to the REST API (the GraphQL endpoint). */
     address?: string,
@@ -1036,7 +1156,7 @@ function rateLimitWait(response: Response, now = Date.now()): number | undefined
 function refusal(
   status: number,
   target: (Pick<PullRequestTarget, 'owner' | 'repo'> & Partial<PullRequestTarget>) | undefined,
-  action: 'open' | 'read' | 'update' | 'identify',
+  action: GitHubAction,
 ): string {
   if (target === undefined || action === 'identify') {
     return (
@@ -1045,6 +1165,7 @@ function refusal(
     );
   }
   const name = `${target.owner}/${target.repo}`;
+  if (action === 'issues') return issuesRefusal(status, name);
   const what = {
     open: 'Opening the pull request',
     read: "Reading the run's pull request",
@@ -1071,6 +1192,28 @@ function refusal(
       return (
         `${what} failed: GitHub answered ${status}. Check the access of the ` +
         'Agent account and the status of GitHub, then retry the delivery.'
+      );
+  }
+}
+
+/** What a refusal while reading the repository's Issues means for the operator. */
+function issuesRefusal(status: number, repository: string): string {
+  switch (status) {
+    case 401:
+      return (
+        'Reading the Issues failed: GitHub answered 401 (the token of the Agent account is not ' +
+        'valid). Check STUDIO_AGENT_GITHUB_TOKEN on the agent worker.'
+      );
+    case 403:
+    case 404:
+      return (
+        `Reading the Issues failed: GitHub answered ${status}. Check that the Agent account can ` +
+        `read Issues in ${repository} and that its token covers that repository.`
+      );
+    default:
+      return (
+        `Reading the Issues failed: GitHub answered ${status}. Check the access of the Agent ` +
+        'account and the status of GitHub, then try again.'
       );
   }
 }

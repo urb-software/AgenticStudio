@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { PullRequestState } from '../../../../domain/value-objects/pull-request-state.js';
 import { deliveredRun, T0 } from '../../../../domain/repositories/__tests__/delivered-run.js';
 import type { InMemoryRunLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-run-lookup-repository.js';
+import { InMemoryProjectLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-project-lookup-repository.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
 import type { RunLookupRequests } from '../../../run-lookup-requests.js';
@@ -12,6 +13,7 @@ const HOUR = 60 * 60 * 1000;
 describe('RequestDailyPullRequestRefreshesHandler', () => {
   let runs: InMemoryRunRepository;
   let lookups: InMemoryRunLookupRepository;
+  let projectLookups: InMemoryProjectLookupRepository;
   let requests: RunLookupRequests;
   let now: Date;
   let handler: RequestDailyPullRequestRefreshesHandler;
@@ -20,9 +22,14 @@ describe('RequestDailyPullRequestRefreshesHandler', () => {
     runs = new InMemoryRunRepository();
     ({ lookups, requests } = inMemoryExecutions(runs));
     now = new Date(T0.getTime() + 48 * HOUR);
-    handler = new RequestDailyPullRequestRefreshesHandler(lookups, runs, requests, {
-      now: () => now,
-    });
+    projectLookups = new InMemoryProjectLookupRepository();
+    handler = new RequestDailyPullRequestRefreshesHandler(
+      lookups,
+      runs,
+      requests,
+      { now: () => now },
+      projectLookups,
+    );
   });
 
   async function readRun(state: PullRequestState | null, hoursAgo: number | null) {
@@ -131,5 +138,35 @@ describe('RequestDailyPullRequestRefreshesHandler', () => {
 
     expect(lookups.lookups.every((lookup) => lookup.kind === 'pull_request_state')).toBe(true);
     expect(lookups.lookups.every((lookup) => lookup.status === 'requested')).toBe(true);
+  });
+
+  it('removes the finished lookups of Projects older than a week, and keeps the others', async () => {
+    const old = new Date(now.getTime() - 8 * 24 * HOUR);
+    const recent = new Date(now.getTime() - HOUR);
+    const row = (id: string, status: 'done' | 'requested', finishedAt: Date | null) => ({
+      id,
+      projectId: 'p-1',
+      kind: 'issue_list' as const,
+      remoteUrl: 'https://github.com/acme/shop.git',
+      search: null,
+      number: null,
+      status,
+      requestedAt: old,
+      claimedBy: null,
+      claimedAt: null,
+      retryAt: null,
+      finishedAt,
+      error: null,
+      result: null,
+    });
+    projectLookups.lookups.push(
+      row('old', 'done', old),
+      row('recent', 'done', recent),
+      row('open', 'requested', null),
+    );
+
+    await handler.execute();
+
+    expect(projectLookups.lookups.map((lookup) => lookup.id)).toEqual(['recent', 'open']);
   });
 });

@@ -115,6 +115,8 @@ export interface ClaimedRun {
    */
   mcpServers: { name: string; url: string; token?: string }[];
   task: string;
+  /** Set when the Task was taken from a GitHub Issue: the agent gets it marked as data. */
+  issue?: { number: number };
   startCommit: string;
   remoteUrl: string;
   integrationBranch: string;
@@ -163,6 +165,7 @@ const claimedRun = (
   agent: run.agent.toData(),
   mcpServers: withTokens(run.mcpServers.forClaim(), tokens),
   task: run.task,
+  ...(run.issue === null ? {} : { issue: { number: run.issue.number } }),
   startCommit: run.startCommit,
   remoteUrl: run.remoteUrl,
   integrationBranch: run.delivery.integrationBranch,

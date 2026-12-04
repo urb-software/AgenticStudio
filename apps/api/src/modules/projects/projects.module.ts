@@ -7,6 +7,7 @@ import {
   DEFINITIONS_PUBLISH,
   DEFINITIONS_REPOSITORIES,
   PROJECT_KINDS,
+  PROJECT_REPOSITORY_REMOTES,
   RUN_BRANCH_REVIEWS,
   RUN_ENVIRONMENT_FILES,
   RUN_INTEGRATION_FETCHES,
@@ -87,6 +88,8 @@ import { ProjectRunEnvironmentFiles } from './entry-points/contracts/run-environ
 import { ProjectRunMergeMethods } from './entry-points/contracts/run-merge-methods.js';
 import { ProjectRunBranchReviews } from './entry-points/contracts/run-branch-reviews.js';
 import { ProjectRunStartPoints } from './entry-points/contracts/run-start-points.js';
+import { ProjectProjectRepositoryRemotes } from './entry-points/contracts/project-repository-remotes.js';
+import { GetRepositoryRemoteHandler } from './application/features/get-repository-remote/handler.js';
 import { FetchForReviewHandler } from './application/features/fetch-for-review/handler.js';
 import { MergeDiffHandler } from './application/features/merge-diff/handler.js';
 import { GetReviewSupportHandler } from './application/features/get-review-support/handler.js';
@@ -275,6 +278,8 @@ export class ProjectsModule {
         VerifyRepositoryHandler,
         GetRunStartPointHandler,
         { provide: RUN_START_POINTS, useClass: ProjectRunStartPoints },
+        GetRepositoryRemoteHandler,
+        { provide: PROJECT_REPOSITORY_REMOTES, useClass: ProjectProjectRepositoryRemotes },
         GetEnvironmentFileHandler,
         SetEnvironmentFileHandler,
         RemoveEnvironmentFileHandler,
@@ -316,6 +321,7 @@ export class ProjectsModule {
         DEFINITIONS_FILES,
         DEFINITIONS_PUBLISH,
         RUN_START_POINTS,
+        PROJECT_REPOSITORY_REMOTES,
         RUN_ENVIRONMENT_FILES,
         RUN_BRANCH_REVIEWS,
         RUN_INTEGRATION_FETCHES,

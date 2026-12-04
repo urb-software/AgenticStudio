@@ -13,6 +13,12 @@ import { RUN_DIFF_REPOSITORY } from './domain/repositories/run-diff-repository.j
 import { PREPARED_FOLLOW_UP_REPOSITORY } from './domain/repositories/prepared-follow-up-repository.js';
 import { REVIEW_COMMENT_REPOSITORY } from './domain/repositories/review-comment-repository.js';
 import { RUN_LOOKUP_REPOSITORY } from './domain/repositories/run-lookup-repository.js';
+import { PROJECT_LOOKUP_REPOSITORY } from './domain/repositories/project-lookup-repository.js';
+import { PrismaProjectLookupRepository } from './infrastructure/repositories/prisma-project-lookup-repository.js';
+import { ReadProjectIssuesHandler } from './application/features/read-project-issues/handler.js';
+import { ReportProjectLookupResultHandler } from './application/features/report-project-lookup-result/handler.js';
+import { ListProjectIssuesEndpoint } from './entry-points/http/operator/list-project-issues/endpoint.js';
+import { GetProjectIssueEndpoint } from './entry-points/http/operator/get-project-issue/endpoint.js';
 import { RUN_REPOSITORY, type RunRepository } from './domain/repositories/run-repository.js';
 import { SECRET_STORE, type SecretStore } from '../../platform/secrets/index.js';
 import { RUN_MERGE_REVIEW_REPOSITORY } from './domain/repositories/run-merge-review-repository.js';
@@ -209,6 +215,8 @@ export class ExecutionsModule {
       controllers: [
         StartRunEndpoint,
         ListProjectRunsEndpoint,
+        ListProjectIssuesEndpoint,
+        GetProjectIssueEndpoint,
         ListRunsEndpoint,
         // Before GetRunEndpoint: `runs/:runId` would take `runs/summary`.
         GetRunsSummaryEndpoint,
@@ -259,6 +267,7 @@ export class ExecutionsModule {
         { provide: RUN_MERGE_REVIEW_REPOSITORY, useClass: PrismaRunMergeReviewRepository },
         { provide: MERGE_APPROVAL_REPOSITORY, useClass: PrismaMergeApprovalRepository },
         { provide: RUN_LOOKUP_REPOSITORY, useClass: PrismaRunLookupRepository },
+        { provide: PROJECT_LOOKUP_REPOSITORY, useClass: PrismaProjectLookupRepository },
         { provide: PREPARED_FOLLOW_UP_REPOSITORY, useClass: PrismaPreparedFollowUpRepository },
         { provide: REVIEW_COMMENT_REPOSITORY, useClass: PrismaReviewCommentRepository },
         { provide: RUN_LOG_SIGNAL, useClass: InProcessRunLogSignal },
@@ -362,6 +371,8 @@ export class ExecutionsModule {
         ClaimRunHandler,
         ClaimLookupsHandler,
         ReportLookupResultHandler,
+        ReportProjectLookupResultHandler,
+        ReadProjectIssuesHandler,
         ReportRunStateHandler,
         ReportRunStepHandler,
         RecordHeartbeatHandler,

@@ -1,4 +1,4 @@
-import type { LookupPayload, RunPayload } from '@agentic-studio/contracts';
+import type { RunLookupPayload, RunPayload } from '@agentic-studio/contracts';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ const AGENT = 'agent-bot';
 const HEAD_SHA = 'c'.repeat(40);
 const abort = new AbortController().signal;
 
-const lookup = (overrides: Partial<LookupPayload> = {}): LookupPayload => ({
+const lookup = (overrides: Partial<RunLookupPayload> = {}): RunLookupPayload => ({
   id: 'c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f',
   kind: 'pull_request_state',
   runId: RUN_ID,
@@ -134,7 +134,7 @@ class FakeReader implements PullRequestReader {
 
 describe('PullRequestLookups', () => {
   let reader: FakeReader;
-  let queue: LookupPayload[];
+  let queue: RunLookupPayload[];
   let reported: [string, unknown][];
   let errors: string[];
   let token: string | undefined;
@@ -158,7 +158,7 @@ describe('PullRequestLookups', () => {
       logger: { info: () => undefined, error: (message) => errors.push(message) },
     });
   /** Serves one lookup and returns what was reported for it. */
-  async function answerOf(overrides: Partial<LookupPayload> = {}) {
+  async function answerOf(overrides: Partial<RunLookupPayload> = {}) {
     queue.push(lookup(overrides));
     await lookups().serve(abort);
     return reported.at(-1)?.[1];
@@ -800,7 +800,7 @@ describe('PullRequestLookups', () => {
 
   describe('review comments', () => {
     const at = (minutes: number) => new Date(Date.UTC(2026, 10, 16, 10, minutes)).toISOString();
-    const ask = (reviewComments: LookupPayload['reviewComments'] = { scope: 'unresolved' }) =>
+    const ask = (reviewComments: RunLookupPayload['reviewComments'] = { scope: 'unresolved' }) =>
       answerOf({ kind: 'review_comments', reviewComments });
     const resultOf = (answer: unknown) =>
       (
