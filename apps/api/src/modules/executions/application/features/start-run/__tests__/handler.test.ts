@@ -20,12 +20,14 @@ import {
   AgentProviderMismatchError,
   AgentUnknownError,
   DefinitionsProjectRunError,
+  IssueNotChosenError,
   RepositoryNotReadyError,
   RunProjectNotFoundError,
   ProviderUnavailableError,
   WorkflowNotUsableError,
   WorkflowUnknownError,
 } from '../../../../domain/errors/run-errors.js';
+import { InMemoryProjectLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-project-lookup-repository.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import type { WorkerStatusData } from '../../../../domain/value-objects/worker-status-data.js';
 import type { WorkerStatusStore } from '../../../ports/worker-status-store.js';
@@ -74,6 +76,7 @@ class InMemoryWorkerStatusStore implements WorkerStatusStore {
 
 describe('StartRunHandler', () => {
   let runs: InMemoryRunRepository;
+  let projectLookups: InMemoryProjectLookupRepository;
   let startPoint: RunStartPoint;
   let statuses: InMemoryWorkerStatusStore;
   const clock = { now: () => NOW };
@@ -105,6 +108,7 @@ describe('StartRunHandler', () => {
     agent?: string;
     workflow?: string;
     provider?: 'claude_code' | 'codex';
+    issue?: { number: number };
   }) =>
     new StartRunHandler(
       kinds,
@@ -117,6 +121,7 @@ describe('StartRunHandler', () => {
       LIMITS,
       plans,
       defaults,
+      projectLookups,
     ).execute({
       projectId: PROJECT,
       task: 'Fix the login bug',
@@ -133,6 +138,7 @@ describe('StartRunHandler', () => {
 
   beforeEach(() => {
     runs = new InMemoryRunRepository();
+    projectLookups = new InMemoryProjectLookupRepository();
     startPoint = {
       status: 'ready',
       startCommit: HEAD,
@@ -483,6 +489,115 @@ describe('StartRunHandler', () => {
       expect(run.workflow).toBeNull();
       expect(run.phases).toHaveLength(1);
       expect(resolvedAt).toEqual([]);
+    });
+  });
+  describe('from an Issue', () => {
+    const ISSUE_URL = 'https://github.com/acme/shop/issues/12';
+    const read = (patch: Record<string, unknown> = {}) =>
+      projectLookups.lookups.push({
+        id: `l-${projectLookups.lookups.length}`,
+        projectId: PROJECT,
+        kind: 'issue',
+        remoteUrl: 'https://github.com/acme/shop.git',
+        search: null,
+        number: 12,
+        status: 'done',
+        requestedAt: new Date(NOW.getTime() - 120_000),
+        claimedBy: '6f1c2a4e-9b7d-4c3a-8e21-0d5f6a7b8c9d',
+        claimedAt: null,
+        retryAt: null,
+        finishedAt: new Date(NOW.getTime() - 60_000),
+        error: null,
+        result: {
+          kind: 'issue',
+          issue: { number: 12, title: 'Fix it', body: 'Text', bodyCut: false, url: ISSUE_URL },
+        },
+        ...patch,
+      });
+
+    beforeEach(() => {
+      known['coder'] = {
+        status: 'resolved',
+        agent: { ...REVIEWER, name: 'coder', provider: 'codex', model: 'default' },
+      };
+    });
+
+    it('records the number, title and link the worker read, on a Run with an agent', async () => {
+      read();
+
+      const { id } = await startWith({ provider: 'codex', issue: { number: 12 } });
+
+      expect((await runs.findById(id))!.issue?.toData()).toEqual({
+        number: 12,
+        title: 'Fix it',
+        url: ISSUE_URL,
+      });
+    });
+
+    it('records it on a Workflow Run too', async () => {
+      read();
+      workflows['flow'] = {
+        status: 'resolved',
+        plan: {
+          name: 'flow',
+          commit: 'f'.repeat(40),
+          items: [{ id: 'build', kind: 'work', agent: 'coder' }],
+        },
+      };
+
+      const { id } = await startWith({ workflow: 'flow', issue: { number: 12 } });
+
+      expect((await runs.findById(id))!.issue).toMatchObject({ number: 12, title: 'Fix it' });
+    });
+
+    it('takes the Task as the operator wrote it, not the Issue text', async () => {
+      read();
+
+      const { id } = await startWith({ provider: 'codex', issue: { number: 12 } });
+
+      expect((await runs.findById(id))!.task).toBe('Fix the login bug');
+    });
+
+    it('records no Issue for a Run started without one', async () => {
+      read();
+
+      const { id } = await startWith({ provider: 'codex' });
+
+      expect((await runs.findById(id))!.issue).toBeNull();
+    });
+
+    it('refuses an Issue that was not read, one read for another number, and one that failed', async () => {
+      await expect(startWith({ provider: 'codex', issue: { number: 12 } })).rejects.toBeInstanceOf(
+        IssueNotChosenError,
+      );
+      read({ number: 13 });
+      await expect(startWith({ provider: 'codex', issue: { number: 12 } })).rejects.toBeInstanceOf(
+        IssueNotChosenError,
+      );
+      projectLookups.lookups.length = 0;
+      read({ status: 'failed', result: null, error: 'No.' });
+      await expect(startWith({ provider: 'codex', issue: { number: 12 } })).rejects.toBeInstanceOf(
+        IssueNotChosenError,
+      );
+      expect(runs.runs).toHaveLength(0);
+    });
+
+    it('refuses an Issue read more than an hour ago, and one of another Project', async () => {
+      read({ finishedAt: new Date(NOW.getTime() - 3_601_000) });
+      await expect(startWith({ provider: 'codex', issue: { number: 12 } })).rejects.toBeInstanceOf(
+        IssueNotChosenError,
+      );
+      projectLookups.lookups.length = 0;
+      read({ projectId: '00000000-0000-4000-8000-000000000000' });
+      await expect(startWith({ provider: 'codex', issue: { number: 12 } })).rejects.toBeInstanceOf(
+        IssueNotChosenError,
+      );
+    });
+
+    it('accepts an Issue read just under an hour ago', async () => {
+      read({ finishedAt: new Date(NOW.getTime() - 3_599_000) });
+
+      await expect(startWith({ provider: 'codex', issue: { number: 12 } })).resolves.toBeDefined();
     });
   });
 });

@@ -14,13 +14,13 @@ export class ClaimLookupsEndpoint {
     @Body() body: ClaimLookupsRequestDto,
     @Res({ passthrough: true }) response: { status(code: number): unknown },
   ): Promise<ClaimLookupsResponse | undefined> {
-    const { lookups } = await this.handler.execute({ workerId: body.workerId });
-    if (lookups.length === 0) {
+    const { lookups, projectLookups } = await this.handler.execute({ workerId: body.workerId });
+    if (lookups.length === 0 && projectLookups.length === 0) {
       response.status(HttpStatus.NO_CONTENT);
       return undefined;
     }
-    return claimLookupsResponseSchema.parse(
-      lookups.map((lookup) => ({
+    return claimLookupsResponseSchema.parse([
+      ...lookups.map((lookup) => ({
         id: lookup.id,
         kind: lookup.kind,
         runId: lookup.runId,
@@ -39,6 +39,14 @@ export class ClaimLookupsEndpoint {
               },
             }),
       })),
-    );
+      ...projectLookups.map((lookup) => ({
+        id: lookup.id,
+        kind: lookup.kind,
+        projectId: lookup.projectId,
+        repository: { remoteUrl: lookup.remoteUrl },
+        ...(lookup.search === null ? {} : { search: lookup.search }),
+        ...(lookup.number === null ? {} : { number: lookup.number }),
+      })),
+    ]);
   }
 }

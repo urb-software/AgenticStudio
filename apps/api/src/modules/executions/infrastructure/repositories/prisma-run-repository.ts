@@ -23,6 +23,7 @@ import type { StepUsageCounts } from '../../domain/value-objects/step-usage.js';
 import { isRunStepResultOutcome } from '../../domain/value-objects/run-step-result-outcome.js';
 import { StepBudget } from '../../domain/value-objects/step-budget.js';
 import type { StepPlacement } from '../../domain/repositories/run-repository.js';
+import type { RunIssueData } from '../../domain/value-objects/run-issue.js';
 import type { RunMcpServerData } from '../../domain/value-objects/run-mcp-server-data.js';
 import type { RunWorkflowData, RunWorkflowItem } from '../../domain/value-objects/run-workflow.js';
 import {
@@ -92,6 +93,9 @@ const LIST_FIELDS = {
   usageTracked: true,
   stepsWithoutFigures: true,
   mcpServers: true,
+  issueNumber: true,
+  issueTitle: true,
+  issueUrl: true,
   phasePending: true,
   checkpointItem: true,
   workflowEnded: true,
@@ -230,6 +234,9 @@ interface RunRow {
   usageTracked: boolean;
   stepsWithoutFigures: number;
   mcpServers: Prisma.JsonValue;
+  issueNumber: number | null;
+  issueTitle: string | null;
+  issueUrl: string | null;
   phasePending: boolean;
   checkpointItem: number | null;
   workflowEnded: boolean;
@@ -508,6 +515,7 @@ function toRun(row: RunRow): Run {
     usageTracked: row.usageTracked,
     stepsWithoutFigures: row.stepsWithoutFigures,
     mcpServers: mcpServersOf(row.mcpServers),
+    issue: issueOf(row),
     task: row.task,
     state: row.state as RunState,
     startCommit: row.startCommit,
@@ -599,6 +607,16 @@ function releasableSnapshot(retryableFinishedBefore: Date): Prisma.RunWhereInput
       OR: [{ deliveryRequested: true }, { finishedAt: { gte: retryableFinishedBefore } }],
     },
   };
+}
+
+/** The Issue a Run came from; the columns are all set or all empty (a check backs that). */
+function issueOf(row: {
+  issueNumber: number | null;
+  issueTitle: string | null;
+  issueUrl: string | null;
+}): RunIssueData | null {
+  if (row.issueNumber === null || row.issueTitle === null || row.issueUrl === null) return null;
+  return { number: row.issueNumber, title: row.issueTitle, url: row.issueUrl };
 }
 
 /** The servers a Run recorded; an entry of another form is left out, never guessed. */
@@ -827,6 +845,13 @@ export class PrismaRunRepository implements RunRepository {
             agentSkills: [...phase.agent.skills],
           })),
         },
+        ...(run.issue === null
+          ? {}
+          : {
+              issueNumber: run.issue.number,
+              issueTitle: run.issue.title,
+              issueUrl: run.issue.url,
+            }),
         task: run.task,
         startCommit: run.startCommit,
         remoteUrl: run.remoteUrl,

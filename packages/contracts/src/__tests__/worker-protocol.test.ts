@@ -4,6 +4,11 @@ import {
   ANSWER_MAX_LENGTH,
   appendRunEventsRequestSchema,
   claimLookupsResponseSchema,
+  ISSUES_MAX,
+  ISSUE_LABELS_MAX,
+  ISSUE_TITLE_MAX_LENGTH,
+  issueListResultSchema,
+  issueResultSchema,
   LOOKUP_CLAIM_MAX,
   lookupPayloadSchema,
   lookupResultRequestSchema,
@@ -2169,5 +2174,102 @@ describe('the MCP servers of a claim', () => {
     expect(mcpServerStatusSchema.safeParse({ name: 'docs', status: 'failed', x: 1 }).success).toBe(
       false,
     );
+  });
+});
+
+describe('Issue lookups of a Project', () => {
+  const ID = 'c4d5e6f7-a8b9-4c0d-8e1f-2a3b4c5d6e7f';
+  const PROJECT_ID = '0b8e5c2d-1f3a-4d6e-9a7b-2c4d6e8f0a1b';
+  const WORKER = '3f9c2b8e-5d1a-4e7c-9b2d-8a6e4c1f7d03';
+  const list = {
+    id: ID,
+    kind: 'issue_list',
+    projectId: PROJECT_ID,
+    repository: { remoteUrl: 'https://github.com/acme/shop.git' },
+  };
+  const one = { ...list, kind: 'issue', number: 12 };
+  const summary = {
+    number: 12,
+    title: 'Fix it',
+    labels: ['bug'],
+    updatedAt: '2026-12-01T10:00:00Z',
+  };
+  const issue = {
+    number: 12,
+    title: 'Fix it',
+    body: 'Details.',
+    bodyCut: false,
+    url: 'https://github.com/acme/shop/issues/12',
+  };
+
+  it('a claimed list or Issue lookup is closed and names what to read', () => {
+    expect(lookupPayloadSchema.safeParse(list).success).toBe(true);
+    expect(lookupPayloadSchema.safeParse({ ...list, search: 'login' }).success).toBe(true);
+    expect(lookupPayloadSchema.safeParse(one).success).toBe(true);
+    expect(lookupPayloadSchema.safeParse({ ...one, extra: 1 }).success).toBe(false);
+    expect(lookupPayloadSchema.safeParse({ ...list, number: 3 }).success).toBe(false);
+    expect(lookupPayloadSchema.safeParse({ ...one, number: undefined }).success).toBe(false);
+    expect(lookupPayloadSchema.safeParse({ ...one, search: 'x' }).success).toBe(false);
+    expect(lookupPayloadSchema.safeParse({ ...one, number: 0 }).success).toBe(false);
+    expect(lookupPayloadSchema.safeParse({ ...list, search: 'x'.repeat(257) }).success).toBe(false);
+    expect(lookupPayloadSchema.safeParse({ ...list, kind: 'pull_request_state' }).success).toBe(
+      false,
+    );
+  });
+
+  it('a claim may mix both kinds of lookup, at most five', () => {
+    expect(claimLookupsResponseSchema.safeParse([list, one]).success).toBe(true);
+    expect(claimLookupsResponseSchema.safeParse(Array(6).fill(list)).success).toBe(false);
+  });
+
+  it('the list answer holds at most fifty Issues with bounded titles and labels', () => {
+    expect(issueListResultSchema.safeParse({ issues: [summary] }).success).toBe(true);
+    expect(
+      issueListResultSchema.safeParse({ issues: Array(ISSUES_MAX).fill(summary) }).success,
+    ).toBe(true);
+    expect(
+      issueListResultSchema.safeParse({ issues: Array(ISSUES_MAX + 1).fill(summary) }).success,
+    ).toBe(false);
+    const bad = (patch: object) =>
+      issueListResultSchema.safeParse({ issues: [{ ...summary, ...patch }] }).success;
+    expect(bad({ title: 'x'.repeat(ISSUE_TITLE_MAX_LENGTH + 1) })).toBe(false);
+    expect(bad({ title: '' })).toBe(false);
+    expect(bad({ labels: Array(ISSUE_LABELS_MAX + 1).fill('a') })).toBe(false);
+    expect(bad({ labels: ['x'.repeat(51)] })).toBe(false);
+    expect(bad({ number: 0 })).toBe(false);
+    expect(bad({ extra: 1 })).toBe(false);
+  });
+
+  it('an Issue answer fits the Task with its title and a blank line', () => {
+    expect(issueResultSchema.safeParse(issue).success).toBe(true);
+    expect(issueResultSchema.safeParse({ ...issue, body: '' }).success).toBe(true);
+    const room = TASK_MAX_LENGTH - issue.title.length - 2;
+    expect(issueResultSchema.safeParse({ ...issue, body: 'a'.repeat(room) }).success).toBe(true);
+    expect(issueResultSchema.safeParse({ ...issue, body: 'a'.repeat(room + 1) }).success).toBe(
+      false,
+    );
+    expect(issueResultSchema.safeParse({ ...issue, url: 'javascript:alert(1)' }).success).toBe(
+      false,
+    );
+    expect(
+      issueResultSchema.safeParse({ ...issue, url: 'https://user:pw@github.com/a/b/issues/1' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('an answer is a result of the Issue kinds', () => {
+    const answer = (extra: object) =>
+      lookupResultRequestSchema.safeParse({ workerId: WORKER, ok: true, ...extra }).success;
+    expect(answer({ kind: 'issue_list', result: { issues: [summary] } })).toBe(true);
+    expect(answer({ kind: 'issue', result: issue })).toBe(true);
+    expect(answer({ kind: 'issue', result: { issues: [] } })).toBe(false);
+    expect(answer({ kind: 'issue_list', result: issue })).toBe(false);
+  });
+
+  it('a Run payload names the Issue its Task came from, closed', () => {
+    expect(runPayloadSchema.shape.issue.safeParse({ number: 4 }).success).toBe(true);
+    expect(runPayloadSchema.shape.issue.safeParse(null).success).toBe(true);
+    expect(runPayloadSchema.shape.issue.safeParse({ number: 4, title: 'x' }).success).toBe(false);
+    expect(runPayloadSchema.shape.issue.safeParse({ number: 0 }).success).toBe(false);
   });
 });

@@ -152,6 +152,7 @@ export class InMemoryRunRepository implements RunRepository {
       phasePending: false,
       checkpointItem: null,
       workflowEnded: false,
+      issue: run.issue === null ? null : run.issue.toData(),
       task: run.task,
       startCommit: run.startCommit,
       remoteUrl: run.remoteUrl,

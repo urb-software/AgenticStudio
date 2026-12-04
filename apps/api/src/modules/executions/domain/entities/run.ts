@@ -66,6 +66,7 @@ import type { RunPhaseState, RunPhaseVerdict } from '../value-objects/run-phase.
 import type { RunPhaseView } from '../value-objects/run-phase-view.js';
 import type { RunWaiting } from '../value-objects/run-waiting.js';
 import type { McpServerStatusReport } from '../value-objects/mcp-server-status-report.js';
+import { RunIssue } from '../value-objects/run-issue.js';
 import { RunMcpServers } from '../value-objects/run-mcp-servers.js';
 import { RunWorkflow } from '../value-objects/run-workflow.js';
 import { StepBudget } from '../value-objects/step-budget.js';
@@ -85,6 +86,7 @@ type RunPatch = Partial<
     | 'currentPhase'
     | 'workflow'
     | 'mcpServers'
+    | 'issue'
     | 'phasePending'
     | 'checkpointItem'
     | 'workflowEnded'
@@ -164,6 +166,8 @@ export class Run {
   declare readonly sendBackReview: number | null;
   /** The servers the Run had when it started, or when it was last followed up. */
   declare readonly mcpServers: RunMcpServers;
+  /** The GitHub Issue the Task was taken from; `null` for a Run started without one. */
+  declare readonly issue: RunIssue | null;
   declare readonly task: RunData['task'];
   declare readonly startCommit: RunData['startCommit'];
   /** Never a credential. */
@@ -189,6 +193,7 @@ export class Run {
       agent: RunAgent.restore(data.agent),
       workflow: data.workflow == null ? null : RunWorkflow.restore(data.workflow),
       mcpServers: RunMcpServers.restore(data.mcpServers ?? []),
+      issue: data.issue == null ? null : RunIssue.restore(data.issue),
       currentPhase: data.currentPhase ?? 0,
       phasePending: data.phasePending ?? false,
       checkpointItem: data.checkpointItem ?? null,
@@ -435,6 +440,7 @@ export class Run {
               stepsUsed: 0,
             })),
           }),
+      ...(input.issue === undefined ? {} : { issue: input.issue }),
       task: input.task.value,
       startCommit: input.startCommit,
       remoteUrl: input.remoteUrl,

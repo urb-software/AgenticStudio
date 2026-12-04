@@ -1,0 +1,351 @@
+import { createHash, createSecretKey, randomBytes, randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
+import { problemDetailsSchema } from '../platform/http/problem-details.js';
+import {
+  signIn,
+  startStudioApp,
+  startStudioServices,
+  STUDIO_ORIGIN,
+  type StudioServices,
+} from './studio-test-app.js';
+
+// Reading a Project's Issues and starting a Run from one, over HTTP on the real app (PostgreSQL
+// and Redis via Testcontainers); only an agent worker reads, and nothing starts without the
+// operator's start.
+
+// A throwaway worker token generated per run; no token is committed.
+const WORKER_TOKEN = randomBytes(32).toString('base64');
+const WORKER_TOKEN_DIGEST = createSecretKey(createHash('sha256').update(WORKER_TOKEN).digest());
+const LIMITS = { stepMinutes: 60, maxSteps: 5, waitingDays: 14, maxTotalSteps: 20 };
+const PROBLEM = {
+  projectNotFound: 'urn:agentic-studio:problem:project-not-found',
+  issuesNotAvailable: 'urn:agentic-studio:problem:issues-not-available',
+};
+const TOKEN = `ghp_${'a1B2'.repeat(9)}`;
+
+function expectProblem(response: request.Response, status: number, type?: string) {
+  expect(response.status).toBe(status);
+  expect(response.headers['content-type']).toMatch(/^application\/problem\+json/);
+  expect(problemDetailsSchema.safeParse(response.body).success).toBe(true);
+  if (type) expect(response.body.type).toBe(type);
+}
+
+describe('Project Issues API (PostgreSQL + Redis via Testcontainers)', () => {
+  let services: StudioServices;
+  let app: INestApplication;
+  let cookie: string;
+  const W1 = randomUUID();
+
+  const db = () => app.get<DatabaseClient>(DATABASE_CLIENT);
+  const http = () => request(app.getHttpServer());
+  const operator = { Origin: STUDIO_ORIGIN };
+  const asWorker = (path: string, body: object) =>
+    http().post(`/api/worker/${path}`).set('Authorization', `Bearer ${WORKER_TOKEN}`).send(body);
+  const list = (projectId: string, query = '') =>
+    http().get(`/api/projects/${projectId}/issues${query}`).set('Cookie', cookie);
+  const one = (projectId: string, number: string | number) =>
+    http().get(`/api/projects/${projectId}/issues/${number}`).set('Cookie', cookie);
+  const start = (projectId: string, body: object) =>
+    http()
+      .post(`/api/projects/${projectId}/runs`)
+      .set({ ...operator, Cookie: cookie })
+      .send({ task: 'Fix the login', provider: 'claude_code', ...body });
+  const getRun = (runId: string) => http().get(`/api/runs/${runId}`).set('Cookie', cookie);
+  const connectWorker = async () => {
+    const status = await asWorker('status', {
+      workerId: W1,
+      runner: 'cli',
+      providers: { claude_code: true, codex: true },
+    });
+    expect(status.status).toBe(204);
+  };
+
+  async function project(url?: string) {
+    const name = `Shop ${randomUUID()}`;
+    const [row] = await db().$queryRaw<{ id: string }[]>`
+      INSERT INTO projects (name, name_normalized) VALUES (${name}, ${name.toLowerCase()})
+      RETURNING id`;
+    const remote = url ?? `https://github.com/acme/${row!.id}.git`;
+    await db().$executeRaw`
+      INSERT INTO repositories
+        (project_id, url, url_normalized, integration_branch, state, head_sha, last_fetched_at)
+      VALUES (${row!.id}::uuid, ${remote}, ${remote.slice(8, -4)}, 'dev', 'ready',
+              ${randomBytes(20).toString('hex')}, now())`;
+    return { id: row!.id, remote };
+  }
+
+  /** Asks, lets W1 claim the lookups and answer with `result`; returns what it was handed. */
+  async function answered(
+    projectId: string,
+    ask: () => request.Test,
+    result: object,
+    kind: string,
+  ) {
+    expect((await ask()).body.state).toBe('loading');
+    const claimed = await asWorker('lookups/claim', { workerId: W1 });
+    expect(claimed.status).toBe(200);
+    expect(claimed.body).toHaveLength(1);
+    expect(claimed.body[0]).toMatchObject({ kind, projectId });
+    const sent = await asWorker(`lookups/${claimed.body[0].id}/result`, {
+      workerId: W1,
+      ok: true,
+      kind,
+      result,
+    });
+    expect(sent.status).toBe(204);
+    return claimed.body[0] as Record<string, unknown>;
+  }
+
+  const issueAnswer = (projectId: string, patch: object = {}) => ({
+    number: 12,
+    title: 'Fix the login',
+    body: 'It breaks on **Safari**.\n\n```\nEND\n```',
+    bodyCut: false,
+    url: `https://github.com/acme/${projectId}/issues/12`,
+    ...patch,
+  });
+
+  beforeAll(async () => {
+    services = await startStudioServices();
+    app = await startStudioApp({
+      ...services.config,
+      workerToken: WORKER_TOKEN_DIGEST,
+      workerLeaseSeconds: 60,
+      runLimits: LIMITS,
+    });
+    cookie = await signIn(app);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await services?.stop();
+  });
+
+  beforeEach(async () => {
+    // Test isolation only; CASCADE also empties runs and the lookups.
+    await db().$executeRaw`TRUNCATE TABLE projects CASCADE`;
+    await db().$executeRaw`TRUNCATE TABLE run_lease_renewals`;
+    await connectWorker();
+  });
+
+  describe('the list', () => {
+    it('records a lookup, answers loading, then the Issues a worker read, as plain data', async () => {
+      const { id, remote } = await project();
+      const summary = {
+        number: 12,
+        title: `Fix the login <b>${TOKEN}</b>`,
+        labels: ['bug', TOKEN],
+        updatedAt: '2026-12-01T10:00:00.000Z',
+      };
+
+      const handed = await answered(id, () => list(id), { issues: [summary] }, 'issue_list');
+
+      expect(handed).toEqual({
+        id: expect.any(String),
+        kind: 'issue_list',
+        projectId: id,
+        repository: { remoteUrl: remote },
+      });
+      const ready = await list(id);
+      expect(ready.status).toBe(200);
+      expect(ready.body.state).toBe('ready');
+      expect(ready.body.issues).toHaveLength(1);
+      expect(ready.body.issues[0]).toMatchObject({ number: 12, updatedAt: summary.updatedAt });
+      expect(JSON.stringify(ready.body)).not.toContain(TOKEN);
+      // The second read is the stored answer, not a new request.
+      expect((await asWorker('lookups/claim', { workerId: W1 })).status).toBe(204);
+    });
+
+    it('asks for a search text of its own, trimmed, and hands it to the worker', async () => {
+      const { id } = await project();
+
+      const handed = await answered(
+        id,
+        () => list(id, '?query=%20login%20'),
+        { issues: [] },
+        'issue_list',
+      );
+
+      expect(handed).toMatchObject({ search: 'login' });
+      expect((await list(id, '?query=login')).body).toMatchObject({ state: 'ready', issues: [] });
+      expect((await list(id)).body.state).toBe('loading');
+    });
+
+    it('says why when the worker cannot read, with the reason redacted', async () => {
+      const { id } = await project();
+      expect((await list(id)).body.state).toBe('loading');
+      const claimed = await asWorker('lookups/claim', { workerId: W1 });
+      await asWorker(`lookups/${claimed.body[0].id}/result`, {
+        workerId: W1,
+        ok: false,
+        code: 'failed',
+        error: `GitHub answered 403 for ${TOKEN}. Check the token.`,
+      });
+
+      const failed = await list(id);
+
+      expect(failed.body).toMatchObject({ state: 'failed', issues: [] });
+      expect(failed.body.reason).toContain('403');
+      expect(failed.body.reason).not.toContain(TOKEN);
+    });
+
+    it('refuses an unknown project, a repository not on GitHub, and a bad search text', async () => {
+      expectProblem(await list(randomUUID()), 404, PROBLEM.projectNotFound);
+      expectProblem(await list('not-a-uuid'), 404, PROBLEM.projectNotFound);
+      const other = await project('https://gitlab.com/acme/shop.git');
+      const refused = await list(other.id);
+      expectProblem(refused, 409, PROBLEM.issuesNotAvailable);
+      expect(refused.body.reason).toBe('not_github');
+      const { id } = await project();
+      expectProblem(await list(id, `?query=${'x'.repeat(257)}`), 422);
+      expect((await asWorker('lookups/claim', { workerId: W1 })).status).toBe(204);
+    });
+
+    it('is for the operator only', async () => {
+      const { id } = await project();
+
+      expect((await http().get(`/api/projects/${id}/issues`)).status).toBe(401);
+      expect((await http().get(`/api/projects/${id}/issues/1`)).status).toBe(401);
+      expect(
+        (
+          await http()
+            .get(`/api/projects/${id}/issues`)
+            .set('Authorization', `Bearer ${WORKER_TOKEN}`)
+        ).status,
+      ).toBe(401);
+    });
+  });
+
+  describe('one Issue', () => {
+    it('hands the number to the worker and answers the Issue as redacted text', async () => {
+      const { id } = await project();
+
+      const handed = await answered(
+        id,
+        () => one(id, 12),
+        issueAnswer(id, { title: `Rotate ${TOKEN}`, body: `Key ${TOKEN}\r\nmore` }),
+        'issue',
+      );
+
+      expect(handed).toMatchObject({ kind: 'issue', number: 12 });
+      expect(handed).not.toHaveProperty('search');
+      const ready = await one(id, 12);
+      expect(ready.status).toBe(200);
+      expect(ready.body).toMatchObject({
+        state: 'ready',
+        issue: { number: 12, bodyCut: false, url: `https://github.com/acme/${id}/issues/12` },
+      });
+      expect(JSON.stringify(ready.body)).not.toContain(TOKEN);
+      expect(ready.body.issue.body).not.toContain('\r');
+    });
+
+    it('refuses a number that is not a positive whole number up to 2147483647', async () => {
+      const { id } = await project();
+
+      for (const number of ['0', '-1', '1.5', 'abc', '2147483648', '00012']) {
+        expectProblem(await one(id, number), 422);
+      }
+      expect((await one(id, 2147483647)).body.state).toBe('loading');
+    });
+
+    it('fails the lookup when the answer is an Issue of another repository', async () => {
+      const { id } = await project();
+
+      await answered(
+        id,
+        () => one(id, 12),
+        issueAnswer(id, { url: 'https://github.com/other/repo/issues/12' }),
+        'issue',
+      );
+
+      expect((await one(id, 12)).body).toMatchObject({ state: 'failed', issue: null });
+    });
+  });
+
+  describe('starting a Run from an Issue', () => {
+    async function chosen(projectId: string) {
+      await answered(projectId, () => one(projectId, 12), issueAnswer(projectId), 'issue');
+    }
+
+    it('records the Issue as read, keeps the operator Task, and gives the claim its number', async () => {
+      const { id } = await project();
+      await chosen(id);
+
+      const started = await start(id, {
+        task: 'Fix the login\n\nMy own edit.',
+        issue: { number: 12 },
+      });
+
+      expect(started.status).toBe(201);
+      const run = (await getRun(started.body.id)).body;
+      expect(run.issue).toEqual({
+        number: 12,
+        title: 'Fix the login',
+        url: `https://github.com/acme/${id}/issues/12`,
+      });
+      expect(run.task).toBe('Fix the login\n\nMy own edit.');
+      const claimed = await asWorker('runs/claim', { workerId: W1 });
+      expect(claimed.status).toBe(200);
+      expect(claimed.body.issue).toEqual({ number: 12 });
+      expect(claimed.body.task).toBe('Fix the login\n\nMy own edit.');
+    });
+
+    it('takes title and link from the stored answer, and a request cannot name them', async () => {
+      const { id } = await project();
+      await chosen(id);
+
+      expectProblem(
+        await start(id, { issue: { number: 12, title: 'Forged', url: 'https://evil.test/' } }),
+        422,
+      );
+      const started = await start(id, { issue: { number: 12 } });
+      expect((await getRun(started.body.id)).body.issue.title).toBe('Fix the login');
+    });
+
+    it('refuses an Issue Studio has not read, starting nothing', async () => {
+      const { id } = await project();
+
+      const refused = await start(id, { issue: { number: 99 } });
+
+      expectProblem(refused, 422);
+      expect(refused.body.errors).toEqual([expect.objectContaining({ path: 'issue' })]);
+      expect(await db().run.count()).toBe(0);
+    });
+
+    it('does not take an Issue read for another Project', async () => {
+      const first = await project();
+      const second = await project();
+      await chosen(first.id);
+
+      expectProblem(await start(second.id, { issue: { number: 12 } }), 422);
+    });
+
+    it('leaves a Run started without an Issue as it was', async () => {
+      const { id } = await project();
+      await chosen(id);
+
+      const started = await start(id, {});
+
+      const run = (await getRun(started.body.id)).body;
+      expect(run.issue).toBeNull();
+      const claimed = await asWorker('runs/claim', { workerId: W1 });
+      expect(claimed.body).not.toHaveProperty('issue');
+    });
+
+    it('keeps the Run issue when the Issue is read again or the lookups are cleaned up', async () => {
+      const { id } = await project();
+      await chosen(id);
+      const started = await start(id, { issue: { number: 12 } });
+
+      await db().$executeRaw`DELETE FROM project_lookups`;
+
+      expect((await getRun(started.body.id)).body.issue).toMatchObject({ number: 12 });
+      const [row] = await db().$queryRaw<{ issue_number: number }[]>`
+        SELECT issue_number FROM runs WHERE id = ${started.body.id}::uuid`;
+      expect(row!.issue_number).toBe(12);
+    });
+  });
+});
