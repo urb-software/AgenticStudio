@@ -5,10 +5,9 @@ import type { ProjectLookupFacts } from './project-lookup-facts.js';
 export type ProjectLookupDecision = 'show' | 'wait' | 'ask';
 
 /**
- * Whether the latest lookup of a question is answered again or a new one is asked: a done answer is
- * reused for a minute, a failed one for a few seconds (long enough for a poll to see it, short
- * enough for a retry), an open one while it is young, and one waiting out a rate limit is shown as
- * it is.
+ * Whether the latest lookup of a question is shown again or a new one is asked: a done answer is
+ * reused for a minute, a failed one for a few seconds (a poll sees it, a retry asks anew), an open
+ * one while it is young, and one waiting out a rate limit is shown as it is.
  */
 export class ProjectLookupReuse {
   private constructor(readonly decision: ProjectLookupDecision) {}

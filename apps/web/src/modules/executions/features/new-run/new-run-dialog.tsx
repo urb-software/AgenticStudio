@@ -1,9 +1,9 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PlayIcon, TriangleAlertIcon } from 'lucide-react';
+import { ListIcon, PlayIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type Resolver, useForm, useWatch } from 'react-hook-form';
 import { Banner } from '@/shared/components/banner';
 import { TextField } from '@/shared/components/text-field';
@@ -29,7 +29,9 @@ import {
   useStartRun,
 } from '../../api/runs-queries';
 import { PROVIDER_LABEL } from '../../components/run-presentation';
+import { isGitHubRepositoryUrl } from '../../components/github-links';
 import { startRefusalOf } from '../../components/start-refusal';
+import { type ChosenIssue, IssueChooser } from './issue-chooser';
 
 type Provider = keyof typeof PROVIDER_LABEL;
 
@@ -55,11 +57,15 @@ type Values = { task: string; agent: string };
 
 const WORKFLOW_PREFIX = 'workflow:';
 
-/** The request the choice stands for: an agent or a Workflow, never both. */
-function toRequest(values: Values): StartRunRequest {
-  return values.agent.startsWith(WORKFLOW_PREFIX)
+/**
+ * The request the choice stands for: an agent or a Workflow, never both; with the number of the
+ * Issue the Task was taken from, when there is one (Studio records the rest itself).
+ */
+function toRequest(values: Values, issue: ChosenIssue | null = null): StartRunRequest {
+  const choice = values.agent.startsWith(WORKFLOW_PREFIX)
     ? { task: values.task, workflow: values.agent.slice(WORKFLOW_PREFIX.length) }
     : { task: values.task, agent: values.agent };
+  return issue === null ? choice : { ...choice, issue: { number: issue.number } };
 }
 
 /**
@@ -80,6 +86,12 @@ const resolver: Resolver<Values> = async (values, context, options) => {
 
 type Field = 'task' | 'agent';
 const FIELDS: readonly Field[] = ['task', 'agent'];
+
+/** The API's refusal of the Issue (422 on `issue`), shown beside the Issue the Task came from. */
+function issueErrorOf(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.status !== 422) return undefined;
+  return error.problem?.errors?.find((fieldError) => fieldError.path === 'issue')?.message;
+}
 
 /** Server field errors (422 `errors[]`) that this form can show next to a field. */
 function fieldErrorsOf(error: unknown): [Field, string][] {
@@ -118,6 +130,8 @@ export function NewRunDialog({
   const AGENT_ERROR_ID = `${id}-agent-error`;
   const AGENT_FACTS_ID = `${id}-agent-facts`;
   const REASON_ID = `${id}-reason`;
+  const TASK_ID = `${id}-task`;
+  const CHOOSER_ID = `${id}-issues`;
   const startRun = useStartRun(projectId);
   // Counts openings, updated while rendering so the first render of an opening already uses a
   // fresh entry (and never an earlier opening's answer).
@@ -133,6 +147,10 @@ export function NewRunDialog({
   const project = useRunProject(open ? projectId : undefined);
   // Whether the operator chose the agent, so a fallback is only explained when we made it.
   const [picked, setPicked] = useState(false);
+  // The Issue the Task was taken from, and whether the chooser is open.
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [chosenIssue, setChosenIssue] = useState<ChosenIssue | null>(null);
+  const [issueError, setIssueError] = useState<string | null>(null);
   const checking =
     (agents.isPending && !agents.isError) ||
     (availability.isPending && !availability.isError) ||
@@ -241,6 +259,23 @@ export function NewRunDialog({
         : `${label(fallbackFrom)} is not offered any more, so ${label(chosenName)} is chosen.`
     : null;
 
+  // Only a GitHub repository has Issues Studio can read; any other gets no such choice.
+  const issuesOffered =
+    open &&
+    project.data?.kind === 'code' &&
+    project.data.repository != null &&
+    isGitHubRepositoryUrl(project.data.repository.url);
+  const chooseIssue = useCallback(
+    (issue: ChosenIssue) => {
+      setValue('task', issue.text, { shouldValidate: true });
+      setChosenIssue(issue);
+      setIssueError(null);
+      setChooserOpen(false);
+      document.getElementById(TASK_ID)?.focus();
+    },
+    [setValue, TASK_ID],
+  );
+
   const submitting = isSubmitting || startRun.isPending;
   // The select is disabled while submitting, so a server error for it takes focus afterwards.
   const agentError = errors.agent?.message;
@@ -253,6 +288,9 @@ export function NewRunDialog({
   function close() {
     reset();
     setPicked(false);
+    setChooserOpen(false);
+    setChosenIssue(null);
+    setIssueError(null);
     startRun.reset();
     onOpenChange(false);
   }
@@ -277,9 +315,10 @@ export function NewRunDialog({
   async function onSubmit(values: Values) {
     let runId: string;
     try {
-      runId = (await startRun.mutateAsync(toRequest(values))).id;
+      runId = (await startRun.mutateAsync(toRequest(values, chosenIssue))).id;
     } catch (cause) {
       inFlight.current = false;
+      setIssueError(issueErrorOf(cause) ?? null);
       fieldErrorsOf(cause).forEach(([field, message], index) =>
         setError(field, { type: 'server', message }, { shouldFocus: index === 0 }),
       );
@@ -300,7 +339,11 @@ export function NewRunDialog({
 
   // Shown as a banner only when it is not a field error (those sit on the field).
   const serverError =
-    startRun.error && fieldErrorsOf(startRun.error).length === 0 ? startRun.error : null;
+    startRun.error &&
+    fieldErrorsOf(startRun.error).length === 0 &&
+    issueErrorOf(startRun.error) === undefined
+      ? startRun.error
+      : null;
   const problem = serverError instanceof ApiError ? serverError.problem : undefined;
   const refusal = startRefusalOf(serverError);
 
@@ -324,7 +367,66 @@ export function NewRunDialog({
                 ) : null}
               </Banner>
             ) : null}
+            {issuesOffered ? (
+              <div className="flex flex-col gap-2">
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    icon={ListIcon}
+                    aria-expanded={chooserOpen}
+                    aria-controls={chooserOpen ? CHOOSER_ID : undefined}
+                    disabled={submitting}
+                    onClick={() => setChooserOpen((now) => !now)}
+                  >
+                    From an Issue
+                  </Button>
+                </div>
+                {chooserOpen ? (
+                  <div id={CHOOSER_ID} role="group" aria-label="Choose an Issue">
+                    <IssueChooser projectId={projectId} opening={opening} onChoose={chooseIssue} />
+                  </div>
+                ) : null}
+                {chosenIssue ? (
+                  <div
+                    data-testid="issue-note"
+                    className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-code text-text-muted"
+                  >
+                    <p className="m-0 min-w-0 break-words">
+                      The Task was taken from Issue #{chosenIssue.number}: {chosenIssue.title}. The
+                      run records the Issue; the Task is yours to edit.
+                      {chosenIssue.bodyCut
+                        ? ' The Issue text was longer than a Task allows and was cut.'
+                        : ''}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      icon={XIcon}
+                      disabled={submitting}
+                      onClick={() => {
+                        setChosenIssue(null);
+                        setIssueError(null);
+                      }}
+                    >
+                      Don&apos;t link the Issue
+                    </Button>
+                  </div>
+                ) : null}
+                {issueError ? (
+                  <p
+                    role="alert"
+                    className="m-0 flex items-center gap-1.5 text-code text-run-failed"
+                  >
+                    <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                    {issueError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             <TextField
+              id={TASK_ID}
               label="Task"
               multiline
               rows={5}

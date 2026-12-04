@@ -46,3 +46,21 @@ export function isGitHubUrl(url: string): boolean {
     return false;
   }
 }
+
+const GITHUB_REMOTE =
+  /^(?:https:\/\/github\.com\/[^/?#@:\s]+\/[^/?#@:\s]+?(?:\.git)?\/?|git@github\.com:[^/\s]+\/[^/\s]+?(?:\.git)?\/?|ssh:\/\/git@github\.com\/[^/\s]+\/[^/\s]+?(?:\.git)?\/?)$/i;
+
+/**
+ * Whether a Project's repository URL names a repository on github.com (https, scp-like or
+ * `ssh://git@`), the only Git host whose Issues Studio can read.
+ */
+export function isGitHubRepositoryUrl(url: string): boolean {
+  return GITHUB_REMOTE.test(url);
+}
+
+/** An Issue's own page on github.com (an Issue or pull request number), without port or credentials. */
+export function isGitHubIssueUrl(url: string): boolean {
+  return (
+    isGitHubUrl(url) && /^https:\/\/github\.com\/[^/?#]+\/[^/?#]+\/issues\/[1-9]\d*$/.test(url)
+  );
+}

@@ -95,6 +95,13 @@ let issueComments = [];
 /** The review threads the GraphQL query answers: `{ isResolved, commentIds }`. */
 let reviewThreads = [];
 
+/**
+ * Reading Issues: the Issues of each repository as GitHub words them (`owner/repo` to a list,
+ * newest first), set through `POST /__control/issues/<owner>/<repo>` (a JSON array). Read-only
+ * routes: `GET .../issues` lists the open ones, `GET .../issues/<n>` answers one.
+ */
+const issues = new Map();
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://stub');
   const send = (status, body) => {
@@ -121,6 +128,23 @@ const server = createServer((request, response) => {
         );
       }
       send(200, { disallowedMergeMethods: [...disallowedMergeMethods.entries()] });
+    });
+    return;
+  }
+  const issuesControl = /^\/__control\/issues\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+  if (issuesControl && request.method === 'POST') {
+    let text = '';
+    request.on('data', (chunk) => (text += chunk));
+    request.on('end', () => {
+      let body;
+      try {
+        body = JSON.parse(text || '[]');
+      } catch {
+        return send(400, { message: 'The body is not valid JSON.' });
+      }
+      if (!Array.isArray(body)) return send(400, { message: 'The body is a JSON array.' });
+      issues.set(`${issuesControl[1]}/${issuesControl[2]}`, body);
+      send(200, { issues: body.length });
     });
     return;
   }
@@ -177,6 +201,7 @@ const server = createServer((request, response) => {
   const commentsRoute =
     /^\/repos\/([^/]+)\/([^/]+)\/pulls\/\d+\/(reviews|comments)$/.exec(url.pathname) ??
     /^\/repos\/([^/]+)\/([^/]+)\/(issues)\/\d+\/comments$/.exec(url.pathname);
+  const issuesRoute = /^\/repos\/([^/]+)\/([^/]+)\/issues(?:\/(\d+))?$/.exec(url.pathname);
   const graphql = url.pathname === '/graphql';
   const mergeRoute = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/merge$/.exec(url.pathname);
   const reviewsRoute = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/reviews$/.exec(url.pathname);
@@ -188,6 +213,7 @@ const server = createServer((request, response) => {
     !checksRoute &&
     !logRoute &&
     !commentsRoute &&
+    !issuesRoute &&
     !graphql &&
     !mergeRoute &&
     !refsRoute &&
@@ -203,6 +229,21 @@ const server = createServer((request, response) => {
   if (role === null) {
     console.log(`[stub-github] refused ${request.method} ${url.pathname}: unknown token`);
     return send(401, { message: 'Bad credentials' });
+  }
+  if (issuesRoute) {
+    if (request.method !== 'GET')
+      return send(405, { message: 'Issues are read-only on this stub.' });
+    const [, owner, repo, number] = issuesRoute;
+    const stored = (issues.get(`${owner}/${repo}`) ?? []).filter(
+      (issue) => (issue.state ?? 'open') === 'open',
+    );
+    if (number !== undefined) {
+      const found = stored.find((issue) => issue.number === Number(number));
+      return found ? send(200, found) : send(404, { message: 'Not Found' });
+    }
+    const size = Number(url.searchParams.get('per_page') ?? 30);
+    const page = Number(url.searchParams.get('page') ?? 1);
+    return send(200, stored.slice((page - 1) * size, page * size));
   }
   /** A write only the Merge credential may make. */
   const mergeWrite = (method, path) => {

@@ -44,9 +44,8 @@ const NO_WORKER =
 const NO_ANSWER = 'The agent worker could not read the Issues. Try again.';
 
 /**
- * Reads a Project's open Issues through an agent worker: the first read records a lookup and
- * answers `loading`, a later one answers from the lookup (see {@link ProjectLookupReuse}). The
- * worker is told the Project's own repository, never one the operator names. Throws
+ * Reads a Project's open Issues through an agent worker, from the Project's own repository only:
+ * the first read records a lookup and answers `loading`, a later one answers from it. Throws
  * {@link RunProjectNotFoundError} and {@link ProjectIssuesNotAvailableError}.
  */
 @Injectable()

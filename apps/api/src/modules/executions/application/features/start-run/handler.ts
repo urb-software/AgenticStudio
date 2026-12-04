@@ -66,11 +66,9 @@ export interface StartRunResult {
 }
 
 /**
- * Copies the agent, or the Workflow with each Phase's agent read at one commit, onto the Run. A
- * Provider known to be unavailable is refused (the worker's check stays authoritative). An Issue is
- * recorded from what a worker read within the last hour, never from the request. Throws the
- * refusals of `run-errors.ts`, {@link RunProjectNotFoundError}, {@link IssueNotChosenError} and
- * `InvalidTaskError`.
+ * Copies the agent, or the Workflow with each Phase's agent read at one commit, onto the Run, and
+ * the Issue as a worker read it within the hour, never as the request says. A Provider known to be
+ * unavailable is refused. Throws the refusals of `run-errors.ts` and `InvalidTaskError`.
  */
 @Injectable()
 export class StartRunHandler {
