@@ -38,6 +38,7 @@ import {
   claudeStepFiles,
   type VersionCheck,
 } from './cli-options.js';
+import { issueTaskText } from '../issue-task-message.js';
 import { prepareRunSettings } from './guardrails.js';
 import { prepareMcpConfig, removeMcpConfig } from './mcp-config.js';
 import {
@@ -92,7 +93,12 @@ export class ClaudeCodeRunner implements Runner {
   constructor(private readonly options: ClaudeCodeRunnerOptions) {}
 
   start(input: StartRunStepInput): RunStep {
-    return this.step(input, claudePrompt('task', input.run.task));
+    const { task, issue } = input.run;
+    if (issue == null) return this.step(input, claudePrompt('task', task));
+    // The Task of an Issue is marked as data, in the block the step's own code delimits.
+    return this.step(input, (marker) => ({
+      text: claudePrompt('task', issueTaskText({ task, issueNumber: issue.number, marker })),
+    }));
   }
 
   resume(input: ResumeRunStepInput): RunStep {

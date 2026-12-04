@@ -707,4 +707,140 @@ describe('GitHubPullRequests', () => {
       expect(calls).toEqual(['https://ghe.example.test/api/graphql']);
     });
   });
+  describe('Issues', () => {
+    const repository = { owner: 'acme', repo: 'shop' };
+    const signal = () => new AbortController().signal;
+    const issue = (number: number, patch: Record<string, unknown> = {}) => ({
+      number,
+      title: `Issue ${number}`,
+      body: `Text ${number}`,
+      html_url: `https://github.com/acme/shop/issues/${number}`,
+      updated_at: '2026-12-01T10:00:00Z',
+      labels: [{ name: 'bug' }, 'plain', { name: null }],
+      state: 'open',
+      ...patch,
+    });
+    const pullRequest = (number: number) =>
+      issue(number, { pull_request: { url: 'https://api.github.com/x' } });
+
+    it('lists the open Issues newest first, without pull requests, with their label names', async () => {
+      stub.issues.push(issue(5), pullRequest(4), issue(3));
+
+      const listed = await client().openIssues(repository, undefined, 50, signal());
+
+      expect(listed.map((entry) => entry.number)).toEqual([5, 3]);
+      expect(listed[0]).toEqual({
+        number: 5,
+        title: 'Issue 5',
+        labels: ['bug', 'plain'],
+        updatedAt: '2026-12-01T10:00:00Z',
+        body: 'Text 5',
+        url: 'https://github.com/acme/shop/issues/5',
+        isPullRequest: false,
+      });
+      expect(stub.requests.at(-1)).toMatchObject({
+        method: 'GET',
+        path: '/repos/acme/shop/issues',
+        query: { state: 'open', sort: 'created', direction: 'desc', per_page: '100', page: '1' },
+        authorization: `Bearer ${token}`,
+      });
+    });
+
+    it('stops at the limit, and goes on to the next page for the rest', async () => {
+      for (let number = 300; number > 0; number -= 1) stub.issues.push(issue(number));
+
+      expect(await client().openIssues(repository, undefined, 50, signal())).toHaveLength(50);
+      expect(stub.requests.filter((request) => request.path.endsWith('/issues'))).toHaveLength(1);
+      stub.requests.length = 0;
+
+      const found = await client().openIssues(repository, 'issue 1', 50, signal());
+
+      expect(found).toHaveLength(50);
+      expect(found[0]!.number).toBe(199);
+      expect(stub.requests.every((request) => request.method === 'GET')).toBe(true);
+    });
+
+    it('looks for the search text in the title, in any case, and never sends it to GitHub', async () => {
+      stub.issues.push(
+        issue(5, { title: 'Fix the LOGIN page' }),
+        issue(4, { title: 'Add pagination' }),
+      );
+      const hostile = 'login repo:other/private is:closed';
+
+      expect(await client().openIssues(repository, 'login', 50, signal())).toHaveLength(1);
+      expect(await client().openIssues(repository, hostile, 50, signal())).toEqual([]);
+
+      for (const request of stub.requests) {
+        expect(request.path).toBe('/repos/acme/shop/issues');
+        expect(JSON.stringify(request)).not.toContain('login');
+        expect(JSON.stringify(request)).not.toContain('other');
+      }
+    });
+
+    it('goes through at most five pages of the repository', async () => {
+      for (let number = 1000; number > 0; number -= 1) stub.issues.push(issue(number));
+
+      await client().openIssues(repository, 'no such title', 50, signal());
+
+      expect(stub.requests.filter((request) => request.path.endsWith('/issues'))).toHaveLength(5);
+    });
+
+    it('reads one Issue of the repository by number, and tells a pull request from an Issue', async () => {
+      stub.issues.push(issue(7), pullRequest(8));
+
+      expect(await client().issue(repository, 7, signal())).toMatchObject({
+        number: 7,
+        isPullRequest: false,
+        body: 'Text 7',
+      });
+      expect(stub.requests.at(-1)?.path).toBe('/repos/acme/shop/issues/7');
+      expect(await client().issue(repository, 8, signal())).toMatchObject({ isPullRequest: true });
+    });
+
+    it('reads with GET only', async () => {
+      stub.issues.push(issue(7));
+
+      await client().openIssues(repository, 'issue', 50, signal());
+      await client().issue(repository, 7, signal());
+
+      expect(stub.requests.map((request) => request.method)).toEqual(['GET', 'GET']);
+    });
+
+    it('says what a refusal means without a token or a body, and how long to wait for a rate limit', async () => {
+      stub.refuseNextRead = { status: 403 };
+      const forbidden = await client()
+        .openIssues(repository, undefined, 50, signal())
+        .catch((error: unknown) => error);
+      expect(forbidden).toBeInstanceOf(PullRequestFailedError);
+      expect((forbidden as Error).message).toMatch(
+        /Reading the Issues failed: GitHub answered 403/,
+      );
+      expect((forbidden as Error).message).toContain('acme/shop');
+      expect((forbidden as Error).message).not.toContain(token);
+
+      stub.refuseNextRead = { status: 429, headers: { 'retry-after': '45' } };
+      const limited = await client()
+        .issue(repository, 7, signal())
+        .catch((error: unknown) => error);
+      expect(limited).toMatchObject({ status: 429, retryAfterSeconds: 45 });
+
+      const missing = await client()
+        .issue(repository, 99, signal())
+        .catch((error: unknown) => error);
+      expect(missing).toMatchObject({ status: 404 });
+    });
+
+    it('refuses an answer that is not the Issue asked for', async () => {
+      const fake = new GitHubPullRequests({
+        apiUrl: stub.url,
+        token,
+        fetch: (async () =>
+          new Response(JSON.stringify(issue(9)), { status: 200 })) as typeof fetch,
+      });
+
+      await expect(fake.issue(repository, 7, signal())).rejects.toBeInstanceOf(
+        PullRequestFailedError,
+      );
+    });
+  });
 });

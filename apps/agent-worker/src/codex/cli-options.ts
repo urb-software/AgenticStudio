@@ -181,10 +181,11 @@ commits them on the Run branch and opens the pull request with your "pullRequest
 
 /**
  * Standard input of a first step: the instructions (the agent definition, then the repository's
- * AGENTS.md text in its delimited untrusted block, if any), the Codex note and the Task.
+ * AGENTS.md text in its delimited untrusted block, if any), the Codex note and the Task. A Task
+ * taken from an Issue comes as `markedTask`, in its own untrusted block.
  */
-export function codexPrompt(instructions: string, task: string): string {
-  return `${instructions.trimEnd()}\n\n${CODEX_DELIVERY_NOTE}\n# The operator's Task\n\n${task}\n`;
+export function codexPrompt(instructions: string, task: string, markedTask?: string): string {
+  return `${instructions.trimEnd()}\n\n${CODEX_DELIVERY_NOTE}\n# The operator's Task\n\n${markedTask ?? task}\n`;
 }
 
 /** Standard input of a resumed step: the operator's answer or a further instruction. */
