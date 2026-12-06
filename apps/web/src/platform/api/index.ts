@@ -505,11 +505,17 @@ export const api = {
         ...(retry ? { query: { refresh: '1' } } : {}),
       }),
     ),
-  /** The project's Runs, newest first. */
-  listProjectRuns: (projectId: string): Promise<RunListOutput> =>
-    unwrap(sdk.listProjectRuns({ path: { id: projectId } })),
-  /** Every Run across all projects, newest first. */
-  listRuns: (): Promise<RunListOutput> => unwrap(sdk.listRuns()),
+  /** The project's Runs, newest first; with `issue`, only those started from that Issue. */
+  listProjectRuns: (projectId: string, issue?: number): Promise<RunListOutput> =>
+    unwrap(
+      sdk.listProjectRuns({
+        path: { id: projectId },
+        ...(issue === undefined ? {} : { query: { issue: String(issue) } }),
+      }),
+    ),
+  /** Every Run across all projects, newest first; with `issue`, only those of that Issue number. */
+  listRuns: (issue?: number): Promise<RunListOutput> =>
+    unwrap(sdk.listRuns(issue === undefined ? {} : { query: { issue: String(issue) } })),
   getRunsSummary: (): Promise<RunsSummaryOutput> => unwrap(sdk.getRunsSummary()),
   getRun: (runId: string): Promise<RunOutput> => unwrap(sdk.getRun({ path: { runId } })),
   /** Repeats only the delivery of a Run whose delivery failed (202, no body). */

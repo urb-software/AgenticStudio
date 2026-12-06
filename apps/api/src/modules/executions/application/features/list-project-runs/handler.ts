@@ -18,6 +18,8 @@ import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories
 
 export interface ListProjectRunsInput {
   projectId: string;
+  /** Only the Runs started from the Issue of this number. */
+  issue?: number;
 }
 
 export type ListProjectRunsResult = RunView[];
@@ -42,7 +44,10 @@ export class ListProjectRunsHandler {
     }
     const startPoint = await this.projects.forProject(input.projectId);
     if (startPoint.status === 'project_not_found') throw new RunProjectNotFoundError();
-    const runs = await this.runs.listByProjectNewestFirst(input.projectId);
+    const runs = await this.runs.listByProjectNewestFirst(
+      input.projectId,
+      input.issue === undefined ? {} : { issueNumber: input.issue },
+    );
     const prepared = await this.preparedFollowUps.findRunIdsAmong(runs.map((run) => run.id));
     const usage = await this.runs.usageTotals(runs.map((run) => run.id));
     return runs.map((run) =>

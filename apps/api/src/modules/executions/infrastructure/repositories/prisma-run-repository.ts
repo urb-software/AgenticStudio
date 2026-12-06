@@ -53,6 +53,7 @@ import type {
   LimitedRunView,
   RunRepository,
   RunStepView,
+  RunListFilter,
   RunsSummary,
   PreviousSessionTotals,
   RunStateView,
@@ -431,6 +432,10 @@ function workingCopyColumns(workingCopy: RunWorkingCopy | null | undefined) {
 const CLAIM_TRANSACTION = { maxWait: 10_000, timeout: 15_000 } as const;
 
 const NEWEST_FIRST = [{ createdAt: 'desc' }, { id: 'desc' }] as const;
+
+/** The filter of a list as a query: exact on the Issue number the Run recorded. */
+const listWhere = (filter: RunListFilter) =>
+  filter.issueNumber === undefined ? {} : { issueNumber: filter.issueNumber };
 
 const includes = <T extends string>(list: readonly T[], value: string): value is T =>
   (list as readonly string[]).includes(value);
@@ -980,8 +985,12 @@ export class PrismaRunRepository implements RunRepository {
     return (await this.db.run.count({ where: { id } })) > 0;
   }
 
-  async listNewestFirst(): Promise<Run[]> {
-    const rows = await this.db.run.findMany({ orderBy: [...NEWEST_FIRST], select: LIST_FIELDS });
+  async listNewestFirst(filter: RunListFilter = {}): Promise<Run[]> {
+    const rows = await this.db.run.findMany({
+      where: listWhere(filter),
+      orderBy: [...NEWEST_FIRST],
+      select: LIST_FIELDS,
+    });
     return rows.map((row) => toRun(row));
   }
 
@@ -998,9 +1007,9 @@ export class PrismaRunRepository implements RunRepository {
     return { running: count(UNDER_WAY_RUN_STATES), waiting: count(['waiting_for_operator']) };
   }
 
-  async listByProjectNewestFirst(projectId: string): Promise<Run[]> {
+  async listByProjectNewestFirst(projectId: string, filter: RunListFilter = {}): Promise<Run[]> {
     const rows = await this.db.run.findMany({
-      where: { projectId },
+      where: { projectId, ...listWhere(filter) },
       orderBy: [...NEWEST_FIRST],
       select: LIST_FIELDS,
     });

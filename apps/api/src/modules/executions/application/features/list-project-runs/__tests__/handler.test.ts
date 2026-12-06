@@ -87,6 +87,45 @@ describe('ListProjectRunsHandler', () => {
     });
   });
 
+  it('narrows the list to the Runs of one Issue, exact on the recorded number', async () => {
+    const { executions, handler } = setUp({ status: 'no_repository' });
+    const start = (task: string, issueNumber?: number, projectId = PROJECT) =>
+      executions.runs.start({
+        projectId,
+        provider: 'claude_code',
+        task,
+        startCommit: 'a'.repeat(40),
+        remoteUrl: 'https://git.example.test/a.git',
+        limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+        integrationBranch: 'dev',
+        ...(issueNumber === undefined
+          ? {}
+          : {
+              issue: {
+                number: issueNumber,
+                title: 'T',
+                url: `https://github.com/acme/shop/issues/${issueNumber}`,
+              },
+            }),
+      });
+    await start('plain');
+    const twelve = await start('twelve', 12);
+    await start('one hundred twenty', 120);
+    const again = await start('twelve again', 12);
+    await start('elsewhere', 12, '9a8b7c6d-1111-4222-8333-444455556666');
+
+    const listed = await handler.execute({ projectId: PROJECT, issue: 12 });
+
+    expect(listed.map((run) => run.id)).toEqual([again!.id, twelve!.id]);
+    expect(listed[0]!.issue).toEqual({
+      number: 12,
+      title: 'T',
+      url: 'https://github.com/acme/shop/issues/12',
+    });
+    await expect(handler.execute({ projectId: PROJECT, issue: 13 })).resolves.toEqual([]);
+    await expect(handler.execute({ projectId: PROJECT })).resolves.toHaveLength(4);
+  });
+
   it('refuses the definitions Repository before it reads anything else', async () => {
     const { kinds, forProject, handler } = setUp({ status: 'no_repository' });
     kinds.kind = 'definitions';

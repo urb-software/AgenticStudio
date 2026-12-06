@@ -43,12 +43,17 @@ import type { StepPlacement } from '../run-repository.js';
 import type {
   LimitedRunView,
   RunRepository,
+  RunListFilter,
   RunsSummary,
   PreviousSessionTotals,
   RunStateView,
   StepUsageTotals,
   UsageCell,
 } from '../run-repository.js';
+
+function matchesFilter(run: StoredRun, filter: RunListFilter): boolean {
+  return filter.issueNumber === undefined || run.issue?.number === filter.issueNumber;
+}
 
 type StoredRun = Omit<RestoreData<typeof Run>, 'messages'> & {
   messages: RunMessage[];
@@ -225,8 +230,13 @@ export class InMemoryRunRepository implements RunRepository {
     return Promise.resolve();
   }
 
-  listNewestFirst(): Promise<Run[]> {
-    return Promise.resolve([...this.runs].reverse().map((run) => this.listed(run)));
+  listNewestFirst(filter: RunListFilter = {}): Promise<Run[]> {
+    return Promise.resolve(
+      [...this.runs]
+        .reverse()
+        .filter((run) => matchesFilter(run, filter))
+        .map((run) => this.listed(run)),
+    );
   }
 
   summarize(): Promise<RunsSummary> {
@@ -238,11 +248,11 @@ export class InMemoryRunRepository implements RunRepository {
     });
   }
 
-  listByProjectNewestFirst(projectId: string): Promise<Run[]> {
+  listByProjectNewestFirst(projectId: string, filter: RunListFilter = {}): Promise<Run[]> {
     return Promise.resolve(
       [...this.runs]
         .reverse()
-        .filter((run) => run.projectId === projectId)
+        .filter((run) => run.projectId === projectId && matchesFilter(run, filter))
         .map((run) => this.listed(run)),
     );
   }

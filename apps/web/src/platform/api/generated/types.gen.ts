@@ -1086,9 +1086,9 @@ export type RunIssueOutput = {
      */
     number: number;
     /**
-     * The Issue's title as it was when the Run started; redacted.
+     * The Issue's title as it was when the Run started; redacted. Single-Run answers only: a list leaves it out.
      */
-    title: string;
+    title?: string;
     /**
      * The Issue's page on the Git host.
      */
@@ -3084,7 +3084,12 @@ export type ListProjectRunsData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Only the Runs started from the Issue of this number (a whole number from 1 to 2147483647), exact on the number Studio recorded.
+         */
+        issue?: unknown;
+    };
     url: '/api/projects/{id}/runs';
 };
 
@@ -3097,6 +3102,10 @@ export type ListProjectRunsErrors = {
      * The project is the definitions Repository (urn:agentic-studio:problem:definitions-project; refused: run)
      */
     409: ProblemDetails;
+    /**
+     * The Issue number is not a whole number from 1 to 2147483647
+     */
+    422: ProblemDetails;
     /**
      * Error (RFC 9457 problem details)
      */
@@ -3237,11 +3246,20 @@ export type GetProjectIssueResponse = GetProjectIssueResponses[keyof GetProjectI
 export type ListRunsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Only the Runs started from the Issue of this number (a whole number from 1 to 2147483647), exact on the number Studio recorded.
+         */
+        issue?: unknown;
+    };
     url: '/api/runs';
 };
 
 export type ListRunsErrors = {
+    /**
+     * The Issue number is not a whole number from 1 to 2147483647
+     */
+    422: ProblemDetails;
     /**
      * Error (RFC 9457 problem details)
      */

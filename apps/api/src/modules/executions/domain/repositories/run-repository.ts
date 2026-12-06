@@ -37,6 +37,12 @@ export interface LimitedRunView {
   finishedAt: Date;
 }
 
+/** What narrows a list of Runs. */
+export interface RunListFilter {
+  /** Only the Runs started from the Issue of this number (the number Studio recorded). */
+  issueNumber?: number;
+}
+
 export interface RunsSummary {
   running: number;
   waiting: number;
@@ -149,10 +155,13 @@ export interface RunRepository {
     mutate: (run: Run, facts: ResumeFacts) => void,
   ): Promise<Run | null>;
 
-  /** Newest first (creation time, then id). `messages` is empty: `findById` reads it. */
-  listNewestFirst(): Promise<Run[]>;
+  /**
+   * Newest first (creation time, then id). `messages` is empty: `findById` reads it. With
+   * `issueNumber`, only the Runs that were started from the Issue of that number.
+   */
+  listNewestFirst(filter?: RunListFilter): Promise<Run[]>;
 
-  listByProjectNewestFirst(projectId: string): Promise<Run[]>;
+  listByProjectNewestFirst(projectId: string, filter?: RunListFilter): Promise<Run[]>;
 
   summarize(): Promise<RunsSummary>;
 

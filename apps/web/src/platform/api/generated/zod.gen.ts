@@ -691,7 +691,7 @@ export const zRunMcpServerOutput = z.object({
 
 export const zRunIssueOutput = z.object({
     number: z.int().gte(1).lte(9007199254740991),
-    title: z.string(),
+    title: z.string().optional(),
     url: z.string()
 });
 
@@ -2208,6 +2208,10 @@ export const zListProjectRunsPath = z.object({
     id: z.string()
 });
 
+export const zListProjectRunsQuery = z.object({
+    issue: z.unknown().optional()
+});
+
 export const zListProjectRunsResponse = zRunListOutput;
 
 export const zStartRunBody = zStartRunRequest;
@@ -2239,6 +2243,10 @@ export const zGetProjectIssueQuery = z.object({
 });
 
 export const zGetProjectIssueResponse = zProjectIssueResponseOutput;
+
+export const zListRunsQuery = z.object({
+    issue: z.unknown().optional()
+});
 
 export const zListRunsResponse = zRunListOutput;
 

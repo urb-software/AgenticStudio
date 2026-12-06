@@ -2065,6 +2065,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "issue",
+            "required": false,
+            "in": "query",
+            "description": "Only the Runs started from the Issue of this number (a whole number from 1 to 2147483647), exact on the number Studio recorded.",
+            "schema": {}
           }
         ],
         "responses": {
@@ -2090,6 +2097,16 @@
           },
           "409": {
             "description": "The project is the definitions Repository (urn:agentic-studio:problem:definitions-project; refused: run)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The Issue number is not a whole number from 1 to 2147483647",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2291,7 +2308,15 @@
     "/api/runs": {
       "get": {
         "operationId": "listRuns",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "issue",
+            "required": false,
+            "in": "query",
+            "description": "Only the Runs started from the Issue of this number (a whole number from 1 to 2147483647), exact on the number Studio recorded.",
+            "schema": {}
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -2299,6 +2324,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunList_Output"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The Issue number is not a whole number from 1 to 2147483647",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7967,8 +8002,8 @@
             "description": "The Issue's number in the Project's repository."
           },
           "title": {
-            "type": "string",
-            "description": "The Issue's title as it was when the Run started; redacted."
+            "description": "The Issue's title as it was when the Run started; redacted. Single-Run answers only: a list leaves it out.",
+            "type": "string"
           },
           "url": {
             "type": "string",
@@ -7977,7 +8012,6 @@
         },
         "required": [
           "number",
-          "title",
           "url"
         ],
         "additionalProperties": false

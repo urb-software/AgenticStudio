@@ -392,11 +392,15 @@ export const runResponseSchema = z
       )
       .optional()
       .describe('The MCP servers the Run had when it started or was last followed up.'),
-    /** Single-Run answers only. */
     issue: z
       .object({
         number: z.int().min(1).describe("The Issue's number in the Project's repository."),
-        title: z.string().describe("The Issue's title as it was when the Run started; redacted."),
+        title: z
+          .string()
+          .optional()
+          .describe(
+            "The Issue's title as it was when the Run started; redacted. Single-Run answers only: a list leaves it out.",
+          ),
         url: z.string().describe("The Issue's page on the Git host."),
       })
       .meta({ id: 'RunIssue' })
@@ -1025,7 +1029,6 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
     stepBudget: _stepBudget,
     workflow: _workflow,
     mcpServers: _mcpServers,
-    issue: _issue,
     sendBacks: _sendBacks,
     ...item
   } = toRunResponse(run);
@@ -1036,9 +1039,10 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
   void _stepBudget;
   void _workflow;
   void _mcpServers;
-  void _issue;
   void _sendBacks;
   const { instructions: _instructions, ...agent } = item.agent;
   void _instructions;
-  return { ...item, agent };
+  // A row has the number and the link only; the title is for the Run's own page.
+  const issue = item.issue == null ? null : { number: item.issue.number, url: item.issue.url };
+  return { ...item, agent, issue };
 }
