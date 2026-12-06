@@ -5,7 +5,7 @@
 const KEYWORD = /clos(?:e[sd]?)|fix(?:e[sd]?)?|resolv(?:e[sd]?)/.source;
 /** A reference that cannot be mistaken for a path: `#n`, `GH-n` or a link to an Issue or pull request. */
 const SHORT = /#\d+|GH-\d+|https?:\/\/github\.com\/[^\s/]+\/[^\s/]+\/(?:issues|pull)\/\d+/.source;
-/** `owner/repo#n`, which needs a colon or white space after the word (`fixtures/data#3` is a path). */
+/** `owner/repo` then a number sign and digits; it needs a colon or white space after the word (`fixtures/data` is a path). */
 const QUALIFIED = /[A-Za-z0-9][\w.-]*\/[\w.-]+#\d+/.source;
 /** Markdown that may sit around the word, the colon and the reference. */
 const MARKS = /[*_`~]*/.source;
