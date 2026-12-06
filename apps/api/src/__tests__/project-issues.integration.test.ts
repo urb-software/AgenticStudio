@@ -443,7 +443,8 @@ describe('Project Issues API (PostgreSQL + Redis via Testcontainers)', () => {
 
     /** Starts a Run, from Issue `number` when given, and cancels it to free the Project's slot. */
     async function started(projectId: string, number?: number) {
-      if (number !== undefined) {
+      // An answer read a moment ago is reused, so only a new number is read.
+      if (number !== undefined && (await one(projectId, number)).body.state !== 'ready') {
         await answered(
           projectId,
           () => one(projectId, number),
