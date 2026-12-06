@@ -19,10 +19,9 @@ function subscribe(onChange: () => void): () => void {
 const read = () => new URLSearchParams(window.location.search).get('issue') ?? '';
 
 /**
- * The Issue number the Runs list is narrowed to, kept in the address (`?issue=12`) so the view
- * can be shared and survives a reload. A value that is not an Issue number counts as no filter.
- * Changing it replaces the history entry, so Back leaves the page rather than stepping through
- * filters.
+ * The Issue number the Runs list is narrowed to, kept in the address so it can be shared and
+ * survives a reload; a value that is not an Issue number counts as no filter. Changing it
+ * replaces the history entry.
  */
 export function useIssueFilter(): { issue: number | null; set: (issue: number | null) => void } {
   const text = useSyncExternalStore(subscribe, read, () => '');

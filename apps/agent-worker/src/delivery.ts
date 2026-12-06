@@ -657,9 +657,7 @@ function checkName(name: string): string {
 /**
  * The pull request's title and description: the agent's own, or a title from the Task and the
  * summary as description, a notice first when checks failed, and Studio's fixed footer last.
- * A Run with an Issue never has a word that closes it: every closing word before an Issue
- * reference becomes `Refs`, and with `reference` (a pull request Studio opens) the description
- * starts with `Refs #n`, the number of Studio's record of the Run.
+ * With an Issue, closing words become `Refs`; `reference` (a new pull request) adds `Refs #n`.
  */
 export function pullRequestContent(
   run: RunPayload,

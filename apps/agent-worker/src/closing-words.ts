@@ -7,13 +7,13 @@ const KEYWORD = /clos(?:e[sd]?)|fix(?:e[sd]?)?|resolv(?:e[sd]?)/.source;
 const REFERENCE =
   /#\d+|[A-Za-z0-9][\w.-]*\/[\w.-]+#\d+|GH-\d+|https?:\/\/github\.com\/[^\s/]+\/[^\s/]+\/(?:issues|pull)\/\d+/
     .source;
-/** Markdown that may sit around the word and the colon (`**Fixes:** #7`). */
+/** Markdown that may sit around the word and the colon, as in bold `Fixes:`. */
 const MARKS = /[*_`~]*/.source;
 /** What may separate the word from the reference: a colon, white space, or both. */
 const GAP = /:[*_`~]*\s*|\s+/.source;
 
 const CLOSING = new RegExp(
-  // Not inside a longer word (a star or an underscore may come before: `_fixes_ #7`).
+  // Not inside a longer word; a star or an underscore may come before it.
   String.raw`(?<![\p{L}\p{N}])(${KEYWORD})(?=${MARKS}(?:${GAP})[\[<(]?(?:${REFERENCE}))`,
   'giu',
 );
