@@ -20,11 +20,6 @@ engineStrict: true
 # "Dependency supply chain". Urgent security fixes go in `minimumReleaseAgeExclude` with their
 # own comment (advisory, Issue, removal date).
 minimumReleaseAge: 10080
-minimumReleaseAgeExclude:
-  # Urgent security fix: GHSA-ghv9-86vm-4v8m (critical) affects cross-spawn >=7.0.0 <7.1.0, a
-  # transitive dev dependency. 7.1.0 (2026-11-28) is the first patched release. Issue #371.
-  # Remove by 2026-12-05, the day it turns 7 days old. Tracking: https://github.com/urb-software/AgenticStudio/issues/373
-  - cross-spawn@7.1.0
 
 # Temporary, scoped to nestjs-zod only: nestjs-zod@5.6.0 still declares NestJS 10/11 peers,
 # but #12's validation, OpenAPI and determinism tests prove it works on NestJS 12.
@@ -51,10 +46,13 @@ overrides:
   # patched effect. Tracking: https://github.com/urb-software/AgenticStudio/issues/246
   '@prisma/config>effect': '3.22.4'
   # Temporary security override, scoped to the hey-api chain only: @hey-api/shared@0.5.0 pins
-  # cross-spawn 7.0.6, affected by GHSA-ghv9-86vm-4v8m (critical). 7.1.0 is the patched release of
-  # the same major. Decision: #371 (coordinator). Review by 2027-03-01; remove once @hey-api/shared
-  # depends on a patched cross-spawn. Tracking: https://github.com/urb-software/AgenticStudio/issues/373
-  '@hey-api/shared>cross-spawn': '7.1.0'
+  # cross-spawn 7.0.6, affected by GHSA-ghv9-86vm-4v8m (critical) and, in 7.1.0, by
+  # GHSA-w3gc-668g-rf8f (high; command injection on Windows). 7.1.2 is the patched release of the
+  # same major, out for more than the 7-day release age. Decision: #371, #414 (coordinator). Review
+  # by 2027-03-01; remove once @hey-api/shared depends on a patched cross-spawn. Tracking:
+  # https://github.com/urb-software/AgenticStudio/issues/373 and
+  # https://github.com/urb-software/AgenticStudio/issues/414
+  '@hey-api/shared>cross-spawn': '7.1.2'
   # Temporary security override, scoped to the monaco chain only: monaco-editor (apps/web) pins
   # dompurify 3.4.15, affected by GHSA-hrxw-jjj6-2g2j (high; SAFE_FOR_TEMPLATES bypass). 3.5.0 is the
   # patched release of the same major, out for more than the 7-day release age. Decision: #412
