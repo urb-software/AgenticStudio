@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { StartRunHandler } from '../../../../../application/features/start-run/handler.js';
 import {
   AgentNotChosenError,
+  IssueCommentsNotChosenError,
   WorkflowNotUsableError,
   WorkflowUnknownError,
 } from '../../../../../domain/errors/run-errors.js';
@@ -88,5 +89,59 @@ describe('POST /api/projects/:id/runs with a Workflow', () => {
     const { error } = await startWith({ task: 'x' }, new AgentNotChosenError());
 
     expect((error as ProblemException).getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+  });
+});
+
+describe('POST /api/projects/:id/runs from an Issue with chosen comments', () => {
+  it('hands the Issue number and the chosen comment ids to the handler', async () => {
+    const { seen, value } = await startWith(
+      { task: 'Fix', issue: { number: 12, commentIds: ['101', '102'] } },
+      { id: 'run-1' },
+    );
+
+    expect(value).toEqual({ id: 'run-1' });
+    expect(seen).toEqual([
+      { projectId: PROJECT, task: 'Fix', issue: { number: 12, commentIds: ['101', '102'] } },
+    ]);
+  });
+
+  it.each([
+    ['a repeated id', ['101', '101']],
+    ['a value that is no id', ['abc']],
+    ['an id with markup', ['1<script>']],
+    ['more than a hundred ids', Array.from({ length: 101 }, (_, index) => String(index))],
+  ])('answers 422 for %s, starting nothing', async (_case, commentIds) => {
+    const { seen, error } = await startWith(
+      { task: 'Fix', issue: { number: 12, commentIds } },
+      { id: 'never' },
+    );
+
+    const problem = error as ProblemException;
+    expect(problem.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+    expect(problem.problem.errors?.[0]?.path).toMatch(/^issue\.commentIds/);
+    expect(seen).toEqual([]);
+  });
+
+  it('refuses a request that sends more than ids, such as the author or the text', async () => {
+    const { seen, error } = await startWith(
+      { task: 'Fix', issue: { number: 12, commentIds: ['1'], authors: ['mallory'] } },
+      { id: 'never' },
+    );
+
+    expect((error as ProblemException).getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+    expect(seen).toEqual([]);
+  });
+
+  it('answers 422 on issue.commentIds when a chosen comment is not among those Studio read', async () => {
+    const { error } = await startWith(
+      { task: 'Fix', issue: { number: 12, commentIds: ['999'] } },
+      new IssueCommentsNotChosenError(),
+    );
+
+    const problem = error as ProblemException;
+    expect(problem.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY);
+    expect(problem.problem.errors).toEqual([
+      { path: 'issue.commentIds', message: expect.stringContaining('not among the comments') },
+    ]);
   });
 });

@@ -8,6 +8,7 @@ import type {
   ProjectLookupQuestion,
   ProjectLookupRepository,
 } from '../../domain/repositories/project-lookup-repository.js';
+import { IssueDetails, type IssueDetailsData } from '../../domain/value-objects/issue-details.js';
 import type { LookupHandOutRule } from '../../domain/value-objects/lookup-hand-out-rule.js';
 import { LOOKUP_STATUSES, type LookupStatus } from '../../domain/value-objects/lookup-status.js';
 import {
@@ -201,7 +202,9 @@ function resultOf(value: Prisma.JsonValue | null): ProjectLookupResultData | nul
     return value as unknown as ProjectLookupResultData;
   }
   if (value.kind === 'issue' && typeof value.issue === 'object' && value.issue !== null) {
-    return value as unknown as ProjectLookupResultData;
+    // An answer stored before comments were read has none.
+    const issue = IssueDetails.restore(value.issue as unknown as IssueDetailsData).data;
+    return { kind: 'issue', issue };
   }
   return null;
 }

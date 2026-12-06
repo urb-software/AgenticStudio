@@ -105,6 +105,8 @@ describe('Project Issues API (PostgreSQL + Redis via Testcontainers)', () => {
     body: 'It breaks on **Safari**.\n\n```\nEND\n```',
     bodyCut: false,
     url: `https://github.com/acme/${projectId}/issues/12`,
+    comments: [],
+    commentsCut: false,
     ...patch,
   });
 
@@ -319,6 +321,7 @@ describe('Project Issues API (PostgreSQL + Redis via Testcontainers)', () => {
         number: 12,
         title: 'Fix the login',
         url: `https://github.com/acme/${id}/issues/12`,
+        comments: { count: 0, authors: [] },
       });
       expect(run.task).toBe('Fix the login\n\nMy own edit.');
       const claimed = await asWorker('runs/claim', { workerId: W1 });
@@ -367,6 +370,122 @@ describe('Project Issues API (PostgreSQL + Redis via Testcontainers)', () => {
       expect(run.issue).toBeNull();
       const claimed = await asWorker('runs/claim', { workerId: W1 });
       expect(claimed.body).not.toHaveProperty('issue');
+    });
+
+    describe('with comments of the Issue', () => {
+      const comment = (id: string, author: string, body = `Comment ${id}`) => ({
+        id,
+        author,
+        createdAt: '2026-12-01T10:00:00.000Z',
+        body,
+        bodyCut: false,
+      });
+      async function chosenWithComments(projectId: string) {
+        await answered(
+          projectId,
+          () => one(projectId, 12),
+          issueAnswer(projectId, {
+            comments: [
+              comment('101', 'octo', `We decided on A. ${TOKEN}`),
+              comment('102', 'hubot'),
+              comment('103', 'octo'),
+            ],
+            commentsCut: true,
+          }),
+          'issue',
+        );
+      }
+
+      it('answers the comments redacted, as text, with whether older ones were left out', async () => {
+        const { id } = await project();
+        await chosenWithComments(id);
+
+        const ready = await one(id, 12);
+
+        expect(ready.body.issue.comments.map((entry: { id: string }) => entry.id)).toEqual([
+          '101',
+          '102',
+          '103',
+        ]);
+        expect(ready.body.issue.commentsCut).toBe(true);
+        expect(JSON.stringify(ready.body)).not.toContain(TOKEN);
+      });
+
+      it('answers the Issue with a reason when the worker could not read the comments', async () => {
+        const { id } = await project();
+        await answered(
+          id,
+          () => one(id, 12),
+          issueAnswer(id, { commentsFailed: { reason: 'GitHub answered 403.' } }),
+          'issue',
+        );
+
+        const ready = await one(id, 12);
+
+        expect(ready.body.issue).toMatchObject({
+          comments: [],
+          commentsFailed: { reason: 'GitHub answered 403.' },
+        });
+      });
+
+      it('records how many comments were added and by whom, never their text', async () => {
+        const { id } = await project();
+        await chosenWithComments(id);
+
+        const started = await start(id, {
+          task: 'Fix the login\n\nMy own edit.',
+          issue: { number: 12, commentIds: ['103', '102', '101'] },
+        });
+
+        expect(started.status).toBe(201);
+        const run = (await getRun(started.body.id)).body;
+        expect(run.issue.comments).toEqual({ count: 3, authors: ['octo', 'hubot'] });
+        expect(run.task).toBe('Fix the login\n\nMy own edit.');
+        const [row] = await db().$queryRaw<{ n: number; authors: unknown }[]>`
+          SELECT issue_comment_count AS n, issue_comment_authors AS authors
+          FROM runs WHERE id = ${started.body.id}::uuid`;
+        expect(row).toEqual({ n: 3, authors: ['octo', 'hubot'] });
+        const claimed = await asWorker('runs/claim', { workerId: W1 });
+        expect(claimed.body.issue).toEqual({ number: 12 });
+      });
+
+      it('records no comments for a Run started from an Issue without choosing any', async () => {
+        const { id } = await project();
+        await chosenWithComments(id);
+
+        const started = await start(id, { issue: { number: 12 } });
+
+        expect((await getRun(started.body.id)).body.issue.comments).toEqual({
+          count: 0,
+          authors: [],
+        });
+      });
+
+      it('refuses an id that is not among the comments Studio read, a repeated id, and starts nothing', async () => {
+        const { id } = await project();
+        await chosenWithComments(id);
+
+        for (const commentIds of [['999'], ['101', '101'], ['101', '999']]) {
+          const refused = await start(id, { issue: { number: 12, commentIds } });
+          expectProblem(refused, 422);
+          expect(refused.body.errors).toEqual([
+            expect.objectContaining({ path: expect.stringMatching(/^issue\.commentIds/) }),
+          ]);
+        }
+        expect(await db().run.count()).toBe(0);
+      });
+
+      it('refuses ids of an Issue that was not read, and an author named in the request', async () => {
+        const { id } = await project();
+        await chosenWithComments(id);
+
+        expectProblem(await start(id, { issue: { number: 99, commentIds: ['101'] } }), 422);
+        expectProblem(
+          await start(id, { issue: { number: 12, commentIds: ['101'], authors: ['mallory'] } }),
+          422,
+        );
+        expect(await db().run.count()).toBe(0);
+      });
     });
 
     it('keeps the Run issue when the Issue is read again or the lookups are cleaned up', async () => {

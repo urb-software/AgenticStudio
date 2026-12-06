@@ -2200,6 +2200,8 @@ describe('Issue lookups of a Project', () => {
     body: 'Details.',
     bodyCut: false,
     url: 'https://github.com/acme/shop/issues/12',
+    comments: [],
+    commentsCut: false,
   };
 
   it('a claimed list or Issue lookup is closed and names what to read', () => {
@@ -2255,6 +2257,43 @@ describe('Issue lookups of a Project', () => {
       issueResultSchema.safeParse({ ...issue, url: 'https://user:pw@github.com/a/b/issues/1' })
         .success,
     ).toBe(false);
+  });
+
+  describe('the comments of an Issue', () => {
+    const comment = {
+      id: '4012',
+      author: 'octo',
+      createdAt: '2026-12-01T10:00:00Z',
+      body: 'We decided on A.',
+      bodyCut: false,
+    };
+    const withComments = (comments: unknown[], extra: object = {}) =>
+      issueResultSchema.safeParse({ ...issue, comments, ...extra }).success;
+
+    it('holds at most a hundred comments with a numeric id, an author and a bounded text', () => {
+      expect(withComments([comment])).toBe(true);
+      expect(
+        withComments(Array.from({ length: 100 }, (_, i) => ({ ...comment, id: `${i}` }))),
+      ).toBe(true);
+      expect(
+        withComments(Array.from({ length: 101 }, (_, i) => ({ ...comment, id: `${i}` }))),
+      ).toBe(false);
+      expect(withComments([comment, comment])).toBe(false);
+      expect(withComments([{ ...comment, id: 'abc' }])).toBe(false);
+      expect(withComments([{ ...comment, author: '' }])).toBe(false);
+      expect(withComments([{ ...comment, body: 'a'.repeat(8 * 1024) }])).toBe(true);
+      expect(withComments([{ ...comment, body: 'a'.repeat(8 * 1024 + 1) }])).toBe(false);
+      expect(withComments([{ ...comment, body: 'é'.repeat(4 * 1024 + 1) }])).toBe(false);
+      expect(withComments([{ ...comment, extra: 1 }])).toBe(false);
+    });
+
+    it('says when comments were left out and why a read failed, closed', () => {
+      expect(withComments([], { commentsCut: true })).toBe(true);
+      expect(withComments([], { commentsFailed: { reason: 'GitHub answered 403.' } })).toBe(true);
+      expect(withComments([], { commentsFailed: { reason: '' } })).toBe(false);
+      expect(withComments([], { commentsFailed: { reason: 'x', extra: 1 } })).toBe(false);
+      expect(withComments([comment], { commentsFailed: { reason: 'x' } })).toBe(false);
+    });
   });
 
   it('an answer is a result of the Issue kinds', () => {

@@ -183,7 +183,12 @@ let nextRun = 1;
 /** A Run of `PROJECT` with defaults; tests override what they look at. */
 export function aRun(
   overrides: Omit<Partial<RunOutput>, 'issue'> & {
-    issue?: { number: number; title?: string; url: string } | null;
+    issue?: {
+      number: number;
+      title?: string;
+      url: string;
+      comments?: { count: number; authors: string[] };
+    } | null;
   } = {},
 ): RunOutput {
   const n = nextRun++;
@@ -218,6 +223,10 @@ export function aRun(
     // The conversation starts with the Task.
     messages: [{ role: 'operator', kind: 'task', text: task, at: createdAt }],
     ...(overrides as Partial<RunOutput>),
+    // A Run from an Issue has recorded no comments unless a test says so.
+    ...(overrides.issue
+      ? { issue: { comments: { count: 0, authors: [] }, ...overrides.issue } as RunOutput['issue'] }
+      : {}),
   };
 }
 
@@ -767,7 +776,7 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
         return openStream(id!, Number(searchParams.get('after') ?? 0), request.signal);
       case 'start': {
         const { task, provider, issue } = body as Pick<RunOutput, 'task' | 'provider'> & {
-          issue?: { number: number };
+          issue?: { number: number; commentIds?: string[] };
         };
         const run = aRun({
           projectId: id!,
@@ -779,6 +788,11 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
                   number: issue.number,
                   title: `Issue ${issue.number}`,
                   url: `https://github.com/acme/shop/issues/${issue.number}`,
+                  // As the API records them: how many were chosen, and by whom.
+                  comments: {
+                    count: issue.commentIds?.length ?? 0,
+                    authors: issue.commentIds?.length ? ['octo'] : [],
+                  },
                 },
               }
             : {}),

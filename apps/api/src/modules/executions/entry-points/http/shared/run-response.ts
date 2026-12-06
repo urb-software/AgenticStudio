@@ -397,6 +397,17 @@ export const runResponseSchema = z
         number: z.int().min(1).describe("The Issue's number in the Project's repository."),
         title: z.string().describe("The Issue's title as it was when the Run started; redacted."),
         url: z.string().describe("The Issue's page on the Git host."),
+        comments: z
+          .object({
+            count: z
+              .int()
+              .min(0)
+              .describe('How many comments of the Issue the operator added to the Task.'),
+            authors: z
+              .array(z.string())
+              .describe('The distinct logins of their authors; untrusted text, redacted.'),
+          })
+          .meta({ id: 'RunIssueComments' }),
       })
       .meta({ id: 'RunIssue' })
       .nullable()
@@ -586,7 +597,12 @@ export function toRunResponse(
       )[];
     } | null;
     mcpServers: readonly { name: string; reachable: boolean | null; hasToken: boolean }[];
-    issue?: { number: number; title: string; url: string } | null;
+    issue?: {
+      number: number;
+      title: string;
+      url: string;
+      comments: { count: number; authors: readonly string[] };
+    } | null;
     sendBack: { used: number; limit: number } | null;
     reviewNotPassed: boolean;
     phases: readonly {
@@ -740,7 +756,16 @@ export function toRunResponse(
       reachable,
       hasToken,
     })),
-    issue: run.issue == null ? null : { ...run.issue },
+    issue:
+      run.issue == null
+        ? null
+        : {
+            ...run.issue,
+            comments: {
+              count: run.issue.comments.count,
+              authors: [...run.issue.comments.authors],
+            },
+          },
     sendBacks: run.sendBack === null ? null : { ...run.sendBack },
     reviewNotPassed: run.reviewNotPassed,
     phases: run.phases.map((phase) => {

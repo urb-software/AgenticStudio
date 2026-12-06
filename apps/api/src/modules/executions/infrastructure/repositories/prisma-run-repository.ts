@@ -97,6 +97,8 @@ const LIST_FIELDS = {
   issueNumber: true,
   issueTitle: true,
   issueUrl: true,
+  issueCommentCount: true,
+  issueCommentAuthors: true,
   phasePending: true,
   checkpointItem: true,
   workflowEnded: true,
@@ -238,6 +240,8 @@ interface RunRow {
   issueNumber: number | null;
   issueTitle: string | null;
   issueUrl: string | null;
+  issueCommentCount: number;
+  issueCommentAuthors: Prisma.JsonValue;
   phasePending: boolean;
   checkpointItem: number | null;
   workflowEnded: boolean;
@@ -619,9 +623,21 @@ function issueOf(row: {
   issueNumber: number | null;
   issueTitle: string | null;
   issueUrl: string | null;
+  issueCommentCount: number;
+  issueCommentAuthors: Prisma.JsonValue;
 }): RunIssueData | null {
   if (row.issueNumber === null || row.issueTitle === null || row.issueUrl === null) return null;
-  return { number: row.issueNumber, title: row.issueTitle, url: row.issueUrl };
+  return {
+    number: row.issueNumber,
+    title: row.issueTitle,
+    url: row.issueUrl,
+    comments: {
+      count: row.issueCommentCount,
+      authors: Array.isArray(row.issueCommentAuthors)
+        ? row.issueCommentAuthors.filter((author): author is string => typeof author === 'string')
+        : [],
+    },
+  };
 }
 
 /** The servers a Run recorded; an entry of another form is left out, never guessed. */
@@ -856,6 +872,8 @@ export class PrismaRunRepository implements RunRepository {
               issueNumber: run.issue.number,
               issueTitle: run.issue.title,
               issueUrl: run.issue.url,
+              issueCommentCount: run.issue.comments.count,
+              issueCommentAuthors: [...run.issue.comments.authors],
             }),
         task: run.task,
         startCommit: run.startCommit,

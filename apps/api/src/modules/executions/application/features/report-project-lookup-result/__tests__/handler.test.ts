@@ -22,6 +22,8 @@ const ISSUE = {
   body: 'Details.',
   bodyCut: false,
   url: 'https://github.com/acme/shop/issues/4',
+  comments: [],
+  commentsCut: false,
 };
 
 describe('ReportProjectLookupResultHandler', () => {
@@ -107,6 +109,53 @@ describe('ReportProjectLookupResultHandler', () => {
     expect(JSON.stringify(stored.result)).not.toContain(TOKEN);
     expect(stored.result).toMatchObject({ kind: 'issue', issue: { number: 4, title: 'Fix it' } });
     expect(JSON.stringify(stored.result)).not.toContain('\\r');
+  });
+
+  it('stores the comments of the Issue redacted and bounded, and the reason when they failed', async () => {
+    await claimed({ kind: 'issue' });
+    await handler.execute({
+      lookupId: 'l-1',
+      answer: {
+        ok: true,
+        workerId: WORKER,
+        kind: 'issue',
+        result: {
+          ...ISSUE,
+          comments: [
+            {
+              id: '9',
+              author: 'octo',
+              createdAt: '2026-12-01T10:00:00.000Z',
+              body: `Key ${TOKEN}\u0000`,
+              bodyCut: false,
+            },
+          ],
+        },
+      },
+    });
+
+    const stored = lookups.lookups[0]!;
+    expect(JSON.stringify(stored.result)).not.toContain(TOKEN);
+    expect(stored.result).toMatchObject({
+      kind: 'issue',
+      issue: { comments: [{ id: '9', author: 'octo' }], commentsCut: false },
+    });
+
+    lookups.lookups.length = 0;
+    await claimed({ kind: 'issue' });
+    await handler.execute({
+      lookupId: 'l-1',
+      answer: {
+        ok: true,
+        workerId: WORKER,
+        kind: 'issue',
+        result: { ...ISSUE, commentsFailed: { reason: `GitHub said ${TOKEN}` } },
+      },
+    });
+    expect(JSON.stringify(lookups.lookups[0]!.result)).not.toContain(TOKEN);
+    expect(lookups.lookups[0]!.result).toMatchObject({
+      issue: { comments: [], commentsFailed: { reason: expect.any(String) } },
+    });
   });
 
   it('fails the lookup when the link is not the Issue page of its repository', async () => {

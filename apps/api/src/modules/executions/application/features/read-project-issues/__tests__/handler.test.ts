@@ -40,6 +40,16 @@ const ISSUE = {
   body: 'Details.',
   bodyCut: false,
   url: 'https://github.com/acme/shop/issues/4',
+  comments: [
+    {
+      id: '9',
+      author: 'octo',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      body: 'We decided on A.',
+      bodyCut: false,
+    },
+  ],
+  commentsCut: false,
 };
 
 describe('ReadProjectIssuesHandler', () => {

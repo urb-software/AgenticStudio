@@ -555,7 +555,8 @@ export const zStartRunRequest = z.object({
     agent: z.string().min(1).max(64).optional(),
     workflow: z.string().min(1).max(64).optional(),
     issue: z.object({
-        number: z.int().gte(1).lte(2147483647)
+        number: z.int().gte(1).lte(2147483647),
+        commentIds: z.array(z.string().regex(/^[0-9]{1,20}$/)).max(100).optional()
     }).optional(),
     provider: z.enum(['claude_code', 'codex']).optional()
 });
@@ -1027,7 +1028,18 @@ export const zProjectIssueResponseOutput = z.object({
         title: z.string(),
         body: z.string(),
         bodyCut: z.boolean(),
-        url: z.string()
+        url: z.string(),
+        comments: z.array(z.object({
+            id: z.string(),
+            author: z.string().max(100),
+            createdAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/),
+            body: z.string(),
+            bodyCut: z.boolean()
+        })).max(100),
+        commentsCut: z.boolean(),
+        commentsFailed: z.object({
+            reason: z.string().max(500)
+        }).optional()
     }).nullable()
 });
 
@@ -1036,10 +1048,16 @@ export const zRunsSummaryOutput = z.object({
     waiting: z.int().gte(0).lte(9007199254740991)
 });
 
+export const zRunIssueCommentsOutput = z.object({
+    count: z.int().gte(0).lte(9007199254740991),
+    authors: z.array(z.string())
+});
+
 export const zRunIssueOutput = z.object({
     number: z.int().gte(1).lte(9007199254740991),
     title: z.string(),
-    url: z.string()
+    url: z.string(),
+    comments: zRunIssueCommentsOutput
 });
 
 export const zRunOutput = z.object({

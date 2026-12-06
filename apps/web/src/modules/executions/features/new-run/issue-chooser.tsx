@@ -12,6 +12,7 @@ import {
   useReadProjectIssuesAgain,
 } from '../../api/runs-queries';
 import { issueNumberOf } from '../../components/issue-number';
+import type { IssueCommentOutput } from '../../components/issue-comments-text';
 import { useDebouncedValue } from '../../components/use-debounced-value';
 
 /** The Issue the operator chose: what the Task is filled with, and what the Run will record. */
@@ -22,6 +23,12 @@ export type ChosenIssue = {
   text: string;
   /** The text was longer than the Task allows and was cut. */
   bodyCut: boolean;
+  /** The comments of the Issue, oldest first; none is added unless the operator ticks it. */
+  comments: readonly IssueCommentOutput[];
+  /** Older comments exist that were not listed. */
+  commentsCut: boolean;
+  /** Why the comments could not be read; the Issue itself was. */
+  commentsFailed?: { reason: string };
 };
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -68,9 +75,17 @@ export function IssueChooser({ projectId, opening, onChoose }: IssueChooserProps
     if (asked === null || answer?.state !== 'ready' || !answer.issue) return;
     if (handed.current === answer) return;
     handed.current = answer;
-    const { number, title, body, bodyCut } = answer.issue;
+    const { number, title, body, bodyCut, comments, commentsCut, commentsFailed } = answer.issue;
     const text = body === '' ? title : [title, body].join(String.fromCharCode(10, 10));
-    onChoose({ number, title, text, bodyCut });
+    onChoose({
+      number,
+      title,
+      text,
+      bodyCut,
+      comments,
+      commentsCut,
+      ...(commentsFailed === undefined ? {} : { commentsFailed }),
+    });
   }, [asked, answer, onChoose]);
 
   function ask(number: number) {

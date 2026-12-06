@@ -682,6 +682,41 @@ describe('Run page: the Issue the Task came from', () => {
     expect(screen.queryByRole('link', { name: /Issue #12/ })).toBeNull();
   });
 
+  it('says how many comments of the Issue were added and by whom, authors as text', async () => {
+    const run = aRun({
+      state: 'succeeded',
+      issue: { ...issue, comments: { count: 3, authors: ['octo', '<i>hubot</i>'] } },
+    });
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    const added = screen.getByTestId('run-issue-comments');
+
+    expect(added.textContent).toContain('3 comments of the Issue added (by octo, <i>hubot</i>)');
+    expect(added.querySelector('i')).toBeNull();
+  });
+
+  it('says "1 comment" in the singular and nothing when none was added', async () => {
+    const one = aRun({
+      state: 'succeeded',
+      issue: { ...issue, comments: { count: 1, authors: ['octo'] } },
+    });
+    fakeRunsApi([one]);
+    const { unmount } = renderRun(one.id);
+    await heading();
+    expect(screen.getByTestId('run-issue-comments').textContent).toContain(
+      '1 comment of the Issue added (by octo)',
+    );
+    unmount();
+
+    const none = aRun({ state: 'succeeded', issue });
+    fakeRunsApi([none]);
+    renderRun(none.id);
+    await heading();
+    expect(screen.queryByTestId('run-issue-comments')).toBeNull();
+  });
+
   it('shows nothing about an Issue for a Run started without one', async () => {
     const run = aRun({ state: 'succeeded', issue: null });
     fakeRunsApi([run]);

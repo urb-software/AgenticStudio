@@ -194,6 +194,14 @@ export interface ConversationCommentReport {
   createdAt: string;
 }
 
+/** One comment of an Issue as the Git host lists it, before any bound is applied. */
+export interface IssueCommentReport {
+  id: number;
+  author: string;
+  body: string;
+  createdAt: string;
+}
+
 /** A listing read page by page: what was read, and whether the Git host had more. */
 export interface Listing<T> {
   items: T[];
@@ -297,6 +305,14 @@ export interface IssueReader {
     number: number,
     signal: AbortSignal,
   ): Promise<IssueReport>;
+  /** The comments of an Issue, oldest first; of a long listing the newest ten pages. */
+  issueComments(
+    repository: { owner: string; repo: string },
+    number: number,
+    signal: AbortSignal,
+  ): Promise<Listing<IssueCommentReport>>;
+  /** The login of the Agent account (the token's own user). */
+  viewer(signal: AbortSignal): Promise<string>;
 }
 
 const pullRequestAnswer = z.object({ number: z.number(), html_url: z.string() });
@@ -613,6 +629,30 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader,
     return issueReport(parsed.data);
   }
 
+  async issueComments(
+    repository: { owner: string; repo: string },
+    number: number,
+    signal: AbortSignal,
+  ): Promise<Listing<IssueCommentReport>> {
+    const { items, more } = await this.listing(
+      `${this.issuesPath(repository)}/${number}/comments`,
+      repository,
+      signal,
+      'issues',
+    );
+    const parsed = conversationCommentsAnswer.safeParse(items);
+    if (!parsed.success) throw this.invalidAnswer('Issues');
+    return {
+      more,
+      items: parsed.data.map((comment) => ({
+        id: comment.id,
+        author: comment.user?.login ?? 'ghost',
+        body: comment.body ?? '',
+        createdAt: comment.created_at,
+      })),
+    };
+  }
+
   private issuesPath(repository: { owner: string; repo: string }): string {
     return `repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.repo)}/issues`;
   }
@@ -884,17 +924,18 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader,
    */
   private async listing(
     path: string,
-    target: PullRequestNumber,
+    target: { owner: string; repo: string },
     signal: AbortSignal,
+    action: GitHubAction = 'read',
   ): Promise<Listing<unknown>> {
-    const first = await this.listingPage(path, 1, target, signal);
+    const first = await this.listingPage(path, 1, target, signal, action);
     if (first.last === undefined) {
       // No `Link` header (a proxy, or a host that does not send one): page forward while pages are
       // full, up to the limit.
       const items = [...first.items];
       let full = first.items.length >= CHECKS_PAGE_SIZE;
       for (let page = 2; full && page <= COMMENT_PAGES_MAX; page += 1) {
-        const next = await this.listingPage(path, page, target, signal);
+        const next = await this.listingPage(path, page, target, signal, action);
         items.push(...next.items);
         full = next.items.length >= CHECKS_PAGE_SIZE;
       }
@@ -904,7 +945,7 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader,
     const lowest = Math.max(2, first.last - COMMENT_PAGES_MAX + 1);
     const items = first.last <= COMMENT_PAGES_MAX ? [...first.items] : [];
     for (let page = lowest; page <= first.last; page += 1) {
-      items.push(...(await this.listingPage(path, page, target, signal)).items);
+      items.push(...(await this.listingPage(path, page, target, signal, action)).items);
     }
     return { items, more: first.last > COMMENT_PAGES_MAX };
   }
@@ -913,8 +954,9 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader,
   private async listingPage(
     path: string,
     page: number,
-    target: PullRequestNumber,
+    target: { owner: string; repo: string },
     signal: AbortSignal,
+    action: GitHubAction = 'read',
   ): Promise<{ items: unknown[]; last: number | undefined }> {
     const response = await this.send(
       'GET',
@@ -922,12 +964,13 @@ export class GitHubPullRequests implements PullRequestClient, PullRequestReader,
       undefined,
       target,
       signal,
-      'read',
+      action,
     );
     const answer: unknown = await response.json().catch(() => {
-      throw this.invalidAnswer();
+      throw this.invalidAnswer(action === 'issues' ? 'Issues' : undefined);
     });
-    if (!Array.isArray(answer)) throw this.invalidAnswer();
+    if (!Array.isArray(answer))
+      throw this.invalidAnswer(action === 'issues' ? 'Issues' : undefined);
     const link = /<[^>]*[?&]page=(\d+)[^>]*>;\s*rel="last"/.exec(
       response.headers.get('link') ?? '',
     );

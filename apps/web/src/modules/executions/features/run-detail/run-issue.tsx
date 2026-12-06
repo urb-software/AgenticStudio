@@ -12,8 +12,9 @@ export function RunIssue({ issue }: { issue: NonNullable<RunOutput['issue']> }) 
     issue.title === undefined
       ? `Issue #${issue.number}`
       : `Issue #${issue.number} · ${issue.title}`;
+  const comments = issue.comments.count;
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5" data-testid="run-issue">
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5" data-testid="run-issue">
       <CircleDotIcon aria-hidden="true" className="size-3.5 shrink-0" />
       {isGitHubIssueUrl(issue.url) ? (
         <a
@@ -29,6 +30,12 @@ export function RunIssue({ issue }: { issue: NonNullable<RunOutput['issue']> }) 
       ) : (
         <span className="min-w-0 break-words">{label}</span>
       )}
+      {comments > 0 ? (
+        <span data-testid="run-issue-comments" className="min-w-0 break-words text-text-muted">
+          · {comments} {comments === 1 ? 'comment' : 'comments'} of the Issue added (by{' '}
+          {issue.comments.authors.join(', ')})
+        </span>
+      ) : null}
     </span>
   );
 }
