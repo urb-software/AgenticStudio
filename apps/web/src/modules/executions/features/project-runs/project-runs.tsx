@@ -9,8 +9,10 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { isDefinitionsRefusal } from '../../../../platform/api';
 import { useProjectRuns } from '../../api/runs-queries';
 import { failedRequest } from '../../components/failed-request';
+import { IssueFilterBar } from '../../components/issue-filter-bar';
 import { RunRows } from '../../components/run-rows';
 import { StaleBanner } from '../../components/stale-banner';
+import { useIssueFilter } from '../../components/use-issue-filter';
 import { NewRunDialog } from '../new-run/new-run-dialog';
 
 /** The request the list makes (generated `listProjectRuns`), shown verbatim when it fails. */
@@ -58,8 +60,17 @@ type ProjectRunsProps = {
  */
 export function ProjectRuns({ projectId, repository }: ProjectRunsProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
-  const { data, error, isPending, isError, isRefetching, refetch, dataUpdatedAt } =
-    useProjectRuns(projectId);
+  const filter = useIssueFilter();
+  const {
+    data,
+    error,
+    isPending,
+    isError,
+    isRefetching,
+    isPlaceholderData,
+    refetch,
+    dataUpdatedAt,
+  } = useProjectRuns(projectId, true, filter.issue ?? undefined);
   const blocked = repository === 'ready' ? undefined : BLOCKED_REASON[repository];
 
   let body;
@@ -90,6 +101,14 @@ export function ProjectRuns({ projectId, repository }: ProjectRunsProps) {
         }
       />
     );
+  } else if (data.length === 0 && filter.issue !== null) {
+    body = (
+      <EmptyState
+        icon={ActivityIcon}
+        title={`No runs of Issue #${filter.issue}`}
+        description="No run of this project was started from that Issue. Check the number, or clear the filter above."
+      />
+    );
   } else if (data.length === 0) {
     body = (
       <EmptyState
@@ -100,7 +119,7 @@ export function ProjectRuns({ projectId, repository }: ProjectRunsProps) {
     );
   } else {
     body = (
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3" aria-busy={isPlaceholderData}>
         {isError ? (
           <StaleBanner what="the runs" retrying={isRefetching} onRetry={() => void refetch()} />
         ) : null}
@@ -134,7 +153,12 @@ export function ProjectRuns({ projectId, repository }: ProjectRunsProps) {
             </Button>
           </div>
         </CardHeader>
-        <CardContent>{body}</CardContent>
+        <CardContent className="flex flex-col gap-3">
+          {filter.issue !== null || (data?.length ?? 0) > 0 ? (
+            <IssueFilterBar issue={filter.issue} onChange={filter.set} />
+          ) : null}
+          {body}
+        </CardContent>
       </Card>
       <NewRunDialog projectId={projectId} open={dialogOpen} onOpenChange={setDialogOpen} />
     </>

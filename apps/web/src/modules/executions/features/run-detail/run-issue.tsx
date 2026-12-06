@@ -8,7 +8,10 @@ import { isGitHubIssueUrl } from '../../components/github-links';
  * that is not an Issue page on github.com is not made a link.
  */
 export function RunIssue({ issue }: { issue: NonNullable<RunOutput['issue']> }) {
-  const label = `Issue #${issue.number} · ${issue.title}`;
+  const label =
+    issue.title === undefined
+      ? `Issue #${issue.number}`
+      : `Issue #${issue.number} · ${issue.title}`;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5" data-testid="run-issue">
       <CircleDotIcon aria-hidden="true" className="size-3.5 shrink-0" />

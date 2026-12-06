@@ -211,6 +211,7 @@ export class CodexRunner implements Runner {
       const asked = findingsOfTurn(resumed.reason, run.phase);
       const handOver = handOverSection(run.phase, run.task, marker, [], {
         findingsInBlock: asked === undefined,
+        ...(run.issue == null ? {} : { issueNumber: run.issue.number }),
       });
       let message = codexAnswer(resumed.answer, resumed.reason);
       if (asked !== undefined) {

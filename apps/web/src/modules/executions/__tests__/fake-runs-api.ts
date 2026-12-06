@@ -181,7 +181,11 @@ export const DEFAULT_RUN_AGENTS: RunAgentListOutput = {
 let nextRun = 1;
 
 /** A Run of `PROJECT` with defaults; tests override what they look at. */
-export function aRun(overrides: Partial<RunOutput> = {}): RunOutput {
+export function aRun(
+  overrides: Omit<Partial<RunOutput>, 'issue'> & {
+    issue?: { number: number; title?: string; url: string } | null;
+  } = {},
+): RunOutput {
   const n = nextRun++;
   const task = overrides.task ?? `Task number ${n}`;
   const createdAt = overrides.createdAt ?? '2026-11-15T10:00:00.000Z';
@@ -213,7 +217,7 @@ export function aRun(overrides: Partial<RunOutput> = {}): RunOutput {
     usage: null,
     // The conversation starts with the Task.
     messages: [{ role: 'operator', kind: 'task', text: task, at: createdAt }],
-    ...overrides,
+    ...(overrides as Partial<RunOutput>),
   };
 }
 
@@ -328,6 +332,7 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
 
   const fetch = vi.fn(async (request: Request): Promise<Response> => {
     const { pathname, searchParams } = new URL(request.url);
+    const issueFilter = searchParams.get('issue');
     const matched = ROUTES.map(([pattern, route]) => [pattern.exec(pathname), route] as const).find(
       ([match]) => match,
     );
@@ -372,10 +377,16 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
       case 'projectRuns':
         return json(
           200,
-          runs.filter((run) => run.projectId === id),
+          runs.filter(
+            (run) =>
+              run.projectId === id && (!issueFilter || run.issue?.number === Number(issueFilter)),
+          ),
         );
       case 'runs':
-        return json(200, [...runs]);
+        return json(
+          200,
+          runs.filter((run) => !issueFilter || run.issue?.number === Number(issueFilter)),
+        );
       case 'summary':
         // The API's counts: queued, preparing and running are under way.
         return json(200, {

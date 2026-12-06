@@ -4,8 +4,14 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import { api, ApiError } from '../../../../platform/api';
-import { useProjectIssue, useProjectIssues } from '../../api/runs-queries';
+import { ApiError } from '../../../../platform/api';
+import {
+  useProjectIssue,
+  useProjectIssues,
+  useReadProjectIssueAgain,
+  useReadProjectIssuesAgain,
+} from '../../api/runs-queries';
+import { issueNumberOf } from '../../components/issue-number';
 import { useDebouncedValue } from '../../components/use-debounced-value';
 
 /** The Issue the operator chose: what the Task is filled with, and what the Run will record. */
@@ -19,16 +25,6 @@ export type ChosenIssue = {
 };
 
 const SEARCH_DEBOUNCE_MS = 400;
-/** The largest number the API accepts (a PostgreSQL integer). */
-const NUMBER_MAX = 2_147_483_647;
-
-/** The number typed, or `null` when it is not a positive whole number the API accepts. */
-function numberOf(text: string): number | null {
-  const trimmed = text.trim().replace(/^#/, '');
-  if (!/^[1-9][0-9]{0,9}$/.test(trimmed)) return null;
-  const number = Number(trimmed);
-  return number <= NUMBER_MAX ? number : null;
-}
 
 /** What a failed read says: the API's reason, or a plain sentence when no answer came. */
 function readError(error: unknown): string {
@@ -62,6 +58,8 @@ export function IssueChooser({ projectId, opening, onChoose }: IssueChooserProps
   const [asked, setAsked] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
   const one = useProjectIssue(projectId, asked, opening, attempt);
+  const readIssueAgain = useReadProjectIssueAgain(projectId);
+  const readIssuesAgain = useReadProjectIssuesAgain(projectId);
 
   const answer = one.data;
   // Each ready answer is handed over once; the dialog then closes the chooser.
@@ -83,17 +81,17 @@ export function IssueChooser({ projectId, opening, onChoose }: IssueChooserProps
 
   // Asking again after a failure first tells the API not to show the failure again.
   async function askAgain(number: number) {
-    await api.getProjectIssue(projectId, number, true).catch(() => undefined);
+    await readIssueAgain.mutateAsync(number).catch(() => undefined);
     ask(number);
   }
 
   async function readAgain() {
-    await api.listProjectIssues(projectId, query, true).catch(() => undefined);
+    await readIssuesAgain.mutateAsync(query).catch(() => undefined);
     void list.refetch();
   }
 
   function chooseByNumber() {
-    const number = numberOf(numberText);
+    const number = issueNumberOf(numberText);
     if (number === null) {
       setNumberError("Enter the Issue's number, a whole number from 1.");
       return;

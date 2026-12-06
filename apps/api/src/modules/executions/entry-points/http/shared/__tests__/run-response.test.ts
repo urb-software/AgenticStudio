@@ -956,4 +956,19 @@ describe('the MCP servers of a Run in the answer', () => {
   it('leaves them out of a list item', () => {
     expect(toRunListItem({ ...run, mcpServers: servers })).not.toHaveProperty('mcpServers');
   });
+
+  it('gives a row the number and the link of its Issue, never its title, or null', () => {
+    const issued = {
+      ...run,
+      issue: { number: 12, title: 'Add pagination', url: 'https://github.com/acme/shop/issues/12' },
+    };
+
+    expect(toRunListItem(issued).issue).toEqual({
+      number: 12,
+      url: 'https://github.com/acme/shop/issues/12',
+    });
+    expect(toRunResponse(issued).issue).toMatchObject({ title: 'Add pagination' });
+    expect(toRunListItem({ ...run, issue: null }).issue).toBeNull();
+    expect(toRunListItem(run).issue).toBeNull();
+  });
 });

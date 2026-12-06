@@ -382,4 +382,129 @@ describe('Project Issues API (PostgreSQL + Redis via Testcontainers)', () => {
       expect(row!.issue_number).toBe(12);
     });
   });
+
+  describe('a Project reconnected to another repository', () => {
+    /** What `connect` leaves: the Project's repository row names another address. */
+    async function reconnect(projectId: string) {
+      const other = `https://github.com/acme/other-${randomUUID()}.git`;
+      await db().$executeRaw`
+        UPDATE repositories SET url = ${other}, url_normalized = ${other.slice(8, -4)}
+        WHERE project_id = ${projectId}::uuid`;
+      return other;
+    }
+
+    it('reuses none of the old answers: the list and the Issue are asked again of the new remote', async () => {
+      const { id, remote } = await project();
+      await answered(
+        id,
+        () => list(id),
+        { issues: [{ number: 12, title: 'Old', labels: [], updatedAt: '2026-12-01T10:00:00Z' }] },
+        'issue_list',
+      );
+      await answered(id, () => one(id, 12), issueAnswer(id), 'issue');
+      expect((await list(id)).body.state).toBe('ready');
+      expect((await one(id, 12)).body.state).toBe('ready');
+      const other = await reconnect(id);
+
+      const issues = await list(id);
+      const issue = await one(id, 12);
+
+      expect(issues.body).toMatchObject({ state: 'loading', issues: [] });
+      expect(issue.body).toMatchObject({ state: 'loading', issue: null });
+      const claimed = await asWorker('lookups/claim', { workerId: W1 });
+      expect(claimed.body).toHaveLength(2);
+      for (const lookup of claimed.body) {
+        expect(lookup.repository.remoteUrl).toBe(other);
+        expect(lookup.repository.remoteUrl).not.toBe(remote);
+      }
+    });
+
+    it('refuses to start a Run from the old number, starting nothing', async () => {
+      const { id } = await project();
+      await answered(id, () => one(id, 12), issueAnswer(id), 'issue');
+      await reconnect(id);
+
+      const refused = await start(id, { issue: { number: 12 } });
+
+      expectProblem(refused, 422);
+      expect(refused.body.errors).toEqual([expect.objectContaining({ path: 'issue' })]);
+      expect(await db().run.count()).toBe(0);
+    });
+  });
+
+  describe('the Runs lists narrowed to one Issue', () => {
+    const cancel = (runId: string) =>
+      http()
+        .post(`/api/runs/${runId}/cancel`)
+        .set({ ...operator, Cookie: cookie });
+    const runs = (query = '') => http().get(`/api/runs${query}`).set('Cookie', cookie);
+    const projectRuns = (projectId: string, query = '') =>
+      http().get(`/api/projects/${projectId}/runs${query}`).set('Cookie', cookie);
+
+    /** Starts a Run, from Issue `number` when given, and cancels it to free the Project's slot. */
+    async function started(projectId: string, number?: number) {
+      // An answer read a moment ago is reused, so only a new number is read.
+      if (number !== undefined && (await one(projectId, number)).body.state !== 'ready') {
+        await answered(
+          projectId,
+          () => one(projectId, number),
+          issueAnswer(projectId, {
+            number,
+            url: `https://github.com/acme/${projectId}/issues/${number}`,
+          }),
+          'issue',
+        );
+      }
+      const response = await start(projectId, number === undefined ? {} : { issue: { number } });
+      expect(response.status).toBe(201);
+      expect((await cancel(response.body.id as string)).status).toBe(202);
+      return response.body.id as string;
+    }
+
+    it('gives each row its Issue as a number and a link, or null, and no title', async () => {
+      const { id } = await project();
+      const plain = await started(id);
+      const issued = await started(id, 12);
+
+      for (const answer of [await runs(), await projectRuns(id)]) {
+        expect(answer.status).toBe(200);
+        const rows = answer.body as { id: string; issue: unknown }[];
+        expect(rows.find((row) => row.id === plain)!.issue).toBeNull();
+        expect(rows.find((row) => row.id === issued)!.issue).toEqual({
+          number: 12,
+          url: `https://github.com/acme/${id}/issues/12`,
+        });
+      }
+    });
+
+    it('narrows both lists to the Runs of the number, exact, and combines with the Project', async () => {
+      const first = await project();
+      const second = await project();
+      const twelve = await started(first.id, 12);
+      await started(first.id, 120);
+      await started(first.id);
+      const again = await started(first.id, 12);
+      const elsewhere = await started(second.id, 12);
+
+      const all = await runs('?issue=12');
+      const inFirst = await projectRuns(first.id, '?issue=12');
+
+      expect((all.body as { id: string }[]).map((row) => row.id).sort()).toEqual(
+        [twelve, again, elsewhere].sort(),
+      );
+      expect((inFirst.body as { id: string }[]).map((row) => row.id)).toEqual([again, twelve]);
+      expect((await projectRuns(first.id, '?issue=13')).body).toEqual([]);
+      expect((await projectRuns(first.id)).body).toHaveLength(4);
+    });
+
+    it.each(['0', '-1', 'abc', '1.5', '2147483648', ''])(
+      'refuses the Issue number %j with a 422, on both lists',
+      async (value) => {
+        const { id } = await project();
+
+        expectProblem(await runs(`?issue=${value}`), 422);
+        expectProblem(await projectRuns(id, `?issue=${value}`), 422);
+      },
+    );
+  });
 });

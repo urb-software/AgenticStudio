@@ -392,7 +392,6 @@ export const runResponseSchema = z
       )
       .optional()
       .describe('The MCP servers the Run had when it started or was last followed up.'),
-    /** Single-Run answers only. */
     issue: z
       .object({
         number: z.int().min(1).describe("The Issue's number in the Project's repository."),
@@ -530,7 +529,22 @@ export const runResponseSchema = z
 
 export class RunResponseDto extends createZodDto(runResponseSchema) {}
 
-export const runListResponseSchema = z.array(runResponseSchema).meta({ id: 'RunList' });
+/** A row of a list has the Issue's number and link only; the title is for the Run's own page. */
+export const runListItemSchema = runResponseSchema
+  .extend({
+    issue: z
+      .object({
+        number: z.int().min(1).describe("The Issue's number in the Project's repository."),
+        url: z.string().describe("The Issue's page on the Git host."),
+      })
+      .meta({ id: 'RunListIssue' })
+      .nullable()
+      .optional()
+      .describe('The GitHub Issue the Task was taken from; null for a Run started without one.'),
+  })
+  .meta({ id: 'RunListItem' });
+
+export const runListResponseSchema = z.array(runListItemSchema).meta({ id: 'RunList' });
 
 export class RunListResponseDto extends createZodDto(runListResponseSchema) {}
 
@@ -1016,7 +1030,9 @@ function preparationResponse(status: Parameters<typeof toRunResponse>[0]['pullRe
   }
 }
 
-export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResponse {
+export function toRunListItem(
+  run: Parameters<typeof toRunResponse>[0],
+): z.infer<typeof runListItemSchema> {
   const {
     messages: _messages,
     question: _question,
@@ -1025,7 +1041,6 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
     stepBudget: _stepBudget,
     workflow: _workflow,
     mcpServers: _mcpServers,
-    issue: _issue,
     sendBacks: _sendBacks,
     ...item
   } = toRunResponse(run);
@@ -1036,9 +1051,10 @@ export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResp
   void _stepBudget;
   void _workflow;
   void _mcpServers;
-  void _issue;
   void _sendBacks;
   const { instructions: _instructions, ...agent } = item.agent;
   void _instructions;
-  return { ...item, agent };
+  // A row has the number and the link only; the title is for the Run's own page.
+  const issue = item.issue == null ? null : { number: item.issue.number, url: item.issue.url };
+  return { ...item, agent, issue };
 }

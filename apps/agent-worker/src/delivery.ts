@@ -24,6 +24,7 @@ import {
   PullRequestFailedError,
 } from './github.js';
 import { printable } from './agent-definition/bring-up-to-date.js';
+import { neutralizeClosingWords } from './closing-words.js';
 import { isRunBranchOf } from './run-branch.js';
 import { composeProjectName, runDirectories } from './run-layout.js';
 import { studioPathspecs } from './studio-paths.js';
@@ -219,7 +220,7 @@ export class Deliveries implements DeliveryPort {
           '--no-verify',
           '--cleanup=whitespace',
           '-m',
-          commitMessage(result, run.task),
+          runCommitMessage(run, result),
         ],
         {
           ...local,
@@ -639,6 +640,15 @@ export function commitMessage(result: RunStepResult, task: string): string {
   return summary ? `${subject}\n\n${summary}` : subject;
 }
 
+/** Studio's commit message for a Run; with an Issue, closing words in it become `Refs`. */
+export function runCommitMessage(run: RunPayload, result: RunStepResult): string {
+  if (run.issue == null) return commitMessage(result, run.task);
+  return commitMessage(
+    { ...result, summary: neutralizeClosingWords(result.summary) },
+    neutralizeClosingWords(run.task),
+  );
+}
+
 const CHECK_LABELS: Record<RunCheck['result'], string> = {
   passed: 'passed',
   failed: 'failed',
@@ -653,12 +663,15 @@ function checkName(name: string): string {
 /**
  * The pull request's title and description: the agent's own, or a title from the Task and the
  * summary as description, a notice first when checks failed, and Studio's fixed footer last.
+ * With an Issue, the text starts with `Refs #n` and closing words become `Refs`.
  */
 export function pullRequestContent(
   run: RunPayload,
   prepared: PreparedRun,
   result: RunStepResult,
 ): { title: string; body: string } {
+  const safe = run.issue == null ? (text: string) => text : neutralizeClosingWords;
+  const reference = run.issue == null ? '' : `Refs #${run.issue.number}\n\n`;
   const title = cut(
     result.pullRequest?.title.trim() || firstLine(run.task) || `Agent run ${run.runId.slice(0, 8)}`,
     TITLE_MAX_LENGTH,
@@ -667,11 +680,13 @@ export function pullRequestContent(
   const failing = checks.filter((check) => check.result === 'failed');
   const notice =
     failing.length > 0
-      ? `> **Failing checks:** the agent reported that ${failing.length === 1 ? 'this check' : 'these checks'} failed: ` +
-        `${failing
-          .slice(0, FOOTER_CHECKS_MAX)
-          .map((check) => checkName(check.name))
-          .join(', ')}.\n\n`
+      ? safe(
+          `> **Failing checks:** the agent reported that ${failing.length === 1 ? 'this check' : 'these checks'} failed: ` +
+            `${failing
+              .slice(0, FOOTER_CHECKS_MAX)
+              .map((check) => checkName(check.name))
+              .join(', ')}.\n\n`,
+        )
       : '';
   const listed = checks
     .slice(0, FOOTER_CHECKS_MAX)
@@ -679,21 +694,25 @@ export function pullRequestContent(
   if (checks.length > FOOTER_CHECKS_MAX) {
     listed.push(`  - and ${checks.length - FOOTER_CHECKS_MAX} more`);
   }
-  const footer = [
-    '',
-    '---',
-    '',
-    '_Delivered by AI Agent Studio._',
-    '',
-    `- Run: \`${run.runId}\``,
-    `- Provider: ${PROVIDER_NAMES[run.provider]}`,
-    `- Start commit: \`${prepared.startCommit}\``,
-    checks.length > 0 ? '- Checks, as the agent reported them:' : '- Checks: none reported',
-    ...listed,
-  ].join('\n');
-  const room = BODY_MAX_LENGTH - notice.length - footer.length - 1;
+  const footer = safe(
+    [
+      '',
+      '---',
+      '',
+      '_Delivered by AI Agent Studio._',
+      '',
+      `- Run: \`${run.runId}\``,
+      `- Provider: ${PROVIDER_NAMES[run.provider]}`,
+      `- Start commit: \`${prepared.startCommit}\``,
+      checks.length > 0 ? '- Checks, as the agent reported them:' : '- Checks: none reported',
+      ...listed,
+    ].join('\n'),
+  );
+  const room = BODY_MAX_LENGTH - reference.length - notice.length - footer.length - 1;
   // An empty description from the agent falls back to the summary, like a missing one.
-  const description = result.pullRequest?.body.trim() ? result.pullRequest.body : result.summary;
+  const description = safe(
+    result.pullRequest?.body.trim() ? result.pullRequest.body : result.summary,
+  );
   const shortened = description.length > room ? `${cut(description, room - 2)}\n…` : description;
-  return { title, body: `${notice}${shortened.trimEnd()}\n${footer}` };
+  return { title, body: `${reference}${notice}${shortened.trimEnd()}\n${footer}` };
 }

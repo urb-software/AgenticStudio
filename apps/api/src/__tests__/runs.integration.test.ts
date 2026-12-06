@@ -282,7 +282,7 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         .get(`/api/projects/${project.id}/runs`)
         .set('Cookie', cookie);
       expect(projectRuns.status).toBe(200);
-      // Lists leave the conversation out.
+      // Lists leave the conversation out (a row keeps the Issue, without its title).
       const {
         messages: _messages,
         phases: _phases,
@@ -291,7 +291,6 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
         workflow: _workflow,
         sendBacks: _sendBacks,
         mcpServers: _mcpServers,
-        issue: _issue,
         followUp: _followUp,
         merge: _merge,
         integrationBranch: _integrationBranch,
@@ -303,7 +302,6 @@ describe('runs API and worker protocol (PostgreSQL + Redis via Testcontainers)',
       void _workflow;
       void _sendBacks;
       void _mcpServers;
-      void _issue;
       void _messages;
       void _followUp;
       void _merge;

@@ -6,6 +6,11 @@ import {
 } from '../../../domain/repositories/prepared-follow-up-repository.js';
 import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories/run-repository.js';
 
+export interface ListRunsInput {
+  /** Only the Runs started from the Issue of this number. */
+  issue?: number;
+}
+
 export type ListRunsResult = RunView[];
 
 @Injectable()
@@ -16,8 +21,10 @@ export class ListRunsHandler {
     private readonly preparedFollowUps: PreparedFollowUpRepository,
   ) {}
 
-  async execute(): Promise<ListRunsResult> {
-    const runs = await this.runs.listNewestFirst();
+  async execute(input: ListRunsInput = {}): Promise<ListRunsResult> {
+    const runs = await this.runs.listNewestFirst(
+      input.issue === undefined ? {} : { issueNumber: input.issue },
+    );
     const prepared = await this.preparedFollowUps.findRunIdsAmong(runs.map((run) => run.id));
     // One query for every Run of the list.
     const usage = await this.runs.usageTotals(runs.map((run) => run.id));
