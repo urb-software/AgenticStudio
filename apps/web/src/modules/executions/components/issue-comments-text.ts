@@ -92,10 +92,9 @@ export function addComment(
 }
 
 /**
- * Takes a comment's block out of the Task if it is still there exactly as it was appended. The
- * sentence goes only with the last block, and only if Studio appended it and no edited block of
- * Studio's stays. If the operator edited the block, the Task is left alone and `removed` is false.
- * The comment counts as not added either way.
+ * Takes a comment's block out of the Task if it is still there exactly as appended, else leaves
+ * the Task alone (`removed` false). Studio's sentence goes only with the last block, and only if
+ * Studio added it and no edited block of Studio's stays.
  */
 export function removeComment(
   task: string,
