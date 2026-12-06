@@ -20,6 +20,7 @@ const runListQuerySchema = z.object({
 export const RUN_LIST_ISSUE_QUERY = {
   name: 'issue',
   required: false,
+  schema: { type: 'string', pattern: '^[1-9][0-9]{0,9}$' },
   description:
     'Only the Runs started from the Issue of this number (a whole number from 1 to 2147483647), exact on the number Studio recorded.',
 } as const;

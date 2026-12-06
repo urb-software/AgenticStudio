@@ -12,6 +12,7 @@ import {
   type RefreshPullRequestRequest,
   type RunDiffOutput,
   type RunEventOutput,
+  type RunListItemOutput,
   type RunOutput,
   type RunsSummaryOutput,
   type RunStepListOutput,
@@ -29,7 +30,7 @@ const WAITING_POLL_MS = 10_000;
  * slower while one only waits for the operator, and none once all are finished.
  */
 function pollIntervalFor(
-  runs: readonly RunOutput[] | undefined,
+  runs: readonly RunListItemOutput[] | undefined,
   /** Also follow a pull request refresh under way (the Run page only). */
   followRefresh = false,
 ): number | false {

@@ -12,7 +12,7 @@ import {
 import Link from 'next/link';
 import { StatusPill } from '@/shared/components/status-pill';
 import { formatExactTime, formatTimeAgo } from '@/shared/lib/relative-time';
-import type { RunOutput } from '../../../platform/api';
+import type { RunListItemOutput, RunOutput } from '../../../platform/api';
 import {
   PROVIDER_LABEL,
   PULL_REQUEST_STATE_VIEW,
@@ -54,7 +54,7 @@ function ChecksMarker({ pullRequest }: { pullRequest: NonNullable<RunOutput['pul
  * link so it can be used on its own. An address that is not an Issue page on github.com is shown
  * as plain text.
  */
-function IssueMarker({ issue }: { issue: NonNullable<RunOutput['issue']> }) {
+function IssueMarker({ issue }: { issue: NonNullable<RunListItemOutput['issue']> }) {
   const content = (
     <>
       <CircleDotIcon aria-hidden="true" className="size-3.5" />
@@ -81,7 +81,7 @@ function IssueMarker({ issue }: { issue: NonNullable<RunOutput['issue']> }) {
 }
 
 type RunRowsProps = {
-  runs: readonly RunOutput[];
+  runs: readonly RunListItemOutput[];
   /** When the list was fetched: relative times count from here. */
   now: number;
   /** The list's accessible name. */

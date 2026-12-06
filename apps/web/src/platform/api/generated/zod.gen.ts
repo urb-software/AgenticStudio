@@ -689,9 +689,8 @@ export const zRunMcpServerOutput = z.object({
     hasToken: z.boolean()
 });
 
-export const zRunIssueOutput = z.object({
+export const zRunListIssueOutput = z.object({
     number: z.int().gte(1).lte(9007199254740991),
-    title: z.string().optional(),
     url: z.string()
 });
 
@@ -913,6 +912,136 @@ export const zRunMessageOutput = z.object({
     at: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/)
 });
 
+export const zRunListItemOutput = z.object({
+    id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+    projectId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+    provider: z.enum(['claude_code', 'codex']),
+    agent: zRunAgentOutput,
+    phases: z.array(zRunPhaseOutput).optional(),
+    runSteps: z.array(zRunStepSummaryOutput).optional(),
+    stepBudget: z.int().gte(1).lte(9007199254740991).optional(),
+    workflowName: z.string().nullable(),
+    workflow: zRunWorkflowOutput.nullish(),
+    mcpServers: z.array(zRunMcpServerOutput).optional(),
+    issue: zRunListIssueOutput.nullish(),
+    sendBacks: z.object({
+        used: z.int().gte(0).lte(9007199254740991),
+        limit: z.int().gte(0).lte(2)
+    }).nullish(),
+    reviewNotPassed: z.boolean(),
+    task: z.string(),
+    state: z.enum([
+        'queued',
+        'preparing',
+        'running',
+        'waiting_for_operator',
+        'succeeded',
+        'failed',
+        'cancelled',
+        'timed_out'
+    ]),
+    startCommit: z.string(),
+    createdAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/),
+    startedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/).optional(),
+    finishedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/).optional(),
+    failure: z.object({
+        code: z.enum([
+            'provider_disabled',
+            'preparation_failed',
+            'agent_failed',
+            'usage_limit',
+            'worker_lost',
+            'delivery_failed',
+            'step_limit',
+            'agent_folder_unavailable',
+            'agent_folder_invalid',
+            'model_not_allowed',
+            'model_refused',
+            'skills_unusable',
+            'unknown'
+        ]),
+        detail: z.string()
+    }).optional(),
+    runBranch: z.string().optional(),
+    commits: z.array(z.object({
+        id: z.string(),
+        subject: z.string(),
+        pushed: z.boolean().optional()
+    })).optional(),
+    hasUncommittedChanges: z.boolean().optional(),
+    environmentFileSupplied: z.boolean(),
+    limits: zRunLimitsOutput,
+    steps: zRunStepTotalsOutput,
+    followUps: z.int().gte(0).lte(9007199254740991),
+    followUp: zRunFollowUpEligibilityOutput.optional(),
+    merge: zRunMergeAvailabilityOutput.optional(),
+    integrationBranch: z.string().optional(),
+    latestMergeApproval: zMergeApprovalOutput.optional(),
+    previewAfterMerge: zRunPreviewAfterMergeOutput.optional(),
+    cancelRequestedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/).optional(),
+    cancellation: z.object({
+        by: z.enum(['operator', 'system']),
+        reason: z.string()
+    }).optional(),
+    delivery: z.enum([
+        'none',
+        'delivered',
+        'failed'
+    ]).optional(),
+    pullRequest: zRunPullRequestOutput.optional(),
+    deliveryRetryRequested: z.literal(true).optional(),
+    resumable: z.literal(true).optional(),
+    failingChecks: z.array(z.string()).optional(),
+    question: zRunQuestionOutput.optional(),
+    waiting: zRunWaitingOutput.optional(),
+    messages: z.array(zRunMessageOutput).optional(),
+    usage: zRunUsageOutput.nullable()
+});
+
+export const zRunListOutput = z.array(zRunListItemOutput);
+
+export const zProjectIssuesResponseOutput = z.object({
+    state: z.enum([
+        'ready',
+        'loading',
+        'failed'
+    ]),
+    reason: z.string().optional(),
+    issues: z.array(z.object({
+        number: z.int().gte(1).lte(9007199254740991),
+        title: z.string().max(256),
+        labels: z.array(z.string()).max(20),
+        updatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/)
+    })).max(50)
+});
+
+export const zProjectIssueResponseOutput = z.object({
+    state: z.enum([
+        'ready',
+        'loading',
+        'failed'
+    ]),
+    reason: z.string().optional(),
+    issue: z.object({
+        number: z.int().gte(1).lte(9007199254740991),
+        title: z.string(),
+        body: z.string(),
+        bodyCut: z.boolean(),
+        url: z.string()
+    }).nullable()
+});
+
+export const zRunsSummaryOutput = z.object({
+    running: z.int().gte(0).lte(9007199254740991),
+    waiting: z.int().gte(0).lte(9007199254740991)
+});
+
+export const zRunIssueOutput = z.object({
+    number: z.int().gte(1).lte(9007199254740991),
+    title: z.string(),
+    url: z.string()
+});
+
 export const zRunOutput = z.object({
     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
     projectId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -997,44 +1126,6 @@ export const zRunOutput = z.object({
     waiting: zRunWaitingOutput.optional(),
     messages: z.array(zRunMessageOutput).optional(),
     usage: zRunUsageOutput.nullable()
-});
-
-export const zRunListOutput = z.array(zRunOutput);
-
-export const zProjectIssuesResponseOutput = z.object({
-    state: z.enum([
-        'ready',
-        'loading',
-        'failed'
-    ]),
-    reason: z.string().optional(),
-    issues: z.array(z.object({
-        number: z.int().gte(1).lte(9007199254740991),
-        title: z.string().max(256),
-        labels: z.array(z.string()).max(20),
-        updatedAt: z.iso.datetime().regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/)
-    })).max(50)
-});
-
-export const zProjectIssueResponseOutput = z.object({
-    state: z.enum([
-        'ready',
-        'loading',
-        'failed'
-    ]),
-    reason: z.string().optional(),
-    issue: z.object({
-        number: z.int().gte(1).lte(9007199254740991),
-        title: z.string(),
-        body: z.string(),
-        bodyCut: z.boolean(),
-        url: z.string()
-    }).nullable()
-});
-
-export const zRunsSummaryOutput = z.object({
-    running: z.int().gte(0).lte(9007199254740991),
-    waiting: z.int().gte(0).lte(9007199254740991)
 });
 
 export const zCancelRunResponseOutput = z.object({
@@ -2209,7 +2300,7 @@ export const zListProjectRunsPath = z.object({
 });
 
 export const zListProjectRunsQuery = z.object({
-    issue: z.unknown().optional()
+    issue: z.string().regex(/^[1-9][0-9]{0,9}$/).optional()
 });
 
 export const zListProjectRunsResponse = zRunListOutput;
@@ -2245,7 +2336,7 @@ export const zGetProjectIssueQuery = z.object({
 export const zGetProjectIssueResponse = zProjectIssueResponseOutput;
 
 export const zListRunsQuery = z.object({
-    issue: z.unknown().optional()
+    issue: z.string().regex(/^[1-9][0-9]{0,9}$/).optional()
 });
 
 export const zListRunsResponse = zRunListOutput;

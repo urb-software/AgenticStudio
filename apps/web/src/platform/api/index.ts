@@ -167,6 +167,7 @@ export type {
   RunDiffOutput,
   RunEventOutput,
   RunEventPageOutput,
+  RunListItemOutput,
   RunListOutput,
   RunMessageOutput,
   RunOutput,

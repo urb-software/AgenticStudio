@@ -2,4 +2,6 @@
 -- Rollback: DROP INDEX "runs_issue_number_created_at_id_idx";
 
 -- CreateIndex
-CREATE INDEX "runs_issue_number_created_at_id_idx" ON "runs"("issue_number", "created_at" DESC, "id" DESC);
+-- Partial: most Runs have no Issue. Prisma cannot express it, so it lives only here.
+CREATE INDEX "runs_issue_number_created_at_id_idx" ON "runs"("issue_number", "created_at" DESC, "id" DESC)
+    WHERE "issue_number" IS NOT NULL;

@@ -220,7 +220,7 @@ export class Deliveries implements DeliveryPort {
           '--no-verify',
           '--cleanup=whitespace',
           '-m',
-          commitMessage(result, run.task),
+          runCommitMessage(run, result),
         ],
         {
           ...local,
@@ -638,6 +638,15 @@ export function commitMessage(result: RunStepResult, task: string): string {
   const subject = `${SUBJECT_PREFIX}${cut(headline, SUBJECT_MAX_LENGTH - SUBJECT_PREFIX.length)}`;
   const summary = result.summary.trim();
   return summary ? `${subject}\n\n${summary}` : subject;
+}
+
+/** Studio's commit message for a Run; with an Issue, closing words in it become `Refs`. */
+export function runCommitMessage(run: RunPayload, result: RunStepResult): string {
+  if (run.issue == null) return commitMessage(result, run.task);
+  return commitMessage(
+    { ...result, summary: neutralizeClosingWords(result.summary) },
+    neutralizeClosingWords(run.task),
+  );
 }
 
 const CHECK_LABELS: Record<RunCheck['result'], string> = {

@@ -724,7 +724,7 @@ export type StartRunResponseOutput = {
     id: string;
 };
 
-export type RunOutput = {
+export type RunListItemOutput = {
     id: string;
     projectId: string;
     provider: 'claude_code' | 'codex';
@@ -750,7 +750,7 @@ export type RunOutput = {
     /**
      * The GitHub Issue the Task was taken from; null for a Run started without one.
      */
-    issue?: RunIssueOutput | null;
+    issue?: RunListIssueOutput | null;
     /**
      * How often review findings went back to the work Phase; null for a Run with an agent.
      */
@@ -1080,15 +1080,11 @@ export type RunMcpServerOutput = {
     hasToken: boolean;
 };
 
-export type RunIssueOutput = {
+export type RunListIssueOutput = {
     /**
      * The Issue's number in the Project's repository.
      */
     number: number;
-    /**
-     * The Issue's title as it was when the Run started; redacted. Single-Run answers only: a list leaves it out.
-     */
-    title?: string;
     /**
      * The Issue's page on the Git host.
      */
@@ -1228,7 +1224,7 @@ export type RunPartEndOutput = {
     delivery?: 'none' | 'delivered' | 'failed';
 };
 
-export type RunListOutput = Array<RunOutput>;
+export type RunListOutput = Array<RunListItemOutput>;
 
 export type ProjectIssuesResponseOutput = {
     /**
@@ -1292,6 +1288,113 @@ export type ProjectIssueResponseOutput = {
 export type RunsSummaryOutput = {
     running: number;
     waiting: number;
+};
+
+export type RunIssueOutput = {
+    /**
+     * The Issue's number in the Project's repository.
+     */
+    number: number;
+    /**
+     * The Issue's title as it was when the Run started; redacted.
+     */
+    title: string;
+    /**
+     * The Issue's page on the Git host.
+     */
+    url: string;
+};
+
+export type RunOutput = {
+    id: string;
+    projectId: string;
+    provider: 'claude_code' | 'codex';
+    agent: RunAgentOutput;
+    phases?: Array<RunPhaseOutput>;
+    runSteps?: Array<RunStepSummaryOutput>;
+    /**
+     * The highest Run step number the Run may still take; a Workflow total bounds it.
+     */
+    stepBudget?: number;
+    /**
+     * The name of the Workflow the Run started with; null for a Run with an agent.
+     */
+    workflowName: string | null;
+    /**
+     * The Workflow as the Run recorded it; null for a Run started with an agent.
+     */
+    workflow?: RunWorkflowOutput | null;
+    /**
+     * The MCP servers the Run had when it started or was last followed up.
+     */
+    mcpServers?: Array<RunMcpServerOutput>;
+    /**
+     * The GitHub Issue the Task was taken from; null for a Run started without one.
+     */
+    issue?: RunIssueOutput | null;
+    /**
+     * How often review findings went back to the work Phase; null for a Run with an agent.
+     */
+    sendBacks?: {
+        /**
+         * The send-backs the Run used since it started its Workflow.
+         */
+        used: number;
+        /**
+         * The most send-backs the Workflow allows, 0 to 2.
+         */
+        limit: number;
+    } | null;
+    /**
+     * A review Phase asked for changes: the Workflow ended as "review not passed".
+     */
+    reviewNotPassed: boolean;
+    task: string;
+    state: 'queued' | 'preparing' | 'running' | 'waiting_for_operator' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out';
+    startCommit: string;
+    createdAt: string;
+    startedAt?: string;
+    finishedAt?: string;
+    failure?: {
+        code: 'provider_disabled' | 'preparation_failed' | 'agent_failed' | 'usage_limit' | 'worker_lost' | 'delivery_failed' | 'step_limit' | 'agent_folder_unavailable' | 'agent_folder_invalid' | 'model_not_allowed' | 'model_refused' | 'skills_unusable' | 'unknown';
+        detail: string;
+    };
+    runBranch?: string;
+    commits?: Array<{
+        id: string;
+        subject: string;
+        pushed?: boolean;
+    }>;
+    hasUncommittedChanges?: boolean;
+    environmentFileSupplied: boolean;
+    limits: RunLimitsOutput;
+    steps: RunStepTotalsOutput;
+    followUps: number;
+    followUp?: RunFollowUpEligibilityOutput;
+    merge?: RunMergeAvailabilityOutput;
+    integrationBranch?: string;
+    latestMergeApproval?: MergeApprovalOutput;
+    previewAfterMerge?: RunPreviewAfterMergeOutput;
+    cancelRequestedAt?: string;
+    cancellation?: {
+        by: 'operator' | 'system';
+        reason: string;
+    };
+    delivery?: 'none' | 'delivered' | 'failed';
+    pullRequest?: RunPullRequestOutput;
+    deliveryRetryRequested?: true;
+    resumable?: true;
+    failingChecks?: Array<string>;
+    question?: RunQuestionOutput;
+    /**
+     * Only while the Run is waiting_for_operator: for an answer, or at a Checkpoint.
+     */
+    waiting?: RunWaitingOutput;
+    messages?: Array<RunMessageOutput>;
+    /**
+     * The Run steps added up; null for a Run started before Token usage was recorded.
+     */
+    usage: RunUsageOutput | null;
 };
 
 export type CancelRunResponseOutput = {
@@ -3088,7 +3191,7 @@ export type ListProjectRunsData = {
         /**
          * Only the Runs started from the Issue of this number (a whole number from 1 to 2147483647), exact on the number Studio recorded.
          */
-        issue?: unknown;
+        issue?: string;
     };
     url: '/api/projects/{id}/runs';
 };
@@ -3250,7 +3353,7 @@ export type ListRunsData = {
         /**
          * Only the Runs started from the Issue of this number (a whole number from 1 to 2147483647), exact on the number Studio recorded.
          */
-        issue?: unknown;
+        issue?: string;
     };
     url: '/api/runs';
 };

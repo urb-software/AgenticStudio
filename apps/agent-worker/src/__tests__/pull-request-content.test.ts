@@ -1,6 +1,6 @@
 import type { RunPayload, RunStepResult } from '@agentic-studio/contracts';
 import { describe, expect, it } from 'vitest';
-import { pullRequestContent } from '../delivery.js';
+import { commitMessage, pullRequestContent, runCommitMessage } from '../delivery.js';
 import type { PreparedRun } from '../working-copy.js';
 import { agentFields } from './agent-fixtures.js';
 
@@ -149,5 +149,32 @@ describe('pullRequestContent', () => {
 
       expect(body.startsWith('Refs #12\n\nNow it Refs #5.')).toBe(true);
     });
+  });
+});
+
+describe('runCommitMessage', () => {
+  const result: RunStepResult = {
+    outcome: 'done',
+    summary: 'Fixes #12 in the login.\n\nCloses #3.',
+  };
+
+  it('is the commit message as it always was for a Run without an Issue', () => {
+    expect(runCommitMessage(payload(), result)).toBe(commitMessage(result, 'Add pagination'));
+    expect(runCommitMessage(payload(), result)).toContain('Fixes #12');
+  });
+
+  it('has no closing word for a Run with an Issue, in the subject or the body', () => {
+    const message = runCommitMessage(payload(FROM_ISSUE), result);
+
+    expect(message).toBe('agent: Refs #12 in the login.\n\nRefs #12 in the login.\n\nRefs #3.');
+  });
+
+  it('neutralizes the Task that stands in for a missing summary', () => {
+    const message = runCommitMessage(payload({ ...FROM_ISSUE, task: 'Fix #12 now' }), {
+      outcome: 'done',
+      summary: '',
+    });
+
+    expect(message).toBe('agent: Refs #12 now');
   });
 });

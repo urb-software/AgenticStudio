@@ -271,7 +271,8 @@ model Run {
   /// their reachability: a list of { name, url, reachable }. [] for none.
   mcpServers                    Json                 @default("[]") @map("mcp_servers")
   /// The GitHub Issue the Task was taken from, as it was when chosen; all three or none, never
-  /// changed afterwards. The title is redacted text.
+  /// changed afterwards. The title is redacted text. The partial index `runs_issue_number_created_at_id_idx`
+  /// (issue_number, created_at DESC, id DESC WHERE issue_number IS NOT NULL) serves the list of one Issue's Runs; it lives only in the migration SQL.
   issueNumber                   Int?                 @map("issue_number")
   issueTitle                    String?              @map("issue_title") @db.VarChar(256)
   issueUrl                      String?              @map("issue_url") @db.VarChar(2048)
@@ -368,8 +369,6 @@ model Run {
   @@index([createdAt(sort: Desc), id(sort: Desc)], map: "runs_created_at_id_idx")
   /// Serves the newest-first list of a project's Runs.
   @@index([projectId, createdAt(sort: Desc), id(sort: Desc)], map: "runs_project_id_created_at_id_idx")
-  /// Serves the newest-first list narrowed to the Runs of one Issue.
-  @@index([issueNumber, createdAt(sort: Desc), id(sort: Desc)], map: "runs_issue_number_created_at_id_idx")
   /// Serves the claim (oldest queued first) and the lost-worker sweep.
   @@index([state, createdAt, id], map: "runs_state_created_at_id_idx")
   @@map("runs")

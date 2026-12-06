@@ -10,11 +10,11 @@ const REFERENCE =
 /** Markdown that may sit around the word and the colon, as in bold `Fixes:`. */
 const MARKS = /[*_`~]*/.source;
 /** What may separate the word from the reference: a colon, white space, or both. */
-const GAP = /:[*_`~]*\s*|\s+/.source;
+const GAP = /:?[*_`~]*\s*/.source;
 
 const CLOSING = new RegExp(
   // Not inside a longer word; a star or an underscore may come before it.
-  String.raw`(?<![\p{L}\p{N}])(${KEYWORD})(?=${MARKS}(?:${GAP})[\[<(]?(?:${REFERENCE}))`,
+  String.raw`(?<![\p{L}\p{N}])(${KEYWORD})(?=${MARKS}(?:${GAP})[\[<(]?${MARKS}(?:${REFERENCE}))`,
   'giu',
 );
 

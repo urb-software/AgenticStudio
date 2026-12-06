@@ -395,12 +395,7 @@ export const runResponseSchema = z
     issue: z
       .object({
         number: z.int().min(1).describe("The Issue's number in the Project's repository."),
-        title: z
-          .string()
-          .optional()
-          .describe(
-            "The Issue's title as it was when the Run started; redacted. Single-Run answers only: a list leaves it out.",
-          ),
+        title: z.string().describe("The Issue's title as it was when the Run started; redacted."),
         url: z.string().describe("The Issue's page on the Git host."),
       })
       .meta({ id: 'RunIssue' })
@@ -534,7 +529,22 @@ export const runResponseSchema = z
 
 export class RunResponseDto extends createZodDto(runResponseSchema) {}
 
-export const runListResponseSchema = z.array(runResponseSchema).meta({ id: 'RunList' });
+/** A row of a list has the Issue's number and link only; the title is for the Run's own page. */
+export const runListItemSchema = runResponseSchema
+  .extend({
+    issue: z
+      .object({
+        number: z.int().min(1).describe("The Issue's number in the Project's repository."),
+        url: z.string().describe("The Issue's page on the Git host."),
+      })
+      .meta({ id: 'RunListIssue' })
+      .nullable()
+      .optional()
+      .describe('The GitHub Issue the Task was taken from; null for a Run started without one.'),
+  })
+  .meta({ id: 'RunListItem' });
+
+export const runListResponseSchema = z.array(runListItemSchema).meta({ id: 'RunList' });
 
 export class RunListResponseDto extends createZodDto(runListResponseSchema) {}
 
@@ -1020,7 +1030,9 @@ function preparationResponse(status: Parameters<typeof toRunResponse>[0]['pullRe
   }
 }
 
-export function toRunListItem(run: Parameters<typeof toRunResponse>[0]): RunResponse {
+export function toRunListItem(
+  run: Parameters<typeof toRunResponse>[0],
+): z.infer<typeof runListItemSchema> {
   const {
     messages: _messages,
     question: _question,

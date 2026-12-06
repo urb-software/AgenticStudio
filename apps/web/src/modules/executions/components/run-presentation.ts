@@ -1,5 +1,5 @@
 import type { PillStatus } from '@/shared/components/status-pill';
-import type { RunOutput } from '../../../platform/api';
+import type { RunListItemOutput, RunOutput } from '../../../platform/api';
 
 export type RunState = RunOutput['state'];
 export type Provider = RunOutput['provider'];
@@ -166,7 +166,7 @@ const HOLDING: readonly RunState[] = ['preparing', 'running', 'waiting_for_opera
  * The held states and the limit of two mirror the API's concurrency rule (ADR 0002) for this
  * message only; the API alone decides when a Run starts.
  */
-export function queuedReason(run: RunOutput, projectRuns: readonly RunOutput[]): string {
+export function queuedReason(run: RunOutput, projectRuns: readonly RunListItemOutput[]): string {
   const projectBusy = projectRuns.some(
     (other) => other.id !== run.id && HOLDING.includes(other.state),
   );
