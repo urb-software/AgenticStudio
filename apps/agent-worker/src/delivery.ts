@@ -309,10 +309,7 @@ export class Deliveries implements DeliveryPort {
 
     const pushedCommit = await this.push(prepared, run, target.transport, token, signal);
 
-    // A pull request Studio opens refers to the Run's Issue; one that exists is never given the
-    // reference, only its words are made safe.
     const content = pullRequestContent(run, prepared, result);
-    const opening = pullRequestContent(run, prepared, result, { reference: true });
     // Only what the agent gave replaces the old text; a title alone keeps the description (whose
     // footer is Studio's).
     const update = result.pullRequest?.body.trim() ? content : { title: content.title };
@@ -347,7 +344,7 @@ export class Deliveries implements DeliveryPort {
             repo: target.repo,
             head: prepared.runBranch,
             base: run.integrationBranch,
-            ...opening,
+            ...content,
           },
           signal,
         );
@@ -657,17 +654,15 @@ function checkName(name: string): string {
 /**
  * The pull request's title and description: the agent's own, or a title from the Task and the
  * summary as description, a notice first when checks failed, and Studio's fixed footer last.
- * With an Issue, closing words become `Refs`; `reference` (a new pull request) adds `Refs #n`.
+ * With an Issue, the text starts with `Refs #n` and closing words become `Refs`.
  */
 export function pullRequestContent(
   run: RunPayload,
   prepared: PreparedRun,
   result: RunStepResult,
-  options: { reference?: boolean } = {},
 ): { title: string; body: string } {
   const safe = run.issue == null ? (text: string) => text : neutralizeClosingWords;
-  const reference =
-    run.issue != null && options.reference === true ? `Refs #${run.issue.number}\n\n` : '';
+  const reference = run.issue == null ? '' : `Refs #${run.issue.number}\n\n`;
   const title = cut(
     result.pullRequest?.title.trim() || firstLine(run.task) || `Agent run ${run.runId.slice(0, 8)}`,
     TITLE_MAX_LENGTH,

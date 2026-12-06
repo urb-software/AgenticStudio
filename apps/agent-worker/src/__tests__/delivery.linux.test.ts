@@ -897,7 +897,7 @@ describe.skipIf(process.platform !== 'linux')('Deliveries', () => {
       );
     });
 
-    it('adds no reference to a pull request that exists: a Follow-up only gets safe words', async () => {
+    it('keeps the reference first when a Follow-up replaces the description, with safe words', async () => {
       const run = payload(ISSUE);
       const prepared = await prepare(run);
       agentWrites(prepared, { 'pages.ts': 'x\n' }, 'Add pagination');
@@ -921,8 +921,9 @@ describe.skipIf(process.platform !== 'linux')('Deliveries', () => {
 
       expect(stub.created).toHaveLength(1);
       const body = String(stub.updated[0]?.body.body);
-      expect(body.startsWith('Pages of 20.\n\nRefs #12, Refs other/repo#3.')).toBe(true);
-      expect(body).not.toContain('Refs #12\n\nPages');
+      expect(body.startsWith('Refs #12\n\nPages of 20.\n\nRefs #12, Refs other/repo#3.')).toBe(
+        true,
+      );
     });
 
     it('does not touch a pull request that exists when the agent gave no new text', async () => {

@@ -42,7 +42,7 @@ describe('pullRequestContent', () => {
       ['no issue at all', {}],
       ['an issue of null', { issue: null }],
     ])('is as it always was with %s', (_name, extra) => {
-      const content = pullRequestContent(payload(extra), PREPARED, DONE, { reference: true });
+      const content = pullRequestContent(payload(extra), PREPARED, DONE);
 
       expect(content.title).toBe('Add pagination');
       expect(content.body).toBe(
@@ -65,7 +65,7 @@ describe('pullRequestContent', () => {
     it('leaves a closing word of the report alone: that behaviour is not this Story', () => {
       const result = { ...DONE, pullRequest: { title: 'T', body: 'Fixes #5 and closes #6.' } };
 
-      expect(pullRequestContent(payload(), PREPARED, result, { reference: true }).body).toMatch(
+      expect(pullRequestContent(payload(), PREPARED, result).body).toMatch(
         /^Fixes #5 and closes #6\./,
       );
     });
@@ -75,7 +75,7 @@ describe('pullRequestContent', () => {
     it('starts with the reference line and a blank line, then the description as before', () => {
       const plain = pullRequestContent(payload(), PREPARED, DONE).body;
 
-      const content = pullRequestContent(payload(FROM_ISSUE), PREPARED, DONE, { reference: true });
+      const content = pullRequestContent(payload(FROM_ISSUE), PREPARED, DONE);
 
       expect(content.body).toBe(`Refs #12\n\n${plain}`);
       expect(content.title).toBe('Add pagination');
@@ -84,9 +84,7 @@ describe('pullRequestContent', () => {
     it('puts the reference before the notice of failing checks', () => {
       const failing = { ...DONE, checks: [{ name: 'lint', result: 'failed' as const }] };
 
-      const { body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, failing, {
-        reference: true,
-      });
+      const { body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, failing);
 
       expect(body.startsWith('Refs #12\n\n> **Failing checks:**')).toBe(true);
     });
@@ -98,9 +96,7 @@ describe('pullRequestContent', () => {
         pullRequest: { title: 'Work on #77', body: 'Refs #55\n\nThis is for GH-66.' },
       };
 
-      const { title, body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, result, {
-        reference: true,
-      });
+      const { title, body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, result);
 
       expect(body.startsWith('Refs #12\n\nRefs #55\n\nThis is for GH-66.')).toBe(true);
       expect(title).toBe('Work on #77');
@@ -117,9 +113,7 @@ describe('pullRequestContent', () => {
         checks: [{ name: 'closes #15', result: 'failed' }],
       };
 
-      const { body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, result, {
-        reference: true,
-      });
+      const { body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, result);
 
       expect(body).not.toMatch(
         /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b[\s:*_`]*(?:#\d|GH-\d)/i,
@@ -132,31 +126,28 @@ describe('pullRequestContent', () => {
     it('neutralizes the summary too when it stands in for a description', () => {
       const result = { outcome: 'done' as const, summary: 'Closes #12 for good.' };
 
-      expect(
-        pullRequestContent(payload(FROM_ISSUE), PREPARED, result, { reference: true }).body,
-      ).toMatch(/^Refs #12\n\nRefs #12 for good\./);
+      expect(pullRequestContent(payload(FROM_ISSUE), PREPARED, result).body).toMatch(
+        /^Refs #12\n\nRefs #12 for good\./,
+      );
     });
 
     it('keeps the description within the limit of GitHub with the reference and the rewritten words', () => {
       const long = 'fix #1 '.repeat(20_000);
       const result = { ...DONE, pullRequest: { title: 'T', body: long } };
 
-      const { body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, result, {
-        reference: true,
-      });
+      const { body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, result);
 
       expect(body.length).toBeLessThanOrEqual(65_536);
       expect(body.startsWith('Refs #12\n\nRefs #1 Refs #1')).toBe(true);
       expect(body).toContain('_Delivered by AI Agent Studio._');
     });
 
-    it('adds no reference to the text of an existing pull request, but still neutralizes it', () => {
+    it('keeps the reference first when the text replaces that of an existing pull request', () => {
       const result = { ...DONE, pullRequest: { title: 'T', body: 'Now it fixes #5.' } };
 
       const { body } = pullRequestContent(payload(FROM_ISSUE), PREPARED, result);
 
-      expect(body.startsWith('Now it Refs #5.')).toBe(true);
-      expect(body).not.toContain('Refs #12');
+      expect(body.startsWith('Refs #12\n\nNow it Refs #5.')).toBe(true);
     });
   });
 });
