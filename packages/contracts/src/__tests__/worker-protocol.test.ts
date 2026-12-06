@@ -2287,6 +2287,24 @@ describe('Issue lookups of a Project', () => {
       expect(withComments([{ ...comment, extra: 1 }])).toBe(false);
     });
 
+    it('reads an answer of an older worker, without the comments fields, as none', () => {
+      const older: Record<string, unknown> = { ...issue };
+      delete older.comments;
+      delete older.commentsCut;
+
+      const parsed = issueResultSchema.parse(older);
+
+      expect(parsed.comments).toEqual([]);
+      expect(parsed.commentsCut).toBe(false);
+      const answer = lookupResultRequestSchema.parse({
+        workerId: WORKER,
+        ok: true,
+        kind: 'issue',
+        result: older,
+      });
+      expect(answer).toMatchObject({ result: { comments: [], commentsCut: false } });
+    });
+
     it('says when comments were left out and why a read failed, closed', () => {
       expect(withComments([], { commentsCut: true })).toBe(true);
       expect(withComments([], { commentsFailed: { reason: 'GitHub answered 403.' } })).toBe(true);

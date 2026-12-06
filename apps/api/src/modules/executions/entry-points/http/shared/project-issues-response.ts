@@ -55,7 +55,10 @@ export const projectIssueResponseSchema = z
         comments: z
           .array(
             z.strictObject({
-              id: z.string().describe("The comment's id on the Git host, as digits."),
+              id: z
+                .string()
+                .regex(/^[0-9]{1,20}$/)
+                .describe("The comment's id on the Git host, as digits."),
               author: z
                 .string()
                 .max(ISSUE_COMMENT_AUTHOR_MAX_LENGTH)

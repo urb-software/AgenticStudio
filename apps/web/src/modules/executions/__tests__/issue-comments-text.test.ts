@@ -89,7 +89,7 @@ describe('adding comments to the Task', () => {
       `Fix it\n\nText.\n\n${ISSUE_COMMENTS_INTRODUCTION}\n\n${commentBlock(comment('1'))}`,
     );
     expect(second.task).toBe(`${first.task}\n\n${commentBlock(comment('2'))}`);
-    expect([...second.added.keys()]).toEqual(['1', '2']);
+    expect([...second.added.blocks.keys()]).toEqual(['1', '2']);
     expect(second.task.split(ISSUE_COMMENTS_INTRODUCTION)).toHaveLength(2);
   });
 
@@ -114,7 +114,7 @@ describe('taking comments out of the Task', () => {
     const removed = removeComment(first.task, first.added, '1');
 
     expect(removed).toMatchObject({ task: 'Fix it\n\nText.', removed: true });
-    expect(removed.added.size).toBe(0);
+    expect(removed.added.blocks.size).toBe(0);
   });
 
   it('keeps the sentence while another block is in the Task, and removes the right block', () => {
@@ -126,7 +126,7 @@ describe('taking comments out of the Task', () => {
     expect(removed.task).toBe(
       `Fix it\n\n${ISSUE_COMMENTS_INTRODUCTION}\n\n${commentBlock(comment('2'))}`,
     );
-    expect([...removed.added.keys()]).toEqual(['2']);
+    expect([...removed.added.blocks.keys()]).toEqual(['2']);
   });
 
   it('keeps what the operator wrote before and after the block', () => {
@@ -145,7 +145,32 @@ describe('taking comments out of the Task', () => {
 
     expect(removed.removed).toBe(false);
     expect(removed.task).toBe(edited);
-    expect(removed.added.size).toBe(0);
+    expect(removed.added.blocks.size).toBe(0);
+  });
+
+  it('keeps the sentence while an edited block of Studio stays in the Task', () => {
+    const one = addComment('Fix it', NO_COMMENTS, comment('1'));
+    const two = addComment(one.task, one.added, comment('2'));
+    const edited = two.task.replace('Comment 1', 'Comment 1 changed');
+
+    const first = removeComment(edited, two.added, '1');
+    const last = removeComment(first.task, first.added, '2');
+
+    expect(first.removed).toBe(false);
+    expect(last.removed).toBe(true);
+    expect(last.task).toContain(ISSUE_COMMENTS_INTRODUCTION);
+    expect(last.task).toContain('Comment 1 changed');
+    expect(last.task).not.toContain('Comment 2');
+  });
+
+  it('never removes the sentence when it is part of the Issue text', () => {
+    const issueText = `Fix it\n\nSome words.\n\n${ISSUE_COMMENTS_INTRODUCTION}\n\nMore Issue text.`;
+    const one = addComment(issueText, NO_COMMENTS, comment('1'));
+
+    const removed = removeComment(one.task, one.added, '1');
+
+    expect(one.task.split(ISSUE_COMMENTS_INTRODUCTION)).toHaveLength(2);
+    expect(removed.task).toBe(issueText);
   });
 
   it('does nothing for a comment that was never added', () => {

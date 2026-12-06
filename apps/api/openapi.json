@@ -8747,6 +8747,7 @@
                       "properties": {
                         "id": {
                           "type": "string",
+                          "pattern": "^[0-9]{1,20}$",
                           "description": "The comment's id on the Git host, as digits."
                         },
                         "author": {

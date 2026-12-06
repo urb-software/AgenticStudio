@@ -324,7 +324,7 @@ export function NewRunDialog({
       setValue('task', next.task, { shouldValidate: true });
     } else {
       setCommentNotice(
-        `The part of the Task for the comment by ${comment.author} was edited, so it could not be removed automatically: remove it from the Task yourself.`,
+        `The part of the Task for the comment by ${comment.author} was edited, so it could not be removed automatically: remove it from the Task yourself. The comment no longer counts in the Run's record, although its text stays in the Task.`,
       );
     }
   }
@@ -369,7 +369,7 @@ export function NewRunDialog({
     let runId: string;
     try {
       runId = (
-        await startRun.mutateAsync(toRequest(values, chosenIssue, [...addedComments.keys()]))
+        await startRun.mutateAsync(toRequest(values, chosenIssue, [...addedComments.blocks.keys()]))
       ).id;
     } catch (cause) {
       inFlight.current = false;
@@ -476,7 +476,7 @@ export function NewRunDialog({
                     comments={chosenIssue.comments}
                     commentsCut={chosenIssue.commentsCut}
                     commentsFailed={chosenIssue.commentsFailed}
-                    ticked={new Set(addedComments.keys())}
+                    ticked={new Set(addedComments.blocks.keys())}
                     fits={(comment) => fitsTask(task, addedComments, comment)}
                     disabled={submitting}
                     onToggle={toggleComment}

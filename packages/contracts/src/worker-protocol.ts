@@ -1733,8 +1733,9 @@ export const issueResultSchema = z
     body: z.string().max(TASK_MAX_LENGTH),
     bodyCut: z.boolean(),
     url: webUrlSchema,
-    comments: z.array(issueCommentSchema).max(ISSUE_COMMENTS_MAX),
-    commentsCut: z.boolean(),
+    // An answer from a worker that does not read comments yet has neither field.
+    comments: z.array(issueCommentSchema).max(ISSUE_COMMENTS_MAX).default([]),
+    commentsCut: z.boolean().default(false),
     commentsFailed: z
       .strictObject({ reason: z.string().min(1).max(ISSUE_COMMENTS_FAILED_REASON_MAX_LENGTH) })
       .optional(),

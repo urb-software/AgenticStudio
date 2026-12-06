@@ -149,6 +149,12 @@ describe('New run dialog: the comments of the Issue', () => {
     expect(
       (await within(commentsPanel()).findByText(/could not be removed automatically/)).textContent,
     ).toContain('octo');
+    expect(commentsPanel().textContent).toContain("no longer counts in the Run's record");
+    expect(
+      within(commentsPanel()).getByRole('checkbox', {
+        name: 'Add the comment by octo of 2026-12-01',
+      }),
+    ).toBeTruthy();
   });
 
   it('starts the Run with the ids of the ticked comments, and the Task as it stands', async () => {
