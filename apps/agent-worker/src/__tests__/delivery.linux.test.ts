@@ -848,6 +848,109 @@ describe.skipIf(process.platform !== 'linux')('Deliveries', () => {
     expect(String(stub.created[0]?.body.body)).toContain('- Checks: none reported');
   });
 
+  describe('the Issue of the Run in its pull request', () => {
+    const ISSUE = { issue: { number: 12 } };
+    const SAYS_CLOSES: RunStepResult = {
+      ...DONE,
+      pullRequest: {
+        title: 'Add pagination',
+        body: 'Pages of 20.\n\nFixes #12, closes other/repo#3.',
+      },
+    };
+
+    it('starts the description of the pull request it opens with the reference', async () => {
+      const run = payload(ISSUE);
+      const prepared = await prepare(run);
+      agentWrites(prepared, { 'pages.ts': 'x\n' }, 'Add pagination');
+
+      await finish(run, prepared, SAYS_CLOSES);
+
+      const body = String(stub.created[0]?.body.body);
+      expect(body.startsWith('Refs #12\n\nPages of 20.\n\nRefs #12, Refs other/repo#3.')).toBe(
+        true,
+      );
+      expect(stub.created[0]?.body.title).toBe('Add pagination');
+    });
+
+    it('does the same for the last Phase of a Workflow Run', async () => {
+      const run = payload({
+        ...ISSUE,
+        phase: { position: 1, itemId: 'build', count: 2, final: true },
+      });
+      const prepared = await prepare(run);
+      agentWrites(prepared, { 'pages.ts': 'x\n' }, 'Add pagination');
+
+      await finish(run, prepared, SAYS_CLOSES);
+
+      expect(String(stub.created[0]?.body.body).startsWith('Refs #12\n\nPages of 20.')).toBe(true);
+    });
+
+    it('leaves the description of a Run without an Issue as it was', async () => {
+      const run = payload();
+      const prepared = await prepare(run);
+      agentWrites(prepared, { 'pages.ts': 'x\n' }, 'Add pagination');
+
+      await finish(run, prepared, SAYS_CLOSES);
+
+      expect(String(stub.created[0]?.body.body)).toMatch(
+        /^Pages of 20\.\n\nFixes #12, closes other\/repo#3\.\n\n---/,
+      );
+    });
+
+    it('adds no reference to a pull request that exists: a Follow-up only gets safe words', async () => {
+      const run = payload(ISSUE);
+      const prepared = await prepare(run);
+      agentWrites(prepared, { 'pages.ts': 'x\n' }, 'Add pagination');
+      await finish(run, prepared);
+      const followUp: RunPayload = {
+        ...run,
+        kind: 'resume',
+        runBranch: prepared.runBranch,
+        sessionRef: 'session-1',
+        answer: 'Also handle the empty list.',
+        resumeReason: 'follow_up',
+        followUpNumber: 1,
+        nextSeq: 10,
+        completedSteps: 1,
+        stepsBeforePart: 1,
+        pullRequestNumber: 1,
+      };
+      agentWrites(prepared, { 'empty.ts': 'y\n' }, 'Handle the empty list');
+
+      await finish(followUp, prepared, SAYS_CLOSES);
+
+      expect(stub.created).toHaveLength(1);
+      const body = String(stub.updated[0]?.body.body);
+      expect(body.startsWith('Pages of 20.\n\nRefs #12, Refs other/repo#3.')).toBe(true);
+      expect(body).not.toContain('Refs #12\n\nPages');
+    });
+
+    it('does not touch a pull request that exists when the agent gave no new text', async () => {
+      const run = payload(ISSUE);
+      const prepared = await prepare(run);
+      agentWrites(prepared, { 'pages.ts': 'x\n' }, 'Add pagination');
+      await finish(run, prepared);
+      const followUp: RunPayload = {
+        ...run,
+        kind: 'resume',
+        runBranch: prepared.runBranch,
+        sessionRef: 'session-1',
+        answer: 'More.',
+        resumeReason: 'follow_up',
+        followUpNumber: 1,
+        nextSeq: 10,
+        completedSteps: 1,
+        stepsBeforePart: 1,
+        pullRequestNumber: 1,
+      };
+      agentWrites(prepared, { 'empty.ts': 'y\n' }, 'Handle the empty list');
+
+      await finish(followUp, prepared, { outcome: 'done', summary: 'Done.' });
+
+      expect(stub.updated).toEqual([]);
+    });
+  });
+
   it('passes the token to an HTTPS push only through its environment, never argv, config or log', async () => {
     const run = payload();
     const prepared = await prepare(run);

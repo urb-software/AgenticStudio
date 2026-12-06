@@ -24,6 +24,7 @@ import {
   PullRequestFailedError,
 } from './github.js';
 import { printable } from './agent-definition/bring-up-to-date.js';
+import { neutralizeClosingWords } from './closing-words.js';
 import { isRunBranchOf } from './run-branch.js';
 import { composeProjectName, runDirectories } from './run-layout.js';
 import { studioPathspecs } from './studio-paths.js';
@@ -308,7 +309,10 @@ export class Deliveries implements DeliveryPort {
 
     const pushedCommit = await this.push(prepared, run, target.transport, token, signal);
 
+    // A pull request Studio opens refers to the Run's Issue; one that exists is never given the
+    // reference, only its words are made safe.
     const content = pullRequestContent(run, prepared, result);
+    const opening = pullRequestContent(run, prepared, result, { reference: true });
     // Only what the agent gave replaces the old text; a title alone keeps the description (whose
     // footer is Studio's).
     const update = result.pullRequest?.body.trim() ? content : { title: content.title };
@@ -343,7 +347,7 @@ export class Deliveries implements DeliveryPort {
             repo: target.repo,
             head: prepared.runBranch,
             base: run.integrationBranch,
-            ...content,
+            ...opening,
           },
           signal,
         );
@@ -653,12 +657,19 @@ function checkName(name: string): string {
 /**
  * The pull request's title and description: the agent's own, or a title from the Task and the
  * summary as description, a notice first when checks failed, and Studio's fixed footer last.
+ * A Run with an Issue never has a word that closes it: every closing word before an Issue
+ * reference becomes `Refs`, and with `reference` (a pull request Studio opens) the description
+ * starts with `Refs #n`, the number of Studio's record of the Run.
  */
 export function pullRequestContent(
   run: RunPayload,
   prepared: PreparedRun,
   result: RunStepResult,
+  options: { reference?: boolean } = {},
 ): { title: string; body: string } {
+  const safe = run.issue == null ? (text: string) => text : neutralizeClosingWords;
+  const reference =
+    run.issue != null && options.reference === true ? `Refs #${run.issue.number}\n\n` : '';
   const title = cut(
     result.pullRequest?.title.trim() || firstLine(run.task) || `Agent run ${run.runId.slice(0, 8)}`,
     TITLE_MAX_LENGTH,
@@ -667,11 +678,13 @@ export function pullRequestContent(
   const failing = checks.filter((check) => check.result === 'failed');
   const notice =
     failing.length > 0
-      ? `> **Failing checks:** the agent reported that ${failing.length === 1 ? 'this check' : 'these checks'} failed: ` +
-        `${failing
-          .slice(0, FOOTER_CHECKS_MAX)
-          .map((check) => checkName(check.name))
-          .join(', ')}.\n\n`
+      ? safe(
+          `> **Failing checks:** the agent reported that ${failing.length === 1 ? 'this check' : 'these checks'} failed: ` +
+            `${failing
+              .slice(0, FOOTER_CHECKS_MAX)
+              .map((check) => checkName(check.name))
+              .join(', ')}.\n\n`,
+        )
       : '';
   const listed = checks
     .slice(0, FOOTER_CHECKS_MAX)
@@ -679,21 +692,25 @@ export function pullRequestContent(
   if (checks.length > FOOTER_CHECKS_MAX) {
     listed.push(`  - and ${checks.length - FOOTER_CHECKS_MAX} more`);
   }
-  const footer = [
-    '',
-    '---',
-    '',
-    '_Delivered by AI Agent Studio._',
-    '',
-    `- Run: \`${run.runId}\``,
-    `- Provider: ${PROVIDER_NAMES[run.provider]}`,
-    `- Start commit: \`${prepared.startCommit}\``,
-    checks.length > 0 ? '- Checks, as the agent reported them:' : '- Checks: none reported',
-    ...listed,
-  ].join('\n');
-  const room = BODY_MAX_LENGTH - notice.length - footer.length - 1;
+  const footer = safe(
+    [
+      '',
+      '---',
+      '',
+      '_Delivered by AI Agent Studio._',
+      '',
+      `- Run: \`${run.runId}\``,
+      `- Provider: ${PROVIDER_NAMES[run.provider]}`,
+      `- Start commit: \`${prepared.startCommit}\``,
+      checks.length > 0 ? '- Checks, as the agent reported them:' : '- Checks: none reported',
+      ...listed,
+    ].join('\n'),
+  );
+  const room = BODY_MAX_LENGTH - reference.length - notice.length - footer.length - 1;
   // An empty description from the agent falls back to the summary, like a missing one.
-  const description = result.pullRequest?.body.trim() ? result.pullRequest.body : result.summary;
+  const description = safe(
+    result.pullRequest?.body.trim() ? result.pullRequest.body : result.summary,
+  );
   const shortened = description.length > room ? `${cut(description, room - 2)}\n…` : description;
-  return { title, body: `${notice}${shortened.trimEnd()}\n${footer}` };
+  return { title, body: `${reference}${notice}${shortened.trimEnd()}\n${footer}` };
 }

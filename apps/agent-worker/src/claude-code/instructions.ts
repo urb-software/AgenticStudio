@@ -5,11 +5,13 @@ import {
   cutNotice,
   foundLabel,
   hasReview,
+  reportText,
   reviewParts,
   shareRoom,
   untrustedSentence,
   type ReviewAsked,
 } from '../hand-over-text.js';
+import { issueTaskOrigin } from '../issue-task-message.js';
 
 /**
  * The instructions file of a Claude Code step: the base rules, the Run agent's instructions, then
@@ -25,6 +27,8 @@ export type InstructionsSource = Pick<RunPayload, 'baseRules'> & {
   /** The Phase of a Workflow Run and the Task, for its own instructions and the hand-over. */
   phase?: RunPayload['phase'];
   task?: string;
+  /** Set when the Task was taken from a GitHub Issue: the Task is then marked and indented. */
+  issue?: { number: number } | null;
   /** The Run's base commit, which a review Phase is told to compare the working copy with. */
   startCommit?: string;
   agentFolder?: string | null;
@@ -198,7 +202,7 @@ export function handOverSection(
   task: string,
   marker: string,
   notices: string[],
-  options: { findingsInBlock?: boolean } = {},
+  options: { findingsInBlock?: boolean; issueNumber?: number } = {},
 ): string {
   const previous = phase?.previous;
   const comment = phase?.checkpointComment;
@@ -218,7 +222,10 @@ export function handOverSection(
   const note = `\n[... cut: the hand-over reached Studio's limit of ${limit / 1024} KiB]`;
   const parts = 1 + [previous, comment].filter((part) => part !== undefined).length;
   // The Task keeps at most half of the room, so the Phase's own report always has some.
-  const taskPart = cutToBytes(task.trimEnd(), limit / 2);
+  const taskPart = cutToBytes(
+    options.issueNumber === undefined ? task.trimEnd() : reportText(task),
+    limit / 2,
+  );
   const roomAll = Math.max(limit - bytesOf(taskPart.text) - bytesOf(note) * parts, 0);
   // What the review said shares the room with the others, and keeps at most half when they are
   // there; the others share what is left as before. Its parts keep a note of their own.
@@ -270,6 +277,7 @@ export function handOverSection(
     `Workflow that works on one Task, one agent after another, in the same working copy. ` +
     before +
     untrustedSentence(what, marker) +
+    (options.issueNumber === undefined ? '' : `\n\n${issueTaskOrigin(options.issueNumber)}`) +
     `\n\n===== BEGIN ${marker} hand-over (untrusted) =====\n`;
   const report =
     summaryPart === undefined
@@ -320,9 +328,13 @@ export function reviewSection(
   startCommit: string,
   marker: string,
   notices: string[],
+  issueNumber?: number,
 ): string {
   if (phase?.kind !== 'review') return '';
-  const taskPart = cutToBytes(task.trimEnd(), REVIEW_TASK_MAX_BYTES);
+  const taskPart = cutToBytes(
+    issueNumber === undefined ? task.trimEnd() : reportText(task),
+    REVIEW_TASK_MAX_BYTES,
+  );
   if (taskPart.cut) notices.push(`The Task in the review instructions was cut at 4 KiB.`);
   const named = /^[0-9a-f]{7,64}$/.test(startCommit);
   const base = named ? startCommit : 'HEAD';
@@ -334,6 +346,7 @@ export function reviewSection(
     'not push. Studio restores the working copy after your Phase, so anything you change is lost ' +
     'and counts for nothing.\n\n' +
     `The Task the change was made for. ${untrustedSentence('the Task', marker)}\n\n` +
+    (issueNumber === undefined ? '' : `${issueTaskOrigin(issueNumber)}\n\n`) +
     `===== BEGIN ${marker} review task (untrusted) =====\n` +
     `${taskPart.text}${taskPart.cut ? '\n[... cut]' : ''}\n` +
     `===== END ${marker} review task =====\n\n` +
@@ -460,8 +473,18 @@ export async function buildInstructions(
   // A Workflow Run's Phase sections follow the skills and are never the part that is cut.
   const phaseText =
     phaseInstructionsSection(run.phase, marker) +
-    handOverSection(run.phase, run.task ?? '', marker, notices, options) +
-    reviewSection(run.phase, run.task ?? '', run.startCommit ?? '', marker, notices);
+    handOverSection(run.phase, run.task ?? '', marker, notices, {
+      ...options,
+      ...(run.issue == null ? {} : { issueNumber: run.issue.number }),
+    }) +
+    reviewSection(
+      run.phase,
+      run.task ?? '',
+      run.startCommit ?? '',
+      marker,
+      notices,
+      run.issue?.number,
+    );
   let agentOwn = agentSection(run.agent.instructions, marker, folder);
   if (bytes(base) + bytes(agentOwn) + bytes(skills) + bytes(phaseText) > limit) {
     const overhead = bytes(agentSection('x', marker, folder)) - 1;
