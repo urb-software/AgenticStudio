@@ -3,18 +3,20 @@
  * follows it: close, fix or resolve in any of their forms.
  */
 const KEYWORD = /clos(?:e[sd]?)|fix(?:e[sd]?)?|resolv(?:e[sd]?)/.source;
-/** What names an Issue: `#n`, `owner/repo#n`, `GH-n` or a link to an Issue or pull request of GitHub. */
-const REFERENCE =
-  /#\d+|[A-Za-z0-9][\w.-]*\/[\w.-]+#\d+|GH-\d+|https?:\/\/github\.com\/[^\s/]+\/[^\s/]+\/(?:issues|pull)\/\d+/
-    .source;
-/** Markdown that may sit around the word and the colon, as in bold `Fixes:`. */
+/** A reference that cannot be mistaken for a path: `#n`, `GH-n` or a link to an Issue or pull request. */
+const SHORT = /#\d+|GH-\d+|https?:\/\/github\.com\/[^\s/]+\/[^\s/]+\/(?:issues|pull)\/\d+/.source;
+/** `owner/repo#n`, which needs a colon or white space after the word (`fixtures/data#3` is a path). */
+const QUALIFIED = /[A-Za-z0-9][\w.-]*\/[\w.-]+#\d+/.source;
+/** Markdown that may sit around the word, the colon and the reference. */
 const MARKS = /[*_`~]*/.source;
-/** What may separate the word from the reference: a colon, white space, or both. */
-const GAP = /:?[*_`~]*\s*/.source;
+/** What separates the word from the reference when it is not glued to it: a colon, white space, or both. */
+const GAP = /(?::[*_`~]*\s*|\s+)/.source;
+const OPEN = /[[<(]?/.source;
 
 const CLOSING = new RegExp(
-  // Not inside a longer word; a star or an underscore may come before it.
-  String.raw`(?<![\p{L}\p{N}])(${KEYWORD})(?=${MARKS}(?:${GAP})[\[<(]?${MARKS}(?:${REFERENCE}))`,
+  // Not inside a longer word, before or after; a star or an underscore may come before it.
+  String.raw`(?<![\p{L}\p{N}])(${KEYWORD})(?![\p{L}\p{N}])` +
+    String.raw`(?=${MARKS}(?:${GAP}${OPEN}${MARKS}(?:${SHORT}|${QUALIFIED})|${OPEN}${MARKS}(?:${SHORT})))`,
   'giu',
 );
 
