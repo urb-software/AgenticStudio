@@ -30,8 +30,17 @@ import {
 } from '../../api/runs-queries';
 import { PROVIDER_LABEL } from '../../components/run-presentation';
 import { isGitHubRepositoryUrl } from '../../components/github-links';
+import {
+  addComment,
+  type AddedComments,
+  fitsTask,
+  type IssueCommentOutput,
+  NO_COMMENTS,
+  removeComment,
+} from '../../components/issue-comments-text';
 import { startRefusalOf } from '../../components/start-refusal';
 import { type ChosenIssue, IssueChooser } from './issue-chooser';
+import { IssueComments } from './issue-comments';
 
 type Provider = keyof typeof PROVIDER_LABEL;
 
@@ -59,13 +68,25 @@ const WORKFLOW_PREFIX = 'workflow:';
 
 /**
  * The request the choice stands for: an agent or a Workflow, never both; with the number of the
- * Issue the Task was taken from, when there is one (Studio records the rest itself).
+ * Issue the Task was taken from, when there is one, and the ids of the comments added to the Task
+ * (Studio records the rest itself).
  */
-function toRequest(values: Values, issue: ChosenIssue | null = null): StartRunRequest {
+function toRequest(
+  values: Values,
+  issue: ChosenIssue | null = null,
+  commentIds: readonly string[] = [],
+): StartRunRequest {
   const choice = values.agent.startsWith(WORKFLOW_PREFIX)
     ? { task: values.task, workflow: values.agent.slice(WORKFLOW_PREFIX.length) }
     : { task: values.task, agent: values.agent };
-  return issue === null ? choice : { ...choice, issue: { number: issue.number } };
+  if (issue === null) return choice;
+  return {
+    ...choice,
+    issue: {
+      number: issue.number,
+      ...(commentIds.length === 0 ? {} : { commentIds: [...commentIds] }),
+    },
+  };
 }
 
 /**
@@ -90,7 +111,9 @@ const FIELDS: readonly Field[] = ['task', 'agent'];
 /** The API's refusal of the Issue (422 on `issue`), shown beside the Issue the Task came from. */
 function issueErrorOf(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.status !== 422) return undefined;
-  return error.problem?.errors?.find((fieldError) => fieldError.path === 'issue')?.message;
+  return error.problem?.errors?.find(
+    (fieldError) => fieldError.path === 'issue' || fieldError.path.startsWith('issue.'),
+  )?.message;
 }
 
 /** Server field errors (422 `errors[]`) that this form can show next to a field. */
@@ -151,6 +174,9 @@ export function NewRunDialog({
   const [chooserOpen, setChooserOpen] = useState(false);
   const [chosenIssue, setChosenIssue] = useState<ChosenIssue | null>(null);
   const [issueError, setIssueError] = useState<string | null>(null);
+  // The comments of the Issue added to the Task, each with the block it was added as.
+  const [addedComments, setAddedComments] = useState<AddedComments>(NO_COMMENTS);
+  const [commentNotice, setCommentNotice] = useState<string | undefined>();
   const checking =
     (agents.isPending && !agents.isError) ||
     (availability.isPending && !availability.isError) ||
@@ -197,6 +223,7 @@ export function NewRunDialog({
   // The chosen agent is kept while it can start a Run, else the one offered first, else the
   // first that can. Worked out while rendering; the effect only copies it into the form.
   const formAgent = useWatch({ control, name: 'agent' }) ?? '';
+  const task = useWatch({ control, name: 'task' }) ?? '';
   const chosenName = useMemo(() => {
     if (!open || checking || !agents.data) return formAgent;
     const list = agents.data.agents;
@@ -269,6 +296,8 @@ export function NewRunDialog({
     (issue: ChosenIssue) => {
       setValue('task', issue.text, { shouldValidate: true });
       setChosenIssue(issue);
+      setAddedComments(NO_COMMENTS);
+      setCommentNotice(undefined);
       setIssueError(null);
       setChooserOpen(false);
       document.getElementById(TASK_ID)?.focus();
@@ -277,6 +306,28 @@ export function NewRunDialog({
   );
 
   const submitting = isSubmitting || startRun.isPending;
+
+  // Ticking a comment appends its block to the Task as it is now; unticking takes it out again
+  // when it is still there unchanged.
+  function toggleComment(comment: IssueCommentOutput, checked: boolean) {
+    const task = getValues('task');
+    setCommentNotice(undefined);
+    if (checked) {
+      const next = addComment(task, addedComments, comment);
+      setValue('task', next.task, { shouldValidate: true });
+      setAddedComments(next.added);
+      return;
+    }
+    const next = removeComment(task, addedComments, comment.id);
+    setAddedComments(next.added);
+    if (next.removed) {
+      setValue('task', next.task, { shouldValidate: true });
+    } else {
+      setCommentNotice(
+        `The part of the Task for the comment by ${comment.author} was edited, so it could not be removed automatically: remove it from the Task yourself. The comment no longer counts in the Run's record, although its text stays in the Task.`,
+      );
+    }
+  }
   // The select is disabled while submitting, so a server error for it takes focus afterwards.
   const agentError = errors.agent?.message;
   useEffect(() => {
@@ -290,6 +341,8 @@ export function NewRunDialog({
     setPicked(false);
     setChooserOpen(false);
     setChosenIssue(null);
+    setAddedComments(NO_COMMENTS);
+    setCommentNotice(undefined);
     setIssueError(null);
     startRun.reset();
     onOpenChange(false);
@@ -315,7 +368,9 @@ export function NewRunDialog({
   async function onSubmit(values: Values) {
     let runId: string;
     try {
-      runId = (await startRun.mutateAsync(toRequest(values, chosenIssue))).id;
+      runId = (
+        await startRun.mutateAsync(toRequest(values, chosenIssue, [...addedComments.blocks.keys()]))
+      ).id;
     } catch (cause) {
       inFlight.current = false;
       setIssueError(issueErrorOf(cause) ?? null);
@@ -407,12 +462,26 @@ export function NewRunDialog({
                       disabled={submitting}
                       onClick={() => {
                         setChosenIssue(null);
+                        setAddedComments(NO_COMMENTS);
+                        setCommentNotice(undefined);
                         setIssueError(null);
                       }}
                     >
                       Don&apos;t link the Issue
                     </Button>
                   </div>
+                ) : null}
+                {chosenIssue ? (
+                  <IssueComments
+                    comments={chosenIssue.comments}
+                    commentsCut={chosenIssue.commentsCut}
+                    commentsFailed={chosenIssue.commentsFailed}
+                    ticked={new Set(addedComments.blocks.keys())}
+                    fits={(comment) => fitsTask(task, addedComments, comment)}
+                    disabled={submitting}
+                    onToggle={toggleComment}
+                    notice={commentNotice}
+                  />
                 ) : null}
                 {issueError ? (
                   <p

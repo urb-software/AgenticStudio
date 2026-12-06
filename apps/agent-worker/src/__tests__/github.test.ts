@@ -806,6 +806,72 @@ describe('GitHubPullRequests', () => {
       expect(stub.requests.map((request) => request.method)).toEqual(['GET', 'GET']);
     });
 
+    describe('the comments of an Issue', () => {
+      const entry = (id: number) => ({
+        id,
+        user: { login: 'octocat' },
+        body: 'x',
+        created_at: '2026-12-01T10:00:00Z',
+      });
+
+      it('lists them from the Issue own path, oldest first, with GET only', async () => {
+        stub.issueComments.push(entry(1), { ...entry(2), user: null, body: null });
+
+        const { items, more } = await client().issueComments(repository, 7, signal());
+
+        expect(items).toEqual([
+          { id: 1, author: 'octocat', body: 'x', createdAt: '2026-12-01T10:00:00Z' },
+          { id: 2, author: 'ghost', body: '', createdAt: '2026-12-01T10:00:00Z' },
+        ]);
+        expect(more).toBe(false);
+        expect(stub.requests.at(-1)).toMatchObject({
+          method: 'GET',
+          path: '/repos/acme/shop/issues/7/comments',
+          authorization: `Bearer ${token}`,
+        });
+        expect(stub.requests.every((request) => request.method === 'GET')).toBe(true);
+      });
+
+      it('reads the newest ten pages of a longer listing and says older ones were left out', async () => {
+        stub.issueComments.push(...Array.from({ length: 1001 }, (_, index) => entry(index + 1)));
+
+        const { items, more } = await client().issueComments(repository, 7, signal());
+
+        expect(items).toHaveLength(901);
+        expect(items[0]?.id).toBe(101);
+        expect(items.at(-1)?.id).toBe(1001);
+        expect(more).toBe(true);
+        expect(stub.requests.every((request) => request.method === 'GET')).toBe(true);
+      });
+
+      it('says what a refusal means in the words of the Issues, without a token', async () => {
+        stub.refuseNextRead = { status: 403 };
+
+        const refused = await client()
+          .issueComments(repository, 7, signal())
+          .catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(PullRequestFailedError);
+        expect((refused as Error).message).toMatch(
+          /Reading the Issues failed: GitHub answered 403/,
+        );
+        expect((refused as Error).message).not.toContain(token);
+      });
+
+      it('refuses an answer that is not a list of comments', async () => {
+        const fake = new GitHubPullRequests({
+          apiUrl: stub.url,
+          token,
+          fetch: (async () =>
+            new Response(JSON.stringify({ not: 'a list' }), { status: 200 })) as typeof fetch,
+        });
+
+        await expect(fake.issueComments(repository, 7, signal())).rejects.toBeInstanceOf(
+          PullRequestFailedError,
+        );
+      });
+    });
+
     it('says what a refusal means without a token or a body, and how long to wait for a rate limit', async () => {
       stub.refuseNextRead = { status: 403 };
       const forbidden = await client()

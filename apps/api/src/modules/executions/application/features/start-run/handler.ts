@@ -17,7 +17,7 @@ import {
   PROJECT_LOOKUP_REPOSITORY,
   type ProjectLookupRepository,
 } from '../../../domain/repositories/project-lookup-repository.js';
-import type { RunIssueData } from '../../../domain/value-objects/run-issue.js';
+import { RunIssue, type RunIssueData } from '../../../domain/value-objects/run-issue.js';
 import { type Provider } from '../../../domain/value-objects/provider.js';
 import { WORKFLOW_PLANS, type WorkflowPlans } from '../../../contracts/index.js';
 import {
@@ -25,6 +25,7 @@ import {
   AgentNotUsableError,
   AgentUnknownError,
   DefinitionsProjectRunError,
+  IssueCommentsNotChosenError,
   IssueNotChosenError,
   RepositoryNotReadyError,
   RunProjectNotFoundError,
@@ -57,8 +58,11 @@ export interface StartRunInput {
   /** With an `agent`, the Provider the agent must belong to. */
   provider?: Provider;
   task: string;
-  /** The GitHub Issue the Task was taken from: its number only, the rest is Studio's own record. */
-  issue?: { number: number };
+  /**
+   * The GitHub Issue the Task was taken from: its number, and the ids of the comments the operator
+   * added to the Task. The rest is Studio's own record, from what a worker read.
+   */
+  issue?: { number: number; commentIds?: readonly string[] };
 }
 
 export interface StartRunResult {
@@ -247,8 +251,24 @@ export class StartRunHandler {
     ) {
       throw new IssueNotChosenError();
     }
-    const { number, title, url } = read.result.issue;
-    return { number, title, url };
+    const { number, title, url, comments } = read.result.issue;
+    const chosen = StartRunHandler.chosen(comments, input.issue.commentIds ?? []);
+    if (chosen === null) throw new IssueCommentsNotChosenError();
+    const authors = [...new Set(chosen.map((comment) => comment.author))].slice(
+      0,
+      RunIssue.AUTHORS_MAX,
+    );
+    return { number, title, url, comments: { count: chosen.length, authors } };
+  }
+
+  /** The comments with these ids, in the order given; `null` if an id repeats or is not in `read`. */
+  private static chosen<T extends { id: string }>(
+    read: readonly T[],
+    ids: readonly string[],
+  ): T[] | null {
+    if (new Set(ids).size !== ids.length) return null;
+    const found = ids.map((id) => read.find((comment) => comment.id === id));
+    return found.every((comment) => comment !== undefined) ? (found as T[]) : null;
   }
 
   private assertAvailable(provider: Provider): void {

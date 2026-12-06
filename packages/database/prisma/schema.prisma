@@ -276,6 +276,11 @@ model Run {
   issueNumber                   Int?                 @map("issue_number")
   issueTitle                    String?              @map("issue_title") @db.VarChar(256)
   issueUrl                      String?              @map("issue_url") @db.VarChar(2048)
+  /// The comments of that Issue the operator added to the Task: how many, and the distinct logins
+  /// of their authors (a JSON array of at most 20 strings). Zero and [] when none; the text is
+  /// never kept.
+  issueCommentCount             Int                  @default(0) @map("issue_comment_count")
+  issueCommentAuthors           Json                 @default("[]") @map("issue_comment_authors")
   /// The secret store's reference to the Run's snapshot of those servers' tokens, kept for log
   /// redaction and resumes until the Run is final (then deleted and cleared). Never a token.
   mcpTokensSecretId             String?              @map("mcp_tokens_secret_id") @db.Uuid

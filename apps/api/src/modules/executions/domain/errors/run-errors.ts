@@ -326,6 +326,15 @@ export class ProjectIssuesNotAvailableError extends Error {
   }
 }
 
+export class IssueCommentsNotChosenError extends Error {
+  constructor() {
+    super(
+      'A chosen comment is not among the comments Studio read from the Issue. Choose the Issue again.',
+    );
+    this.name = 'IssueCommentsNotChosenError';
+  }
+}
+
 export class IssueNotChosenError extends Error {
   constructor() {
     super(

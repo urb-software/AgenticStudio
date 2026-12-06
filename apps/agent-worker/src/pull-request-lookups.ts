@@ -136,6 +136,7 @@ export class PullRequestLookups implements LookupService {
           {
             github: this.options.github,
             allowFileRemotes: this.options.allowFileRemotes,
+            log: (message) => this.options.logger.error(message),
             ...(this.options.issueReader === undefined
               ? {}
               : { issueReader: this.options.issueReader }),

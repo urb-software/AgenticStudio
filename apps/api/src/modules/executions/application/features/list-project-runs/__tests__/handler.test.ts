@@ -121,6 +121,7 @@ describe('ListProjectRunsHandler', () => {
       number: 12,
       title: 'T',
       url: 'https://github.com/acme/shop/issues/12',
+      comments: { count: 0, authors: [] },
     });
     await expect(handler.execute({ projectId: PROJECT, issue: 13 })).resolves.toEqual([]);
     await expect(handler.execute({ projectId: PROJECT })).resolves.toHaveLength(4);

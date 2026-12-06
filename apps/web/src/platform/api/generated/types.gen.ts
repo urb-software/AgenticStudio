@@ -713,6 +713,10 @@ export type StartRunRequest = {
      */
     issue?: {
         number: number;
+        /**
+         * The ids of the Issue comments the operator added to the Task. Each must be among the comments Studio read from the Issue. Studio records how many and by whom, never the text.
+         */
+        commentIds?: Array<string>;
     };
     /**
      * Alone, it means the Default agent of this Provider. With an `agent`, it must be the agent's Provider.
@@ -1282,6 +1286,41 @@ export type ProjectIssueResponseOutput = {
          * The Issue's page on the Git host.
          */
         url: string;
+        /**
+         * The Issue's comments, oldest first, without the agent account's own; empty when they could not be read.
+         */
+        comments: Array<{
+            /**
+             * The comment's id on the Git host, as digits.
+             */
+            id: string;
+            /**
+             * The author's login; untrusted text, redacted.
+             */
+            author: string;
+            createdAt: string;
+            /**
+             * Untrusted text, redacted, at most 8 KiB (UTF-8). Show it as text only.
+             */
+            body: string;
+            /**
+             * The text was longer than 8 KiB and was cut.
+             */
+            bodyCut: boolean;
+        }>;
+        /**
+         * Older comments were left out: more than a hundred, or more than were read.
+         */
+        commentsCut: boolean;
+        /**
+         * Present when the comments could not be read; the Issue itself was read.
+         */
+        commentsFailed?: {
+            /**
+             * Studio's own short reason.
+             */
+            reason: string;
+        };
     } | null;
 };
 
@@ -1303,6 +1342,18 @@ export type RunIssueOutput = {
      * The Issue's page on the Git host.
      */
     url: string;
+    comments: RunIssueCommentsOutput;
+};
+
+export type RunIssueCommentsOutput = {
+    /**
+     * How many comments of the Issue the operator added to the Task.
+     */
+    count: number;
+    /**
+     * The distinct logins of their authors; untrusted text, redacted.
+     */
+    authors: Array<string>;
 };
 
 export type RunOutput = {
@@ -3242,7 +3293,7 @@ export type StartRunErrors = {
      */
     409: ProblemDetails;
     /**
-     * Invalid request body (field errors), also for an Issue Studio has not read within the last hour, or a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named
+     * Invalid request body (field errors), also for an Issue Studio has not read within the last hour or a chosen comment that is not among the comments it read, or a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named
      */
     422: ProblemDetails;
     /**

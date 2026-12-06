@@ -20,6 +20,7 @@ import {
   AgentProviderMismatchError,
   AgentUnknownError,
   DefinitionsProjectRunError,
+  IssueCommentsNotChosenError,
   IssueNotChosenError,
   RepositoryNotReadyError,
   RunProjectNotFoundError,
@@ -108,7 +109,7 @@ describe('StartRunHandler', () => {
     agent?: string;
     workflow?: string;
     provider?: 'claude_code' | 'codex';
-    issue?: { number: number };
+    issue?: { number: number; commentIds?: string[] };
   }) =>
     new StartRunHandler(
       kinds,
@@ -510,10 +511,25 @@ describe('StartRunHandler', () => {
         error: null,
         result: {
           kind: 'issue',
-          issue: { number: 12, title: 'Fix it', body: 'Text', bodyCut: false, url: ISSUE_URL },
+          issue: {
+            number: 12,
+            title: 'Fix it',
+            body: 'Text',
+            bodyCut: false,
+            url: ISSUE_URL,
+            comments: [comment('101', 'octo'), comment('102', 'hubot'), comment('103', 'octo')],
+            commentsCut: false,
+          },
         },
         ...patch,
       });
+    const comment = (id: string, author: string) => ({
+      id,
+      author,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      body: `Comment ${id}`,
+      bodyCut: false,
+    });
 
     beforeEach(() => {
       known['coder'] = {
@@ -531,6 +547,102 @@ describe('StartRunHandler', () => {
         number: 12,
         title: 'Fix it',
         url: ISSUE_URL,
+        comments: { count: 0, authors: [] },
+      });
+    });
+
+    describe('with chosen comments', () => {
+      const choose = (...commentIds: string[]) => ({ number: 12, commentIds });
+
+      it('records how many were chosen and by whom, the distinct logins in the order chosen', async () => {
+        read();
+
+        const { id } = await startWith({ provider: 'codex', issue: choose('103', '102', '101') });
+
+        expect((await runs.findById(id))!.issue?.toData().comments).toEqual({
+          count: 3,
+          authors: ['octo', 'hubot'],
+        });
+      });
+
+      it('records them on a Workflow Run too', async () => {
+        read();
+        workflows['flow'] = {
+          status: 'resolved',
+          plan: {
+            name: 'flow',
+            commit: 'f'.repeat(40),
+            items: [{ id: 'build', kind: 'work', agent: 'coder' }],
+          },
+        };
+
+        const { id } = await startWith({ workflow: 'flow', issue: choose('102') });
+
+        expect((await runs.findById(id))!.issue?.toData().comments).toEqual({
+          count: 1,
+          authors: ['hubot'],
+        });
+      });
+
+      it('records none for an empty choice or no ids, and leaves the Task as written', async () => {
+        read();
+
+        const none = await startWith({ provider: 'codex', issue: choose() });
+        const absent = await startWith({ provider: 'codex', issue: { number: 12 } });
+
+        for (const { id } of [none, absent]) {
+          const run = (await runs.findById(id))!;
+          expect(run.issue?.toData().comments).toEqual({ count: 0, authors: [] });
+          expect(run.task).toBe('Fix the login bug');
+        }
+      });
+
+      it('refuses an id that is not in the comments read, a repeated id and an unknown id with a good one', async () => {
+        read();
+
+        for (const ids of [['999'], ['101', '101'], ['101', '999'], ['abc']]) {
+          await expect(
+            startWith({ provider: 'codex', issue: choose(...ids) }),
+          ).rejects.toBeInstanceOf(IssueCommentsNotChosenError);
+        }
+        expect(runs.runs).toHaveLength(0);
+      });
+
+      it('refuses ids when comments could not be read, and ids of an Issue that was not read', async () => {
+        read({
+          result: {
+            kind: 'issue',
+            issue: {
+              number: 12,
+              title: 'Fix it',
+              body: 'Text',
+              bodyCut: false,
+              url: ISSUE_URL,
+              comments: [],
+              commentsCut: false,
+              commentsFailed: { reason: 'GitHub answered 403.' },
+            },
+          },
+        });
+        await expect(startWith({ provider: 'codex', issue: choose('101') })).rejects.toBeInstanceOf(
+          IssueCommentsNotChosenError,
+        );
+        projectLookups.lookups.length = 0;
+
+        await expect(startWith({ provider: 'codex', issue: choose('101') })).rejects.toBeInstanceOf(
+          IssueNotChosenError,
+        );
+      });
+
+      it('takes the author from what the worker read, never from the request', async () => {
+        read();
+
+        const { id } = await startWith({
+          provider: 'codex',
+          issue: { number: 12, commentIds: ['101'], authors: ['mallory'] } as never,
+        });
+
+        expect((await runs.findById(id))!.issue?.toData().comments.authors).toEqual(['octo']);
       });
     });
 

@@ -1,4 +1,6 @@
 import { GitHubRepository } from './git-hub-repository.js';
+import type { IssueCommentData } from './issue-comment-data.js';
+import { IssueComments } from './issue-comments.js';
 import { IssueList } from './issue-list.js';
 import { IssueText } from './issue-text.js';
 import type { LogRedaction } from './log-redaction.js';
@@ -10,6 +12,12 @@ export interface IssueDetailsData {
   body: string;
   bodyCut: boolean;
   url: string;
+  /** Oldest first, without the Agent account's own; empty when they could not be read. */
+  comments: readonly IssueCommentData[];
+  /** Comments were left out: more than were read, or more than a hundred. */
+  commentsCut: boolean;
+  /** Why the comments could not be read; absent when they were. */
+  commentsFailed?: { reason: string };
 }
 
 /**
@@ -30,18 +38,35 @@ export class IssueDetails {
     if (title.length === 0) return null;
     const room = TASK_MAX_LENGTH - title.length - 2;
     const body = IssueText.of(raw.body, room, redaction);
+    const comments = IssueComments.load(raw, redaction);
     return new IssueDetails({
       number: raw.number,
       title,
       body: body.text,
       bodyCut: raw.bodyCut || body.cut,
       url: raw.url,
+      comments: comments.comments,
+      commentsCut: comments.cut,
+      ...(comments.failed === undefined ? {} : { commentsFailed: comments.failed }),
     });
   }
 
   /** An Issue as storage holds it. */
-  static restore(data: IssueDetailsData): IssueDetails {
-    return new IssueDetails({ ...data });
+  static restore(
+    data: Omit<IssueDetailsData, 'comments' | 'commentsCut'> &
+      Partial<Pick<IssueDetailsData, 'comments' | 'commentsCut'>>,
+  ): IssueDetails {
+    const comments = IssueComments.restore(data);
+    return new IssueDetails({
+      number: data.number,
+      title: data.title,
+      body: data.body,
+      bodyCut: data.bodyCut,
+      url: data.url,
+      comments: comments.comments,
+      commentsCut: comments.cut,
+      ...(comments.failed === undefined ? {} : { commentsFailed: comments.failed }),
+    });
   }
 
   /** What the Task is filled with: the title, a blank line and the text. */

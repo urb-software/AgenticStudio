@@ -88,7 +88,12 @@ describe('Run.start', () => {
   });
 
   it('records the Issue the Task was taken from, and none otherwise', () => {
-    const issue = { number: 12, title: 'Fix it', url: 'https://github.com/acme/shop/issues/12' };
+    const issue = {
+      number: 12,
+      title: 'Fix it',
+      url: 'https://github.com/acme/shop/issues/12',
+      comments: { count: 2, authors: ['octo'] },
+    };
 
     const withIssue = Run.start({
       ...STARTED_INPUT,
@@ -100,9 +105,21 @@ describe('Run.start', () => {
     expect(started.issue).toBeNull();
   });
 
+  it('restores a Run recorded before comments could be added with none', () => {
+    const run = Run.restore({
+      ...STARTED_DATA,
+      issue: { number: 12, title: 'Fix it', url: 'https://x.test/12' } as never,
+    });
+
+    expect(run.issue?.toData().comments).toEqual({ count: 0, authors: [] });
+  });
+
   it('refuses an Issue number that is not a positive integer', () => {
     const bad = (number: number) =>
-      Run.restore({ ...STARTED_DATA, issue: { number, title: 'x', url: 'https://x.test/1' } });
+      Run.restore({
+        ...STARTED_DATA,
+        issue: { number, title: 'x', url: 'https://x.test/1', comments: { count: 0, authors: [] } },
+      });
 
     expect(() => bad(0)).toThrow(TypeError);
     expect(() => bad(1.5)).toThrow(TypeError);

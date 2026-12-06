@@ -13,7 +13,17 @@ const raw = {
   body: 'It breaks.',
   bodyCut: false,
   url: 'https://github.com/acme/shop/issues/12',
+  comments: [],
+  commentsCut: false,
 };
+const comment = (id: number, patch: object = {}) => ({
+  id: String(id),
+  author: 'octo',
+  createdAt: '2026-12-01T10:00:00.000Z',
+  body: `Comment ${id}`,
+  bodyCut: false,
+  ...patch,
+});
 
 describe('IssueDetails', () => {
   it('keeps an Issue of the repository, and fills the Task with the title, a blank line and the text', () => {
@@ -94,5 +104,77 @@ describe('IssueDetails', () => {
     )!;
 
     expect(JSON.stringify(issue.data)).not.toContain(token);
+  });
+
+  describe('the comments', () => {
+    const load = (comments: object[], patch: object = {}) =>
+      IssueDetails.load({ ...raw, comments, ...patch } as never, repository, LogRedaction.NONE)!
+        .data;
+
+    it('keeps them in the order the worker gave', () => {
+      expect(load([comment(1), comment(2)]).comments.map((entry) => entry.id)).toEqual(['1', '2']);
+    });
+
+    it('masks a token in a comment and refuses to show a login that redaction would change', () => {
+      const token = `ghp_${'a1B2'.repeat(9)}`;
+
+      const [only] = load([comment(1, { body: `Old: ${token}`, author: token })]).comments;
+
+      expect(JSON.stringify(only)).not.toContain(token);
+      expect(only!.author).toBe('unknown');
+    });
+
+    it('removes control characters, keeping line breaks and tabs', () => {
+      expect(load([comment(1, { body: 'a\u0000b\r\nc\td\u001Be' })]).comments[0]!.body).toBe(
+        'ab\nc\tde',
+      );
+    });
+
+    it('cuts a text again to 8 KiB after redaction, at a line when one is near, and says so', () => {
+      const line = `${'x'.repeat(99)}\n`;
+      const [only] = load([comment(1, { body: line.repeat(200) })]).comments;
+
+      expect(only!.bodyCut).toBe(true);
+      expect(Buffer.byteLength(only!.body, 'utf8')).toBeLessThanOrEqual(8 * 1024);
+      expect(only!.body.split('\n').every((kept) => kept.length === 99)).toBe(true);
+    });
+
+    it('keeps a cut the worker reported, and cuts at a character boundary', () => {
+      expect(load([comment(1, { bodyCut: true })]).comments[0]!.bodyCut).toBe(true);
+      const [wide] = load([comment(1, { body: '\u{1F600}'.repeat(5000) })]).comments;
+      expect(wide!.bodyCut).toBe(true);
+      expect(wide!.body).not.toContain('�');
+    });
+
+    it('keeps the newest hundred, counts an id once and says comments were left out', () => {
+      const many = Array.from({ length: 130 }, (_, index) => comment(index + 1));
+
+      const data = load([...many, comment(130)]);
+
+      expect(data.comments).toHaveLength(100);
+      expect(data.comments[0]!.id).toBe('31');
+      expect(data.commentsCut).toBe(true);
+    });
+
+    it('keeps the worker saying comments were left out', () => {
+      expect(load([], { commentsCut: true }).commentsCut).toBe(true);
+      expect(load([comment(1)]).commentsCut).toBe(false);
+    });
+
+    it('answers no comments with a redacted, bounded reason when they could not be read', () => {
+      const token = `ghp_${'a1B2'.repeat(9)}`;
+
+      const data = load([comment(1)], {
+        commentsFailed: { reason: `Failed ${token} ${'y'.repeat(600)}` },
+      });
+
+      expect(data.comments).toEqual([]);
+      expect(data.commentsFailed!.reason.length).toBeLessThanOrEqual(500);
+      expect(data.commentsFailed!.reason).not.toContain(token);
+    });
+
+    it('leaves commentsFailed out when the read worked', () => {
+      expect('commentsFailed' in load([comment(1)])).toBe(false);
+    });
   });
 });

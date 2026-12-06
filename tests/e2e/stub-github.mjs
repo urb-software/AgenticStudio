@@ -102,6 +102,14 @@ let reviewThreads = [];
  */
 const issues = new Map();
 
+/**
+ * The comments of one Issue as GitHub words them (`owner/repo#n` to a list, oldest first), set
+ * through `POST /__control/issue-comments/<owner>/<repo>/<n>` (a JSON array). Read-only like the
+ * rest: `GET .../issues/<n>/comments` lists them (an Issue without a set list answers the shared
+ * `issueComments`, as a pull request's conversation does), any other method is refused.
+ */
+const issueCommentsOf = new Map();
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://stub');
   const send = (status, body) => {
@@ -128,6 +136,28 @@ const server = createServer((request, response) => {
         );
       }
       send(200, { disallowedMergeMethods: [...disallowedMergeMethods.entries()] });
+    });
+    return;
+  }
+  const commentsControl = /^\/__control\/issue-comments\/([^/]+)\/([^/]+)\/(\d+)$/.exec(
+    url.pathname,
+  );
+  if (commentsControl && request.method === 'POST') {
+    let text = '';
+    request.on('data', (chunk) => (text += chunk));
+    request.on('end', () => {
+      let body;
+      try {
+        body = JSON.parse(text || '[]');
+      } catch {
+        return send(400, { message: 'The body is not valid JSON.' });
+      }
+      if (!Array.isArray(body)) return send(400, { message: 'The body is a JSON array.' });
+      issueCommentsOf.set(
+        `${commentsControl[1]}/${commentsControl[2]}#${commentsControl[3]}`,
+        body,
+      );
+      send(200, { comments: body.length });
     });
     return;
   }
@@ -200,7 +230,7 @@ const server = createServer((request, response) => {
   }
   const commentsRoute =
     /^\/repos\/([^/]+)\/([^/]+)\/pulls\/\d+\/(reviews|comments)$/.exec(url.pathname) ??
-    /^\/repos\/([^/]+)\/([^/]+)\/(issues)\/\d+\/comments$/.exec(url.pathname);
+    /^\/repos\/([^/]+)\/([^/]+)\/(issues)\/(\d+)\/comments$/.exec(url.pathname);
   const issuesRoute = /^\/repos\/([^/]+)\/([^/]+)\/issues(?:\/(\d+))?$/.exec(url.pathname);
   const graphql = url.pathname === '/graphql';
   const mergeRoute = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/merge$/.exec(url.pathname);
@@ -350,13 +380,18 @@ const server = createServer((request, response) => {
       ? send(200, { total_count: checkRuns.length, check_runs: checkRuns })
       : send(200, { state: 'pending', statuses });
   }
+  if (commentsRoute && commentsRoute[3] === 'issues' && request.method !== 'GET') {
+    audit.refused.push({ method: request.method, path: url.pathname, role });
+    return send(405, { message: 'Comments are read-only on this stub.' });
+  }
   if (commentsRoute && request.method === 'GET') {
     const list =
       commentsRoute[3] === 'reviews'
         ? reviews
         : commentsRoute[3] === 'comments'
           ? inlineComments
-          : issueComments;
+          : (issueCommentsOf.get(`${commentsRoute[1]}/${commentsRoute[2]}#${commentsRoute[4]}`) ??
+            issueComments);
     const size = Number(url.searchParams.get('per_page') ?? 30);
     const page = Number(url.searchParams.get('page') ?? 1);
     return send(200, list.slice((page - 1) * size, page * size));

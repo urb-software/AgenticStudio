@@ -2030,7 +2030,7 @@
             }
           },
           "422": {
-            "description": "Invalid request body (field errors), also for an Issue Studio has not read within the last hour, or a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named",
+            "description": "Invalid request body (field errors), also for an Issue Studio has not read within the last hour or a chosen comment that is not among the comments it read, or a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7009,6 +7009,15 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 2147483647
+              },
+              "commentIds": {
+                "description": "The ids of the Issue comments the operator added to the Task. Each must be among the comments Studio read from the Issue. Studio records how many and by whom, never the text.",
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,20}$"
+                }
               }
             },
             "required": [
@@ -8729,6 +8738,66 @@
                   "url": {
                     "type": "string",
                     "description": "The Issue's page on the Git host."
+                  },
+                  "comments": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[0-9]{1,20}$",
+                          "description": "The comment's id on the Git host, as digits."
+                        },
+                        "author": {
+                          "type": "string",
+                          "maxLength": 100,
+                          "description": "The author's login; untrusted text, redacted."
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "body": {
+                          "type": "string",
+                          "description": "Untrusted text, redacted, at most 8 KiB (UTF-8). Show it as text only."
+                        },
+                        "bodyCut": {
+                          "type": "boolean",
+                          "description": "The text was longer than 8 KiB and was cut."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "author",
+                        "createdAt",
+                        "body",
+                        "bodyCut"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "The Issue's comments, oldest first, without the agent account's own; empty when they could not be read."
+                  },
+                  "commentsCut": {
+                    "type": "boolean",
+                    "description": "Older comments were left out: more than a hundred, or more than were read."
+                  },
+                  "commentsFailed": {
+                    "description": "Present when the comments could not be read; the Issue itself was read.",
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "Studio's own short reason."
+                      }
+                    },
+                    "required": [
+                      "reason"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -8736,7 +8805,9 @@
                   "title",
                   "body",
                   "bodyCut",
-                  "url"
+                  "url",
+                  "comments",
+                  "commentsCut"
                 ],
                 "additionalProperties": false
               },
@@ -8789,12 +8860,39 @@
           "url": {
             "type": "string",
             "description": "The Issue's page on the Git host."
+          },
+          "comments": {
+            "$ref": "#/components/schemas/RunIssueComments_Output"
           }
         },
         "required": [
           "number",
           "title",
-          "url"
+          "url",
+          "comments"
+        ],
+        "additionalProperties": false
+      },
+      "RunIssueComments_Output": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many comments of the Issue the operator added to the Task."
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The distinct logins of their authors; untrusted text, redacted."
+          }
+        },
+        "required": [
+          "count",
+          "authors"
         ],
         "additionalProperties": false
       },

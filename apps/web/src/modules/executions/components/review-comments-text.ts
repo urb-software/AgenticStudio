@@ -36,7 +36,7 @@ export function commentLocation(comment: ReviewCommentOutput): string | undefine
 }
 
 /** One line of plain text: names and paths come from the Git host. */
-function oneLine(text: string): string {
+export function oneLine(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u001F\u007F\s]+/g, ' ').trim();
 }
@@ -47,7 +47,7 @@ function fenceFor(text: string): string {
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
-function fenced(label: string, language: string, text: string): string[] {
+export function fenced(label: string, language: string, text: string): string[] {
   const fence = fenceFor(text);
   return [label, `${fence}${language}`, text, fence];
 }

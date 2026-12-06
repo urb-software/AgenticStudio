@@ -36,6 +36,8 @@ const ISSUE = {
   body: 'It breaks on **Safari**.',
   bodyCut: false,
   url: 'https://github.com/acme/shop/issues/12',
+  comments: [],
+  commentsCut: false,
 };
 
 async function openDialog(url: string | null = GITHUB) {

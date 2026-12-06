@@ -1,4 +1,9 @@
 import {
+  cutToBytes,
+  ISSUE_COMMENT_AUTHOR_MAX_LENGTH,
+  ISSUE_COMMENT_BODY_MAX_BYTES,
+  ISSUE_COMMENTS_MAX,
+  type IssueComment,
   ISSUE_LABEL_MAX_LENGTH,
   ISSUE_LABELS_MAX,
   ISSUE_TITLE_MAX_LENGTH,
@@ -10,6 +15,7 @@ import {
 } from '@agentic-studio/contracts';
 import {
   GitHubPullRequests,
+  type IssueCommentReport,
   type IssueReader,
   type IssueReport,
   parseGitHubRemote,
@@ -24,6 +30,8 @@ export interface IssueLookupOptions {
   allowFileRemotes: boolean;
   /** Builds the reader (default: {@link GitHubPullRequests}). */
   issueReader?: (github: { token: string; apiUrl: string }) => IssueReader;
+  /** Where the worker's own log of an unexpected failure goes; never shown to the operator. */
+  log?: (message: string) => void;
 }
 
 /** What a Project lookup came to, for the answer of the kind it was asked as. */
@@ -86,7 +94,8 @@ export async function readIssueLookup(
         `The answer is not Issue #${number} of ${name}, so nothing was read.`,
       );
     }
-    return { kind: 'issue', result: issueOf(report) };
+    const comments = await commentsOf(reader, where, report.number, options.log, signal);
+    return { kind: 'issue', result: { ...issueOf(report), ...comments } };
   } catch (error) {
     throw refusalOf(error, 'the Issues are read');
   }
@@ -129,7 +138,9 @@ function summaryOf(report: IssueReport): IssueListResult['issues'][number] {
 }
 
 /** The text cut so that the title, a blank line and the text fit the Task: at a line when it can. */
-function issueOf(report: IssueReport): IssueResult {
+function issueOf(
+  report: IssueReport,
+): Omit<IssueResult, 'comments' | 'commentsCut' | 'commentsFailed'> {
   const title = titleOf(report);
   const room = TASK_MAX_LENGTH - title.length - 2;
   const body = report.body;
@@ -142,5 +153,74 @@ function issueOf(report: IssueReport): IssueResult {
     ...base,
     body: lineEnd > part.length / 2 ? part.slice(0, lineEnd) : part,
     bodyCut: true,
+  };
+}
+
+/** What the operator reads when the comments could not be read for a reason Studio has no words for. */
+const COMMENTS_FAILED = 'The comments of the Issue could not be read.';
+
+/** Control characters other than the line break and the tab. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
+
+/**
+ * The comments of an Issue, oldest first, without the Agent account's own: at most the newest
+ * {@link ISSUE_COMMENTS_MAX}. A failed read does not fail the Issue: it answers no comments and
+ * says why. Never throws unless the worker is stopping.
+ */
+async function commentsOf(
+  reader: IssueReader,
+  where: { owner: string; repo: string },
+  number: number,
+  log: ((message: string) => void) | undefined,
+  signal: AbortSignal,
+): Promise<Pick<IssueResult, 'comments' | 'commentsCut' | 'commentsFailed'>> {
+  try {
+    const agent = (await reader.viewer(signal)).toLowerCase();
+    const listing = await reader.issueComments(where, number, signal);
+    const seen = new Set<number>();
+    const kept: IssueComment[] = [];
+    for (const entry of listing.items) {
+      const comment = commentOf(entry);
+      if (comment === undefined || seen.has(entry.id) || entry.author.toLowerCase() === agent) {
+        continue;
+      }
+      seen.add(entry.id);
+      kept.push(comment);
+    }
+    kept.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || Number(a.id) - Number(b.id));
+    const comments = kept.slice(-ISSUE_COMMENTS_MAX);
+    return { comments, commentsCut: listing.more || comments.length < kept.length };
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!(error instanceof PullRequestFailedError)) {
+      log?.(
+        `Reading the comments of Issue ${number} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return {
+      comments: [],
+      commentsCut: false,
+      commentsFailed: {
+        reason: error instanceof PullRequestFailedError ? error.message : COMMENTS_FAILED,
+      },
+    };
+  }
+}
+
+/** A comment as the protocol has it, or `undefined` when it has no usable id or time. */
+function commentOf(entry: IssueCommentReport): IssueComment | undefined {
+  const time = Date.parse(entry.createdAt);
+  if (!Number.isSafeInteger(entry.id) || entry.id < 0 || !Number.isFinite(time)) return undefined;
+  const clean = entry.body.replace(/\r\n?/g, '\n').replace(CONTROL, '');
+  const { text, cut } = cutToBytes(clean, ISSUE_COMMENT_BODY_MAX_BYTES);
+  // At the last line break when one is in the second half, so no line is left half written.
+  const lineEnd = cut ? text.lastIndexOf('\n') : -1;
+  return {
+    id: String(entry.id),
+    author: entry.author.slice(0, ISSUE_COMMENT_AUTHOR_MAX_LENGTH) || 'ghost',
+    createdAt: new Date(time).toISOString(),
+    body: lineEnd > text.length / 2 ? text.slice(0, lineEnd) : text,
+    bodyCut: cut,
   };
 }

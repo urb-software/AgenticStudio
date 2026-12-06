@@ -960,14 +960,22 @@ describe('the MCP servers of a Run in the answer', () => {
   it('gives a row the number and the link of its Issue, never its title, or null', () => {
     const issued = {
       ...run,
-      issue: { number: 12, title: 'Add pagination', url: 'https://github.com/acme/shop/issues/12' },
+      issue: {
+        number: 12,
+        title: 'Add pagination',
+        url: 'https://github.com/acme/shop/issues/12',
+        comments: { count: 2, authors: ['octo', 'hubot'] },
+      },
     };
 
     expect(toRunListItem(issued).issue).toEqual({
       number: 12,
       url: 'https://github.com/acme/shop/issues/12',
     });
-    expect(toRunResponse(issued).issue).toMatchObject({ title: 'Add pagination' });
+    expect(toRunResponse(issued).issue).toMatchObject({
+      title: 'Add pagination',
+      comments: { count: 2, authors: ['octo', 'hubot'] },
+    });
     expect(toRunListItem({ ...run, issue: null }).issue).toBeNull();
     expect(toRunListItem(run).issue).toBeNull();
   });

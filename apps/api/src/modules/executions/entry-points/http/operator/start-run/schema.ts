@@ -1,4 +1,4 @@
-import { RUN_AGENT_NAME_MAX_LENGTH } from '@agentic-studio/contracts';
+import { ISSUE_COMMENTS_MAX, RUN_AGENT_NAME_MAX_LENGTH } from '@agentic-studio/contracts';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { PROVIDERS } from '../../../../domain/value-objects/provider.js';
@@ -31,7 +31,21 @@ export const startRunRequestSchema = z
           "Workflow nor a provider, the project's default is started.",
       ),
     issue: z
-      .strictObject({ number: z.int().min(1).max(2_147_483_647) })
+      .strictObject({
+        number: z.int().min(1).max(2_147_483_647),
+        commentIds: z
+          .array(z.string().regex(/^[0-9]{1,20}$/, { error: 'Use the id of a comment.' }))
+          .max(ISSUE_COMMENTS_MAX, { error: `Choose at most ${ISSUE_COMMENTS_MAX} comments.` })
+          .refine((ids) => new Set(ids).size === ids.length, {
+            error: 'Choose each comment once.',
+          })
+          .optional()
+          .describe(
+            'The ids of the Issue comments the operator added to the Task. Each must be among ' +
+              'the comments Studio read from the Issue. Studio records how many and by whom, ' +
+              'never the text.',
+          ),
+      })
       .optional()
       .describe(
         'The GitHub Issue the Task was taken from: its number. Studio records the title and link ' +

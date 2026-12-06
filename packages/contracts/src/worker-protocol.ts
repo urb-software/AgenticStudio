@@ -1695,9 +1695,36 @@ export const issueListResultSchema = z.strictObject({
 });
 export type IssueListResult = z.infer<typeof issueListResultSchema>;
 
+/** Most comments of an Issue one answer carries: the newest; `commentsCut` says more existed. */
+export const ISSUE_COMMENTS_MAX = 100;
+
+/** Longest text of one Issue comment, in UTF-8 bytes (8 KiB); a longer one is cut. */
+export const ISSUE_COMMENT_BODY_MAX_BYTES = 8 * 1024;
+
+/** Longest author login of an Issue comment. */
+export const ISSUE_COMMENT_AUTHOR_MAX_LENGTH = 100;
+
+/** Longest reason Studio gives when the comments of an Issue could not be read. */
+export const ISSUE_COMMENTS_FAILED_REASON_MAX_LENGTH = 500;
+
 /**
- * One Issue: the title, and the text cut so that title, a blank line and text fit
- * {@link TASK_MAX_LENGTH} (`bodyCut` says it was cut).
+ * One comment of an Issue. The text is untrusted, anyone can comment on a public repository:
+ * Studio redacts it, shows plain text and sends only what the operator ticks.
+ */
+export const issueCommentSchema = z.strictObject({
+  id: z.string().regex(/^[0-9]{1,20}$/),
+  author: z.string().min(1).max(ISSUE_COMMENT_AUTHOR_MAX_LENGTH),
+  createdAt: z.iso.datetime(),
+  body: z.string().refine((text) => utf8Length(text) <= ISSUE_COMMENT_BODY_MAX_BYTES, {
+    message: 'A comment text is at most 8 KiB.',
+  }),
+  bodyCut: z.boolean(),
+});
+export type IssueComment = z.infer<typeof issueCommentSchema>;
+
+/**
+ * One Issue: title and text cut to fit {@link TASK_MAX_LENGTH} (`bodyCut`), and its comments,
+ * oldest first. If they could not be read the Issue comes with none and `commentsFailed`.
  */
 export const issueResultSchema = z
   .strictObject({
@@ -1706,7 +1733,22 @@ export const issueResultSchema = z
     body: z.string().max(TASK_MAX_LENGTH),
     bodyCut: z.boolean(),
     url: webUrlSchema,
+    // An answer from a worker that does not read comments yet has neither field.
+    comments: z.array(issueCommentSchema).max(ISSUE_COMMENTS_MAX).default([]),
+    commentsCut: z.boolean().default(false),
+    commentsFailed: z
+      .strictObject({ reason: z.string().min(1).max(ISSUE_COMMENTS_FAILED_REASON_MAX_LENGTH) })
+      .optional(),
   })
+  .refine(
+    (issue) =>
+      new Set(issue.comments.map((comment) => comment.id)).size === issue.comments.length &&
+      (issue.commentsFailed === undefined || issue.comments.length === 0),
+    {
+      path: ['comments'],
+      message: 'Comment ids are unique; a failed read of the comments comes with none.',
+    },
+  )
   .refine(
     (issue) =>
       issue.title.length + (issue.body.length === 0 ? 0 : 2 + issue.body.length) <= TASK_MAX_LENGTH,

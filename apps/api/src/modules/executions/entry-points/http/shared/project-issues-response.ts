@@ -1,4 +1,11 @@
-import { ISSUE_LABELS_MAX, ISSUES_MAX, ISSUE_TITLE_MAX_LENGTH } from '@agentic-studio/contracts';
+import {
+  ISSUE_COMMENT_AUTHOR_MAX_LENGTH,
+  ISSUE_COMMENTS_FAILED_REASON_MAX_LENGTH,
+  ISSUE_COMMENTS_MAX,
+  ISSUE_LABELS_MAX,
+  ISSUES_MAX,
+  ISSUE_TITLE_MAX_LENGTH,
+} from '@agentic-studio/contracts';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import type { ReadProjectIssuesResult } from '../../../application/features/read-project-issues/handler.js';
@@ -45,6 +52,40 @@ export const projectIssueResponseSchema = z
         body: z.string().describe('Untrusted text, redacted, cut to fit the Task with the title.'),
         bodyCut: z.boolean().describe('The text was longer than the Task allows and was cut.'),
         url: z.string().describe("The Issue's page on the Git host."),
+        comments: z
+          .array(
+            z.strictObject({
+              id: z
+                .string()
+                .regex(/^[0-9]{1,20}$/)
+                .describe("The comment's id on the Git host, as digits."),
+              author: z
+                .string()
+                .max(ISSUE_COMMENT_AUTHOR_MAX_LENGTH)
+                .describe("The author's login; untrusted text, redacted."),
+              createdAt: z.iso.datetime(),
+              body: z
+                .string()
+                .describe('Untrusted text, redacted, at most 8 KiB (UTF-8). Show it as text only.'),
+              bodyCut: z.boolean().describe('The text was longer than 8 KiB and was cut.'),
+            }),
+          )
+          .max(ISSUE_COMMENTS_MAX)
+          .describe(
+            "The Issue's comments, oldest first, without the agent account's own; empty when they could not be read.",
+          ),
+        commentsCut: z
+          .boolean()
+          .describe('Older comments were left out: more than a hundred, or more than were read.'),
+        commentsFailed: z
+          .strictObject({
+            reason: z
+              .string()
+              .max(ISSUE_COMMENTS_FAILED_REASON_MAX_LENGTH)
+              .describe("Studio's own short reason."),
+          })
+          .optional()
+          .describe('Present when the comments could not be read; the Issue itself was read.'),
       })
       .nullable()
       .describe('The Issue; null unless ready.'),
@@ -73,7 +114,15 @@ export function toProjectIssueResponse(
   result: ReadProjectIssuesResult,
 ): z.infer<typeof projectIssueResponseSchema> {
   if (result.state === 'ready' && 'issue' in result) {
-    return { state: 'ready', issue: { ...result.issue } };
+    const { comments, commentsFailed, ...issue } = result.issue;
+    return {
+      state: 'ready',
+      issue: {
+        ...issue,
+        comments: comments.map((comment) => ({ ...comment })),
+        ...(commentsFailed === undefined ? {} : { commentsFailed: { ...commentsFailed } }),
+      },
+    };
   }
   return {
     state: result.state === 'ready' ? 'failed' : result.state,
