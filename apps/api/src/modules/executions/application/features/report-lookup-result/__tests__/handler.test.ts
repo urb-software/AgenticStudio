@@ -17,6 +17,7 @@ import {
 import type { InMemoryRunLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-run-lookup-repository.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
+import { InMemoryProjectLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-project-lookup-repository.js';
 import { ClaimLookupsHandler } from '../../claim-lookups/handler.js';
 import { LookupNotFoundError, LookupNotHeldError, ReportLookupResultHandler } from '../handler.js';
 import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
@@ -43,7 +44,7 @@ describe('lookups: claim and result', () => {
     lookups = executions.lookups;
     now = T1;
     const clock = { now: () => now };
-    claims = new ClaimLookupsHandler(kinds, lookups, clock);
+    claims = new ClaimLookupsHandler(kinds, lookups, new InMemoryProjectLookupRepository(), clock);
     results = new ReportLookupResultHandler(lookups, clock, runs, secrets, executions.transactions);
   });
 

@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import type { ClosePullRequestRefusal, MergeRefusal } from '@agentic-studio/contracts';
 import type { z } from 'zod';
 import { ProblemException } from '../../../../../platform/http/problem-details.js';
+import type { ProjectIssuesNotAvailableError } from '../../../domain/errors/run-errors.js';
 import type { MergeReviewRefusal } from '../../../domain/value-objects/merge-review-refusal.js';
 import type { followUpRefusalSchema } from './run-response.js';
 
@@ -11,6 +12,8 @@ export const EXECUTIONS_PROBLEM_TYPES = {
   definitionsProject: 'urn:agentic-studio:problem:definitions-project',
   runNotFound: 'urn:agentic-studio:problem:run-not-found',
   repositoryNotReady: 'urn:agentic-studio:problem:repository-not-ready',
+  /** 409: the Project has no GitHub repository whose Issues can be read. */
+  issuesNotAvailable: 'urn:agentic-studio:problem:issues-not-available',
   providerUnavailable: 'urn:agentic-studio:problem:provider-unavailable',
   agentUnknown: 'urn:agentic-studio:problem:agent-unknown',
   agentNotUsable: 'urn:agentic-studio:problem:agent-not-usable',
@@ -582,5 +585,14 @@ export function runNotAtCheckpoint(): ProblemException {
     detail:
       'The run is not waiting at this Checkpoint: it may have gone on already, or been cancelled.',
     extensions: { reason: 'not_at_checkpoint' },
+  });
+}
+
+export function issuesNotAvailable(error: ProjectIssuesNotAvailableError): ProblemException {
+  return new ProblemException(HttpStatus.CONFLICT, {
+    type: EXECUTIONS_PROBLEM_TYPES.issuesNotAvailable,
+    title: 'Issues not available',
+    detail: error.message,
+    extensions: { reason: error.reason },
   });
 }

@@ -89,6 +89,8 @@ describe('route and guard inventory', () => {
         "GET /api/projects [session]",
         "GET /api/projects/:id [session]",
         "GET /api/projects/:id/environment-file [session]",
+        "GET /api/projects/:id/issues [session]",
+        "GET /api/projects/:id/issues/:number [session]",
         "GET /api/projects/:id/mcp-servers [session]",
         "GET /api/projects/:id/preview [session]",
         "GET /api/projects/:id/preview/builds/:buildId/events [session]",

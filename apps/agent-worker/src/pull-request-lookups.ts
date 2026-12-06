@@ -1,8 +1,8 @@
 import {
   type FailingCheckLogsResult,
-  type LookupErrorCode,
   type LookupPayload,
   type PullRequestCheck,
+  type RunLookupPayload,
   type PullRequestStateName,
   type PullRequestStateResult,
   type ReviewCommentScope,
@@ -20,6 +20,12 @@ import {
   type PullRequestDetails,
   type PullRequestReader,
 } from './github.js';
+import {
+  type IssueLookupAnswer,
+  type IssueLookupOptions,
+  readIssueLookup,
+} from './issue-lookups.js';
+import { describe, LookupRefusal, NOT_CONFIGURED, refusalOf } from './lookup-refusal.js';
 import { isRunBranchOf } from './run-branch.js';
 import type { StudioApi } from './studio-api.js';
 
@@ -43,18 +49,6 @@ interface PullRequestTarget {
   integrationBranch: string;
 }
 
-/** A lookup that cannot be answered: its code and the message for the operator. */
-class LookupRefusal extends Error {
-  constructor(
-    readonly code: LookupErrorCode,
-    message: string,
-    readonly retryAfterSeconds?: number,
-  ) {
-    super(message);
-    this.name = 'LookupRefusal';
-  }
-}
-
 /** The routes of the Studio API the lookups use ({@link StudioApi} in production). */
 export type LookupApi = Pick<StudioApi, 'claimLookups' | 'reportLookup'>;
 
@@ -68,6 +62,8 @@ export interface PullRequestLookupsOptions {
   allowFileRemotes: boolean;
   /** Builds the reader (default: {@link GitHubPullRequests}). */
   reader?: (github: { token: string; apiUrl: string }) => PullRequestReader;
+  /** Builds the Issue reader (default: {@link GitHubPullRequests}). */
+  issueReader?: IssueLookupOptions['issueReader'];
   logger: { info(message: string): void; error(message: string): void };
 }
 
@@ -81,10 +77,6 @@ export interface LookupService {
    */
   followUpState(run: RunPayload, signal: AbortSignal): Promise<PullRequestStateName | 'unknown'>;
 }
-
-const NOT_CONFIGURED =
-  'The Agent account is not configured on the agent worker: set STUDIO_AGENT_GITHUB_TOKEN in ' +
-  "the agent worker's .env and restart it.";
 
 export class PullRequestLookups implements LookupService {
   /** The Agent account's login, read once. */
@@ -138,6 +130,20 @@ export class PullRequestLookups implements LookupService {
     signal: AbortSignal,
   ): Promise<Parameters<LookupApi['reportLookup']>[1] | null> {
     try {
+      if ('projectId' in lookup) {
+        const read: IssueLookupAnswer = await readIssueLookup(
+          lookup,
+          {
+            github: this.options.github,
+            allowFileRemotes: this.options.allowFileRemotes,
+            ...(this.options.issueReader === undefined
+              ? {}
+              : { issueReader: this.options.issueReader }),
+          },
+          signal,
+        );
+        return { ok: true, ...read };
+      }
       if (lookup.kind === 'failing_check_logs') {
         const result = await this.readFailingCheckLogs(lookupTarget(lookup), signal);
         return { ok: true, kind: 'failing_check_logs', result };
@@ -168,7 +174,7 @@ export class PullRequestLookups implements LookupService {
         };
       }
       this.options.logger.error(
-        `Lookup ${lookup.id} of run ${lookup.runId} failed: ${describe(error)}`,
+        `Lookup ${lookup.id} of ${'runId' in lookup ? `run ${lookup.runId}` : `project ${lookup.projectId}`} failed: ${describe(error)}`,
       );
       return {
         ok: false,
@@ -480,7 +486,7 @@ export class PullRequestLookups implements LookupService {
   }
 }
 
-function lookupTarget(lookup: LookupPayload): PullRequestTarget {
+function lookupTarget(lookup: RunLookupPayload): PullRequestTarget {
   return {
     remoteUrl: lookup.repository.remoteUrl,
     pullRequestNumber: lookup.pullRequestNumber,
@@ -506,20 +512,4 @@ function followUpTarget(
 
 function defaultReader(github: { token: string; apiUrl: string }): PullRequestReader {
   return new GitHubPullRequests(github);
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/** A refusal from the Git host as the lookup's own; anything else as it is. */
-function refusalOf(error: unknown): unknown {
-  if (!(error instanceof PullRequestFailedError)) return error;
-  return new LookupRefusal(
-    error.retryAfterSeconds === undefined ? 'failed' : 'rate_limited',
-    error.retryAfterSeconds === undefined
-      ? error.message
-      : `GitHub asked to wait (${error.retryAfterSeconds} seconds) before the pull request is read again.`,
-    error.retryAfterSeconds,
-  );
 }

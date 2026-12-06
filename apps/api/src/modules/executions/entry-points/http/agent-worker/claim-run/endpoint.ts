@@ -35,6 +35,7 @@ export class ClaimRunEndpoint {
       skills: run.skills,
       mcpServers: run.mcpServers,
       task: run.task,
+      ...(run.issue === undefined ? {} : { issue: run.issue }),
       startCommit: run.startCommit,
       repository: { remoteUrl: run.remoteUrl },
       integrationBranch: run.integrationBranch,

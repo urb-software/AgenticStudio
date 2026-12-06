@@ -644,3 +644,50 @@ describe('Run page: the agent that ran', () => {
     await expect(container).toHaveNoAxeViolations();
   });
 });
+
+describe('Run page: the Issue the Task came from', () => {
+  const issue = {
+    number: 12,
+    title: 'Fix the <b>login</b>',
+    url: 'https://github.com/acme/shop/issues/12',
+  };
+
+  it('shows "Issue #n · title" as an external link that opens safely, the title as text', async () => {
+    const run = aRun({ state: 'succeeded', issue });
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    const link = screen.getByRole('link', { name: /Issue #12 · Fix the <b>login<\/b>/ });
+
+    expect(link.getAttribute('href')).toBe(issue.url);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noreferrer noopener');
+    expect(link.querySelector('b')).toBeNull();
+    expect(link.textContent).toContain('opens GitHub in a new tab');
+  });
+
+  it('shows an Issue whose address is not a GitHub Issue page as text, never a link', async () => {
+    const run = aRun({
+      state: 'succeeded',
+      issue: { ...issue, url: 'https://evil.example.test/acme/shop/issues/12' },
+    });
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    expect(screen.getByTestId('run-issue').textContent).toContain(
+      'Issue #12 · Fix the <b>login</b>',
+    );
+    expect(screen.queryByRole('link', { name: /Issue #12/ })).toBeNull();
+  });
+
+  it('shows nothing about an Issue for a Run started without one', async () => {
+    const run = aRun({ state: 'succeeded', issue: null });
+    fakeRunsApi([run]);
+    renderRun(run.id);
+    await heading();
+
+    expect(screen.queryByTestId('run-issue')).toBeNull();
+  });
+});

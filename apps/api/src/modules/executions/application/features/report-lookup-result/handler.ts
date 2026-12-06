@@ -15,6 +15,11 @@ import { CheckLink } from '../../../domain/value-objects/check-link.js';
 import { LogRedaction } from '../../../domain/value-objects/log-redaction.js';
 import { type LookupAnswerOutcome } from '../../../domain/value-objects/lookup-answer-outcome.js';
 import { LookupFailure } from '../../../domain/value-objects/lookup-failure.js';
+import {
+  LookupKindMismatchError,
+  LookupNotFoundError,
+  LookupNotHeldError,
+} from '../../../domain/errors/lookup-errors.js';
 import { CLOCK, type Clock } from '../../ports/clock.js';
 import { RUN_SECRET_VALUES, type RunSecretValues } from '../../ports/run-secret-values.js';
 import {
@@ -23,26 +28,7 @@ import {
   type RunTransactions,
 } from '../../ports/run-transactions.js';
 
-export class LookupNotFoundError extends Error {
-  constructor() {
-    super('The lookup does not exist.');
-    this.name = 'LookupNotFoundError';
-  }
-}
-
-export class LookupNotHeldError extends Error {
-  constructor() {
-    super('This agent worker does not hold the lookup.');
-    this.name = 'LookupNotHeldError';
-  }
-}
-
-export class LookupKindMismatchError extends Error {
-  constructor() {
-    super("The answer is not of the lookup's kind.");
-    this.name = 'LookupKindMismatchError';
-  }
-}
+export { LookupKindMismatchError, LookupNotFoundError, LookupNotHeldError };
 
 /** What the worker answered; the entry point has checked it against the worker protocol. */
 export type LookupAnswer =

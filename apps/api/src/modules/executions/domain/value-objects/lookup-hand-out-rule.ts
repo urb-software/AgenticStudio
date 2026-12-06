@@ -42,7 +42,18 @@ export class LookupHandOutRule {
     );
   }
 
-  private readonly queueOrder = (a: LookupHandOutView, b: LookupHandOutView): number =>
+  /** A Project lookup has no Run: it is taken when requested (or its claim expired) and not waiting. */
+  takesProjectLookup(lookup: Omit<LookupHandOutView, 'runId'>): boolean {
+    return (
+      (lookup.status === 'requested' || this.claimExpired(lookup)) &&
+      (lookup.retryAt === null || lookup.retryAt.getTime() <= this.now.getTime())
+    );
+  }
+
+  private readonly queueOrder = (
+    a: Omit<LookupHandOutView, 'runId'>,
+    b: Omit<LookupHandOutView, 'runId'>,
+  ): number =>
     a.requestedAt.getTime() - b.requestedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
   next<T extends LookupHandOutView>(lookups: readonly T[], runs: readonly LookupRunView[]): T[] {
@@ -55,5 +66,16 @@ export class LookupHandOutRule {
         ),
       )
       .slice(0, this.limit);
+  }
+
+  /** The Project lookups one claim hands out, oldest first, at most `limit`. */
+  nextProjectLookups<T extends Omit<LookupHandOutView, 'runId'>>(
+    lookups: readonly T[],
+    limit: number,
+  ): T[] {
+    return [...lookups]
+      .sort(this.queueOrder)
+      .filter((lookup) => this.takesProjectLookup(lookup))
+      .slice(0, limit);
   }
 }

@@ -709,6 +709,12 @@ export type StartRunRequest = {
      */
     workflow?: string;
     /**
+     * The GitHub Issue the Task was taken from: its number. Studio records the title and link from what an agent worker read for this Project within the last hour; the Task stays the operator's text.
+     */
+    issue?: {
+        number: number;
+    };
+    /**
      * Alone, it means the Default agent of this Provider. With an `agent`, it must be the agent's Provider.
      */
     provider?: 'claude_code' | 'codex';
@@ -741,6 +747,10 @@ export type RunOutput = {
      * The MCP servers the Run had when it started or was last followed up.
      */
     mcpServers?: Array<RunMcpServerOutput>;
+    /**
+     * The GitHub Issue the Task was taken from; null for a Run started without one.
+     */
+    issue?: RunIssueOutput | null;
     /**
      * How often review findings went back to the work Phase; null for a Run with an agent.
      */
@@ -1070,6 +1080,21 @@ export type RunMcpServerOutput = {
     hasToken: boolean;
 };
 
+export type RunIssueOutput = {
+    /**
+     * The Issue's number in the Project's repository.
+     */
+    number: number;
+    /**
+     * The Issue's title as it was when the Run started; redacted.
+     */
+    title: string;
+    /**
+     * The Issue's page on the Git host.
+     */
+    url: string;
+};
+
 export type RunLimitsOutput = {
     stepMinutes: number;
     maxSteps: number;
@@ -1204,6 +1229,65 @@ export type RunPartEndOutput = {
 };
 
 export type RunListOutput = Array<RunOutput>;
+
+export type ProjectIssuesResponseOutput = {
+    /**
+     * ready: the answer is here; loading: an agent worker has been asked, ask again in a moment; failed: see reason.
+     */
+    state: 'ready' | 'loading' | 'failed';
+    /**
+     * Studio's own short reason; only when the state is "failed".
+     */
+    reason?: string;
+    /**
+     * The open Issues, newest first, without pull requests; empty unless ready.
+     */
+    issues: Array<{
+        number: number;
+        /**
+         * Untrusted text, redacted.
+         */
+        title: string;
+        /**
+         * Untrusted text, redacted.
+         */
+        labels: Array<string>;
+        updatedAt: string;
+    }>;
+};
+
+export type ProjectIssueResponseOutput = {
+    /**
+     * ready: the answer is here; loading: an agent worker has been asked, ask again in a moment; failed: see reason.
+     */
+    state: 'ready' | 'loading' | 'failed';
+    /**
+     * Studio's own short reason; only when the state is "failed".
+     */
+    reason?: string;
+    /**
+     * The Issue; null unless ready.
+     */
+    issue: {
+        number: number;
+        /**
+         * Untrusted text, redacted.
+         */
+        title: string;
+        /**
+         * Untrusted text, redacted, cut to fit the Task with the title.
+         */
+        body: string;
+        /**
+         * The text was longer than the Task allows and was cut.
+         */
+        bodyCut: boolean;
+        /**
+         * The Issue's page on the Git host.
+         */
+        url: string;
+    } | null;
+};
 
 export type RunsSummaryOutput = {
     running: number;
@@ -3046,7 +3130,7 @@ export type StartRunErrors = {
      */
     409: ProblemDetails;
     /**
-     * Invalid request body (field errors), also for a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named
+     * Invalid request body (field errors), also for an Issue Studio has not read within the last hour, or a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named
      */
     422: ProblemDetails;
     /**
@@ -3062,6 +3146,93 @@ export type StartRunResponses = {
 };
 
 export type StartRunResponse = StartRunResponses[keyof StartRunResponses];
+
+export type ListProjectIssuesData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        /**
+         * Send 1 to ask again after a failure: a failed answer is then not shown again.
+         */
+        refresh?: unknown;
+        /**
+         * Words to look for in the title; at most 256 characters, trimmed; blank means none.
+         */
+        query?: unknown;
+    };
+    url: '/api/projects/{id}/issues';
+};
+
+export type ListProjectIssuesErrors = {
+    /**
+     * Unknown project (urn:agentic-studio:problem:project-not-found)
+     */
+    404: ProblemDetails;
+    /**
+     * The project has no repository on GitHub whose Issues can be read, or is the definitions Repository (urn:agentic-studio:problem:issues-not-available; reason: no_repository, not_github or definitions)
+     */
+    409: ProblemDetails;
+    /**
+     * The search text is longer than 256 characters
+     */
+    422: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type ListProjectIssuesError = ListProjectIssuesErrors[keyof ListProjectIssuesErrors];
+
+export type ListProjectIssuesResponses = {
+    200: ProjectIssuesResponseOutput;
+};
+
+export type ListProjectIssuesResponse = ListProjectIssuesResponses[keyof ListProjectIssuesResponses];
+
+export type GetProjectIssueData = {
+    body?: never;
+    path: {
+        id: string;
+        number: string;
+    };
+    query?: {
+        /**
+         * Send 1 to ask again after a failure: a failed answer is then not shown again.
+         */
+        refresh?: string;
+    };
+    url: '/api/projects/{id}/issues/{number}';
+};
+
+export type GetProjectIssueErrors = {
+    /**
+     * Unknown project (urn:agentic-studio:problem:project-not-found)
+     */
+    404: ProblemDetails;
+    /**
+     * The project has no repository on GitHub whose Issues can be read, or is the definitions Repository (urn:agentic-studio:problem:issues-not-available; reason: no_repository, not_github or definitions)
+     */
+    409: ProblemDetails;
+    /**
+     * The number is not a positive whole number up to 2147483647
+     */
+    422: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type GetProjectIssueError = GetProjectIssueErrors[keyof GetProjectIssueErrors];
+
+export type GetProjectIssueResponses = {
+    200: ProjectIssueResponseOutput;
+};
+
+export type GetProjectIssueResponse = GetProjectIssueResponses[keyof GetProjectIssueResponses];
 
 export type ListRunsData = {
     body?: never;

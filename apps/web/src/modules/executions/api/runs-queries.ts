@@ -167,6 +167,58 @@ export function useRunProject(projectId: string | undefined) {
   });
 }
 
+/** How often a worker's answer about Issues is asked for again while it is still being read. */
+const ISSUES_POLL_MS = 1_500;
+
+const projectIssuesKey = (projectId: string, query: string, opening: number) =>
+  ['runs', 'issues', projectId, opening, query] as const;
+
+const projectIssueKey = (projectId: string, number: number, opening: number) =>
+  ['runs', 'issue', projectId, opening, number] as const;
+
+/**
+ * The open Issues of the project's repository, read by an agent worker: the first answer is
+ * `loading`, and it is asked for again until it is `ready` or `failed`. Each opening of the dialog
+ * has its own entries, which are dropped when unused, so no answer outlives its opening.
+ */
+export function useProjectIssues(
+  projectId: string,
+  query: string,
+  opening: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: projectIssuesKey(projectId, query, opening),
+    queryFn: () => api.listProjectIssues(projectId, query),
+    enabled,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: (state) => (state.state.data?.state === 'loading' ? ISSUES_POLL_MS : false),
+    refetchIntervalInBackground: false,
+  });
+}
+
+/** One Issue by number, read and polled like the list; `number` is `null` until one is asked for. */
+export function useProjectIssue(
+  projectId: string,
+  number: number | null,
+  opening: number,
+  /** Bumped to ask again after a failure. */
+  attempt: number,
+) {
+  return useQuery({
+    queryKey: [...projectIssueKey(projectId, number ?? 0, opening), attempt] as const,
+    queryFn: () => api.getProjectIssue(projectId, number!),
+    enabled: number !== null,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: (state) => (state.state.data?.state === 'loading' ? ISSUES_POLL_MS : false),
+    refetchIntervalInBackground: false,
+  });
+}
+
 /**
  * Each opening has its own cache entry (`opening` counts them), so it starts with no answer and
  * never shows an earlier opening's; finished entries are dropped (`gcTime: 0`).

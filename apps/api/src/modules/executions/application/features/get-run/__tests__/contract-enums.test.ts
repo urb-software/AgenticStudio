@@ -5,6 +5,11 @@ import {
   RUN_EVENT_TEXT_MAX_BYTES as WORKER_RUN_EVENT_TEXT_MAX_BYTES,
   FOLLOW_UP_MAX_LENGTH as WORKER_FOLLOW_UP_MAX_LENGTH,
   LOOKUP_KINDS as WORKER_LOOKUP_KINDS,
+  PROJECT_LOOKUP_KINDS as WORKER_PROJECT_LOOKUP_KINDS,
+  ISSUES_MAX as WORKER_ISSUES_MAX,
+  ISSUE_TITLE_MAX_LENGTH as WORKER_ISSUE_TITLE_MAX_LENGTH,
+  ISSUE_LABELS_MAX as WORKER_ISSUE_LABELS_MAX,
+  ISSUE_LABEL_MAX_LENGTH as WORKER_ISSUE_LABEL_MAX_LENGTH,
   MERGE_UNAVAILABLE_REASONS as CONTRACT_MERGE_UNAVAILABLE_REASONS,
   LOOKUP_CLAIM_MAX as WORKER_LOOKUP_CLAIM_MAX,
   LOOKUP_RETRY_AFTER_MAX_SECONDS as WORKER_LOOKUP_RETRY_AFTER_MAX_SECONDS,
@@ -65,6 +70,8 @@ import { TASK_MAX_LENGTH } from '../../../../domain/value-objects/task.js';
 import { RUN_EVENT_KINDS } from '../../../../domain/value-objects/run-event-kind.js';
 import { LookupHandOutRule } from '../../../../domain/value-objects/lookup-hand-out-rule.js';
 import { LOOKUP_KINDS } from '../../../../domain/value-objects/lookup-kind.js';
+import { IssueList } from '../../../../domain/value-objects/issue-list.js';
+import { PROJECT_LOOKUP_KINDS } from '../../../../domain/value-objects/project-lookup-kind.js';
 import { LookupFailure } from '../../../../domain/value-objects/lookup-failure.js';
 
 // contracts/http may not import the domain (backend.md §2), and the shared worker protocol
@@ -109,6 +116,11 @@ describe('Run enums of the HTTP contract and the worker protocol', () => {
   it('worker protocol: the same pull request states and lookup kinds and limits', () => {
     expect([...WORKER_PULL_REQUEST_STATES]).toEqual([...PULL_REQUEST_STATES]);
     expect([...WORKER_LOOKUP_KINDS]).toEqual([...LOOKUP_KINDS]);
+    expect([...WORKER_PROJECT_LOOKUP_KINDS]).toEqual([...PROJECT_LOOKUP_KINDS]);
+    expect(WORKER_ISSUES_MAX).toBe(IssueList.MAX);
+    expect(WORKER_ISSUE_TITLE_MAX_LENGTH).toBe(IssueList.TITLE_MAX_LENGTH);
+    expect(WORKER_ISSUE_LABELS_MAX).toBe(IssueList.LABELS_MAX);
+    expect(WORKER_ISSUE_LABEL_MAX_LENGTH).toBe(IssueList.LABEL_MAX_LENGTH);
     expect(WORKER_LOOKUP_CLAIM_MAX).toBe(LookupHandOutRule.CLAIM_MAX);
     expect(WORKER_LOOKUP_RETRY_AFTER_MAX_SECONDS).toBeGreaterThanOrEqual(
       LookupFailure.RETRY_DELAY_MAX_SECONDS,

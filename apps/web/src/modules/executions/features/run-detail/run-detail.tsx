@@ -30,6 +30,7 @@ import { StaleBanner } from '../../components/stale-banner';
 import { CancelRunDialog } from '../cancel-run/cancel-run-dialog';
 import { NewRunDialog } from '../new-run/new-run-dialog';
 import { type FocusedFile, RunChanges } from '../run-changes/run-changes';
+import { RunIssue } from './run-issue';
 import { RunLog, type RunLogHandle } from '../run-log/run-log';
 import { RunLogSource } from '../run-log/run-log-source';
 import { RunMergeReview } from '../run-merge-review/run-merge-review';
@@ -252,6 +253,7 @@ export function RunDetail({ runId }: { runId: string }) {
                 <FolderIcon aria-hidden="true" className="size-3.5" />
                 <ProjectLink projectId={run.projectId} />
               </span>
+              {run.issue ? <RunIssue issue={run.issue} /> : null}
             </p>
           </div>
           <RunActions run={run} />

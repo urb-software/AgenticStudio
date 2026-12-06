@@ -30,6 +30,14 @@ export const startRunRequestSchema = z
         'The Workflow to start with, by name, in place of an agent. With neither an agent, a ' +
           "Workflow nor a provider, the project's default is started.",
       ),
+    issue: z
+      .strictObject({ number: z.int().min(1).max(2_147_483_647) })
+      .optional()
+      .describe(
+        'The GitHub Issue the Task was taken from: its number. Studio records the title and link ' +
+          'from what an agent worker read for this Project within the last hour; the Task stays ' +
+          "the operator's text.",
+      ),
     provider: z
       .enum(PROVIDERS)
       .optional()

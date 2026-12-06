@@ -2030,7 +2030,7 @@
             }
           },
           "422": {
-            "description": "Invalid request body (field errors), also for a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named",
+            "description": "Invalid request body (field errors), also for an Issue Studio has not read within the last hour, or a request naming both an agent and a Workflow, a Workflow with a provider, no choice at all while the project has no default, or an agent of another provider than the one named",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2090,6 +2090,179 @@
           },
           "409": {
             "description": "The project is the definitions Repository (urn:agentic-studio:problem:definitions-project; refused: run)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/projects/{id}/issues": {
+      "get": {
+        "operationId": "listProjectIssues",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "description": "Send 1 to ask again after a failure: a failed answer is then not shown again.",
+            "schema": {}
+          },
+          {
+            "name": "query",
+            "required": false,
+            "in": "query",
+            "description": "Words to look for in the title; at most 256 characters, trimmed; blank means none.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectIssuesResponse_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project (urn:agentic-studio:problem:project-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The project has no repository on GitHub whose Issues can be read, or is the definitions Repository (urn:agentic-studio:problem:issues-not-available; reason: no_repository, not_github or definitions)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The search text is longer than 256 characters",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/api/projects/{id}/issues/{number}": {
+      "get": {
+        "operationId": "getProjectIssue",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refresh",
+            "required": false,
+            "in": "query",
+            "description": "Send 1 to ask again after a failure: a failed answer is then not shown again.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectIssueResponse_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown project (urn:agentic-studio:problem:project-not-found)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The project has no repository on GitHub whose Issues can be read, or is the definitions Repository (urn:agentic-studio:problem:issues-not-available; reason: no_repository, not_github or definitions)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The number is not a positive whole number up to 2147483647",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6787,6 +6960,21 @@
             "minLength": 1,
             "maxLength": 64
           },
+          "issue": {
+            "description": "The GitHub Issue the Task was taken from: its number. Studio records the title and link from what an agent worker read for this Project within the last hour; the Task stays the operator's text.",
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "required": [
+              "number"
+            ],
+            "additionalProperties": false
+          },
           "provider": {
             "description": "Alone, it means the Default agent of this Provider. With an `agent`, it must be the agent's Provider.",
             "type": "string",
@@ -6880,6 +7068,17 @@
             "items": {
               "$ref": "#/components/schemas/RunMcpServer_Output"
             }
+          },
+          "issue": {
+            "description": "The GitHub Issue the Task was taken from; null for a Run started without one.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunIssue_Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sendBacks": {
             "description": "How often review findings went back to the work Phase; null for a Run with an agent.",
@@ -7758,6 +7957,31 @@
         ],
         "additionalProperties": false
       },
+      "RunIssue_Output": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The Issue's number in the Project's repository."
+          },
+          "title": {
+            "type": "string",
+            "description": "The Issue's title as it was when the Run started; redacted."
+          },
+          "url": {
+            "type": "string",
+            "description": "The Issue's page on the Git host."
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "url"
+        ],
+        "additionalProperties": false
+      },
       "RunLimits_Output": {
         "type": "object",
         "properties": {
@@ -8364,6 +8588,134 @@
         "items": {
           "$ref": "#/components/schemas/Run_Output"
         }
+      },
+      "ProjectIssuesResponse_Output": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "loading",
+              "failed"
+            ],
+            "description": "ready: the answer is here; loading: an agent worker has been asked, ask again in a moment; failed: see reason."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Studio's own short reason; only when the state is \"failed\"."
+          },
+          "issues": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "Untrusted text, redacted."
+                },
+                "labels": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Untrusted text, redacted."
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "number",
+                "title",
+                "labels",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The open Issues, newest first, without pull requests; empty unless ready."
+          }
+        },
+        "required": [
+          "state",
+          "issues"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectIssueResponse_Output": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "loading",
+              "failed"
+            ],
+            "description": "ready: the answer is here; loading: an agent worker has been asked, ask again in a moment; failed: see reason."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Studio's own short reason; only when the state is \"failed\"."
+          },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Untrusted text, redacted."
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "Untrusted text, redacted, cut to fit the Task with the title."
+                  },
+                  "bodyCut": {
+                    "type": "boolean",
+                    "description": "The text was longer than the Task allows and was cut."
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "The Issue's page on the Git host."
+                  }
+                },
+                "required": [
+                  "number",
+                  "title",
+                  "body",
+                  "bodyCut",
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Issue; null unless ready."
+          }
+        },
+        "required": [
+          "state",
+          "issue"
+        ],
+        "additionalProperties": false
       },
       "RunsSummary_Output": {
         "type": "object",

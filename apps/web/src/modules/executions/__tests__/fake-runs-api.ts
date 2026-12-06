@@ -29,6 +29,8 @@ type Route =
   | 'resume'
   | 'providers'
   | 'runAgents'
+  | 'issues'
+  | 'issue'
   | 'workflows'
   | 'agentWorker'
   | 'events'
@@ -70,6 +72,8 @@ const ROUTES: readonly [RegExp, (method: string) => Route][] = [
   [/^\/api\/runs\/([^/]+)\/resume$/, () => 'resume'],
   [/^\/api\/providers()$/, () => 'providers'],
   [/^\/api\/projects\/([^/]+)\/run-agents$/, () => 'runAgents'],
+  [/^\/api\/projects\/([^/]+)\/issues$/, () => 'issues'],
+  [/^\/api\/projects\/([^/]+)\/issues\/([^/]+)$/, () => 'issue'],
   [/^\/api\/workflows()$/, () => 'workflows'],
   [/^\/api\/agent-worker()$/, () => 'agentWorker'],
   [/^\/api\/runs\/([^/]+)\/cancel$/, () => 'cancel'],
@@ -230,6 +234,8 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
     resume: [],
     providers: [],
     runAgents: [],
+    issues: [],
+    issue: [],
     workflows: [],
     agentWorker: [],
     cancel: [],
@@ -255,7 +261,9 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
     requestMergeReview: [],
     mergeReviewFile: [],
   };
-  const calls: { route: Route; body?: unknown; query?: URLSearchParams }[] = [];
+  const calls: { route: Route; body?: unknown; query?: URLSearchParams; number?: string }[] = [];
+  /** The repository the project has; none by default (so no Issues are offered). */
+  let repositoryUrl: string | null = null;
   /** What `GET /api/agent-worker` answers: no worker connected by default. */
   let agentWorker: AgentWorkerOutput = { connected: false };
   /** What `GET /api/workflows` lists: none by default. */
@@ -340,7 +348,12 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
         : route === 'refresh'
           ? ((await request.json().catch(() => undefined)) as unknown)
           : undefined;
-    calls.push({ route, body, query: searchParams });
+    calls.push({
+      route,
+      body,
+      query: searchParams,
+      ...(route === 'issue' ? { number: match![2] } : {}),
+    });
     const response = scripted[route].shift();
     if (response) return json(response.status, response.body);
     switch (route) {
@@ -348,7 +361,13 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
         return json(200, { items: [PROJECT] });
       case 'project':
         return id === PROJECT.id
-          ? json(200, { ...PROJECT, repository: null })
+          ? json(200, {
+              ...PROJECT,
+              repository:
+                repositoryUrl === null
+                  ? null
+                  : { state: 'ready', url: repositoryUrl, integrationBranch: 'dev' },
+            })
           : json(404, problem(404, 'Project not found'));
       case 'projectRuns':
         return json(
@@ -368,6 +387,10 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
         return json(200, BOTH_AVAILABLE);
       case 'runAgents':
         return json(200, DEFAULT_RUN_AGENTS);
+      case 'issues':
+        return json(200, { state: 'ready', issues: [] });
+      case 'issue':
+        return json(200, { state: 'loading', issue: null });
       case 'workflows':
         return json(200, {
           commit: SHA,
@@ -732,11 +755,22 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
       case 'stream':
         return openStream(id!, Number(searchParams.get('after') ?? 0), request.signal);
       case 'start': {
-        const { task, provider } = body as Pick<RunOutput, 'task' | 'provider'>;
+        const { task, provider, issue } = body as Pick<RunOutput, 'task' | 'provider'> & {
+          issue?: { number: number };
+        };
         const run = aRun({
           projectId: id!,
           task: task.trim(),
           provider,
+          ...(issue
+            ? {
+                issue: {
+                  number: issue.number,
+                  title: `Issue ${issue.number}`,
+                  url: `https://github.com/acme/shop/issues/${issue.number}`,
+                },
+              }
+            : {}),
           createdAt: new Date().toISOString(),
         });
         runs.unshift(run);
@@ -749,6 +783,10 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
   return {
     /** Requests to `route`, in order. */
     calls: (route: Route) => calls.filter((call) => call.route === route),
+    /** The project's repository: Issues are offered for a GitHub one only. */
+    setRepositoryUrl(url: string | null) {
+      repositoryUrl = url;
+    },
     /** The next request to `route` gets this response instead of the default. */
     respondNext(route: Route, status: number, body: unknown) {
       scripted[route].push({ status, body });

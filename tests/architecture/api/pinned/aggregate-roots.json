@@ -22,6 +22,9 @@
     "executions/ReviewComments": {
       "reason": "Its own repository, one loaded set per Run, replaced by each load and removed when a Follow-up from it is sent; refers to the Run by id."
     },
+    "executions/ProjectLookup": {
+      "reason": "Its own id and repository; a lookup of a Project's Issues is claimed and answered by a worker in its own transaction; refers to the Project by id."
+    },
     "executions/Run": {
       "reason": "Its own id that others refer to, its own repository and table; changed in its own transaction under the row lock; its rules hold across its steps and messages."
     },

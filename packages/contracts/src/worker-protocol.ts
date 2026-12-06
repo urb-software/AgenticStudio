@@ -507,6 +507,14 @@ export const runPayloadSchema = z
      */
     mcpServers: mcpServerClaimListSchema,
     task: z.string().min(1).max(TASK_MAX_LENGTH),
+    /**
+     * The Issue the Task was taken from, when the Run was started from one; absent or `null`
+     * otherwise. The agent gets the Task marked as data then.
+     */
+    issue: z
+      .strictObject({ number: z.int().positive().max(PG_INT_MAX) })
+      .nullable()
+      .optional(),
     /** The commit of the integration branch the Run starts from. */
     startCommit: z.string().min(1).max(64),
     /**
@@ -1652,11 +1660,91 @@ export const reviewCommentsResultSchema = z
 export type ReviewCommentsResult = z.infer<typeof reviewCommentsResultSchema>;
 
 /**
+ * Lookups about a Project, not a Run: reading the open Issues of the Project's own repository
+ * (the list, with a search text, or one Issue by number). Same worker loop, same reads-only rule.
+ */
+export const PROJECT_LOOKUP_KINDS = ['issue_list', 'issue'] as const;
+export const projectLookupKindSchema = z.enum(PROJECT_LOOKUP_KINDS);
+export type ProjectLookupKind = z.infer<typeof projectLookupKindSchema>;
+
+/** Most Issues one `issue_list` answer carries. */
+export const ISSUES_MAX = 50;
+
+/** Longest Issue title, in characters; a longer one is cut. */
+export const ISSUE_TITLE_MAX_LENGTH = 256;
+
+/** Most labels of one listed Issue, and the longest label name, in characters. */
+export const ISSUE_LABELS_MAX = 20;
+export const ISSUE_LABEL_MAX_LENGTH = 50;
+
+/** Longest search text of an `issue_list` lookup, in characters. */
+export const ISSUE_SEARCH_MAX_LENGTH = 256;
+
+/** One listed Issue. Its text is untrusted: anyone can write an Issue on a public repository. */
+export const issueSummarySchema = z.strictObject({
+  number: z.int().positive().max(PG_INT_MAX),
+  title: z.string().min(1).max(ISSUE_TITLE_MAX_LENGTH),
+  labels: z.array(z.string().min(1).max(ISSUE_LABEL_MAX_LENGTH)).max(ISSUE_LABELS_MAX),
+  updatedAt: z.iso.datetime(),
+});
+export type IssueSummary = z.infer<typeof issueSummarySchema>;
+
+/** The open Issues of the repository, newest first, without pull requests. */
+export const issueListResultSchema = z.strictObject({
+  issues: z.array(issueSummarySchema).max(ISSUES_MAX),
+});
+export type IssueListResult = z.infer<typeof issueListResultSchema>;
+
+/**
+ * One Issue: the title, and the text cut so that title, a blank line and text fit
+ * {@link TASK_MAX_LENGTH} (`bodyCut` says it was cut).
+ */
+export const issueResultSchema = z
+  .strictObject({
+    number: z.int().positive().max(PG_INT_MAX),
+    title: z.string().min(1).max(ISSUE_TITLE_MAX_LENGTH),
+    body: z.string().max(TASK_MAX_LENGTH),
+    bodyCut: z.boolean(),
+    url: webUrlSchema,
+  })
+  .refine(
+    (issue) =>
+      issue.title.length + (issue.body.length === 0 ? 0 : 2 + issue.body.length) <= TASK_MAX_LENGTH,
+    { path: ['body'], message: 'The title, a blank line and the text fit the Task.' },
+  );
+export type IssueResult = z.infer<typeof issueResultSchema>;
+
+/**
+ * A claimed Project lookup: the repository as the Project connected it (never a credential; the
+ * worker checks it names a GitHub repository) and what to read, never taken from the operator's
+ * words about the repository.
+ */
+export const projectLookupPayloadSchema = z
+  .strictObject({
+    id: z.uuid(),
+    kind: projectLookupKindSchema,
+    projectId: z.uuid(),
+    repository: z.strictObject({ remoteUrl: z.string().min(1).max(REMOTE_URL_MAX_LENGTH) }),
+    /** For `issue_list`: the words to look for in a title; absent: no search. */
+    search: z.string().min(1).max(ISSUE_SEARCH_MAX_LENGTH).optional(),
+    /** For `issue`: the Issue's number. */
+    number: z.int().positive().max(PG_INT_MAX).optional(),
+  })
+  .refine(
+    (lookup) =>
+      lookup.kind === 'issue'
+        ? lookup.number !== undefined && lookup.search === undefined
+        : lookup.number === undefined,
+    { path: ['number'], message: 'An issue lookup names a number, an issue_list lookup a search.' },
+  );
+export type ProjectLookupPayload = z.infer<typeof projectLookupPayloadSchema>;
+
+/**
  * One claimed lookup (`POST /api/worker/lookups/claim` answers an array, empty when none waits):
  * what the worker needs, nothing else. The repository is the remote as connected, never a
  * credential; the worker checks it names a GitHub repository and the pull request is the Run's.
  */
-export const lookupPayloadSchema = z
+export const runLookupPayloadSchema = z
   .strictObject({
     id: z.uuid(),
     kind: lookupKindSchema,
@@ -1683,6 +1771,10 @@ export const lookupPayloadSchema = z
       message: 'A review_comments lookup says what to load, and no other lookup does.',
     },
   );
+export type RunLookupPayload = z.infer<typeof runLookupPayloadSchema>;
+
+/** A claimed lookup: about a Run's pull request, or about a Project's Issues. */
+export const lookupPayloadSchema = z.union([runLookupPayloadSchema, projectLookupPayloadSchema]);
 export type LookupPayload = z.infer<typeof lookupPayloadSchema>;
 
 /** `POST /api/worker/lookups/claim` body. */
@@ -1775,6 +1867,18 @@ export const lookupResultRequestSchema = z.union([
     ok: z.literal(true),
     kind: z.literal('review_comments'),
     result: reviewCommentsResultSchema,
+  }),
+  z.strictObject({
+    workerId: workerIdSchema,
+    ok: z.literal(true),
+    kind: z.literal('issue_list'),
+    result: issueListResultSchema,
+  }),
+  z.strictObject({
+    workerId: workerIdSchema,
+    ok: z.literal(true),
+    kind: z.literal('issue'),
+    result: issueResultSchema,
   }),
   z.strictObject({
     workerId: workerIdSchema,
