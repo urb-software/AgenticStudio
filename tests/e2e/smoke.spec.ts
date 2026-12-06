@@ -4046,7 +4046,7 @@ test('a Run started from an Issue: the chooser, the Task and the link on the Run
   await expect(rows.nth(1)).toContainText('Second <b>one</b>');
   await expectNoAxeViolations(page);
   const issueText = await task.inputValue();
-  const octoBox = comments.getByRole('checkbox', { name: 'Add the comment by octo to the Task' });
+  const octoBox = comments.getByRole('checkbox', { name: 'Add the comment by octo' });
   await octoBox.check();
   await expect(task).toHaveValue(/### Comment by octo on 2026-12-01\nThe comment:\n`{3,}text\n/);
   await expect(task).toHaveValue(/These comments were written in the discussion of the Issue/);

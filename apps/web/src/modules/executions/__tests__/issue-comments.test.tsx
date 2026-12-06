@@ -61,6 +61,7 @@ async function chooseIssue(answer: object = issue()) {
   api.respondNext('issue', 200, { state: 'ready', issue: answer });
   await userEvent.click(within(chooser()).getByRole('button', { name: /#12 Fix the login/ }));
   await vi.waitFor(() => expect(taskInput().value).toContain('Fix the login'));
+  await within(dialog()).findByTestId('issue-comments');
   return api;
 }
 

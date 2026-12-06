@@ -50,7 +50,7 @@ function CommentRow({
         className="mt-1 size-4 shrink-0 accent-brand pointer-coarse:size-5"
         checked={checked}
         disabled={disabled || blocked}
-        aria-label={`Add the comment by ${comment.author} to the Task`}
+        aria-label={`Add the comment by ${comment.author}`}
         aria-describedby={blocked ? `${id}-blocked` : `${id}-body`}
         onChange={(event) => onToggle(event.target.checked)}
       />
