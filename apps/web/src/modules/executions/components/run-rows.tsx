@@ -2,7 +2,9 @@
 
 import {
   CircleCheckIcon,
+  CircleDotIcon,
   CircleXIcon,
+  ExternalLinkIcon,
   FlagIcon,
   GitPullRequestIcon,
   TriangleAlertIcon,
@@ -18,6 +20,7 @@ import {
   summarizeChecks,
   taskSummary,
 } from './run-presentation';
+import { isGitHubIssueUrl } from './github-links';
 import { RunUsageInline } from './run-usage';
 
 /**
@@ -43,6 +46,37 @@ function ChecksMarker({ pullRequest }: { pullRequest: NonNullable<RunOutput['pul
       <Icon aria-hidden="true" className="size-3.5" />
       {marker === 'failed' ? 'Checks failed' : 'Checks passed'}
     </span>
+  );
+}
+
+/**
+ * The Issue a Run started from: "#n" as a link to its page on GitHub, raised above the row's own
+ * link so it can be used on its own. An address that is not an Issue page on github.com is shown
+ * as plain text.
+ */
+function IssueMarker({ issue }: { issue: NonNullable<RunOutput['issue']> }) {
+  const content = (
+    <>
+      <CircleDotIcon aria-hidden="true" className="size-3.5" />
+      <span>
+        <span className="sr-only">Issue </span>#{issue.number}
+      </span>
+    </>
+  );
+  if (!isGitHubIssueUrl(issue.url)) {
+    return <span className="inline-flex items-center gap-1 font-mono text-code">{content}</span>;
+  }
+  return (
+    <a
+      href={issue.url}
+      aria-label={`Issue #${issue.number} (opens GitHub in a new tab)`}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="relative z-10 inline-flex items-center gap-1 font-mono text-code text-brand no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      {content}
+      <ExternalLinkIcon aria-hidden="true" className="size-3" />
+    </a>
   );
 }
 
@@ -119,6 +153,7 @@ export function RunRows({ runs, now, label, projectNames }: RunRowsProps) {
                 <span>Model </span>
                 <span className="font-mono text-code">{run.agent.model}</span>
               </span>
+              {run.issue ? <IssueMarker issue={run.issue} /> : null}
               {run.pullRequest ? (
                 // A marker, not a link: the row is one link to the Run page.
                 <span className="inline-flex items-center gap-1 font-mono text-code">

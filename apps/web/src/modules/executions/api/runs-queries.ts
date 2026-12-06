@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AnswerRunRequest,
   api,
@@ -63,9 +63,13 @@ function summaryPollInterval(summary: RunsSummaryOutput | undefined): number | f
 /** Every cache entry of this module starts with this key, so a start can refresh them all. */
 const RUNS_KEY = ['runs'] as const;
 
-const projectRunsKey = (projectId: string) => ['runs', 'project', projectId] as const;
+const projectRunsKey = (projectId: string, issue?: number) =>
+  issue === undefined
+    ? (['runs', 'project', projectId] as const)
+    : (['runs', 'project', projectId, 'issue', issue] as const);
 
-const ALL_RUNS_KEY = ['runs', 'all'] as const;
+const allRunsKey = (issue?: number) =>
+  issue === undefined ? (['runs', 'all'] as const) : (['runs', 'all', 'issue', issue] as const);
 
 const RUNS_SUMMARY_KEY = ['runs', 'summary'] as const;
 
@@ -88,20 +92,24 @@ const runProjectKey = (projectId: string) => ['runs', 'project-detail', projectI
  * active, and only while the tab is visible (TanStack Query pauses intervals in a hidden tab
  * and refetches on focus).
  */
-export function useProjectRuns(projectId: string, enabled = true) {
+export function useProjectRuns(projectId: string, enabled = true, issue?: number) {
   return useQuery({
-    queryKey: projectRunsKey(projectId),
-    queryFn: () => api.listProjectRuns(projectId),
+    queryKey: projectRunsKey(projectId, issue),
+    queryFn: () => api.listProjectRuns(projectId, issue),
     enabled,
+    // Changing the filter keeps the rows on screen until the narrowed list arrives.
+    placeholderData: keepPreviousData,
     refetchInterval: (query) => pollIntervalFor(query.state.data),
     refetchIntervalInBackground: false,
   });
 }
 
-export function useAllRuns() {
+/** Every Run across the projects; with `issue`, only the Runs started from that Issue number. */
+export function useAllRuns(issue?: number) {
   return useQuery({
-    queryKey: ALL_RUNS_KEY,
-    queryFn: api.listRuns,
+    queryKey: allRunsKey(issue),
+    queryFn: () => api.listRuns(issue),
+    placeholderData: keepPreviousData,
     refetchInterval: (query) => pollIntervalFor(query.state.data),
     refetchIntervalInBackground: false,
   });
@@ -216,6 +224,23 @@ export function useProjectIssue(
     retry: false,
     refetchInterval: (state) => (state.state.data?.state === 'loading' ? ISSUES_POLL_MS : false),
     refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * Asks the agent worker to read the Issues again after a failure: the request carries
+ * `refresh=1`, so the failed answer is not shown again. The answer is read by the list query.
+ */
+export function useReadProjectIssuesAgain(projectId: string) {
+  return useMutation({
+    mutationFn: (query: string) => api.listProjectIssues(projectId, query, true),
+  });
+}
+
+/** The same for one Issue by number. */
+export function useReadProjectIssueAgain(projectId: string) {
+  return useMutation({
+    mutationFn: (number: number) => api.getProjectIssue(projectId, number, true),
   });
 }
 

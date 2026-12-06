@@ -4031,4 +4031,32 @@ test('a Run started from an Issue: the chooser, the Task and the link on the Run
   );
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
   await expectInBothThemes(page, link);
+
+  // Story #409: the project's Runs list shows the Issue as a link and narrows to its Runs; the
+  // filter is in the address, so it survives a reload.
+  await page.goto(`/projects/${projectId}`);
+  const runsList = page.getByRole('region', { name: 'Runs' });
+  const issueLink = runsList.getByRole('link', {
+    name: 'Issue #12 (opens GitHub in a new tab)',
+  });
+  await expect(issueLink).toHaveAttribute('href', `https://github.com/${owner}/${repo}/issues/12`);
+  await expect(issueLink).toHaveAttribute('target', '_blank');
+  await expect(issueLink).toHaveAttribute('rel', 'noreferrer noopener');
+  const filterField = runsList.getByLabel('Runs of Issue number');
+  await filterField.fill('12');
+  await runsList.getByRole('button', { name: 'Show runs' }).click();
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}\?issue=12$/);
+  await expect(runsList.getByRole('listitem')).toHaveCount(1);
+  await page.reload();
+  await expect(page).toHaveURL(/\?issue=12$/);
+  await expect(filterField).toHaveValue('12');
+  await expect(runsList.getByRole('listitem')).toHaveCount(1);
+  await filterField.fill('99');
+  await runsList.getByRole('button', { name: 'Show runs' }).click();
+  await expect(runsList.getByText('No runs of Issue #99')).toBeVisible();
+  await expectNoAxeViolations(page);
+  await runsList.getByRole('button', { name: 'Clear filter' }).click();
+  await expect(page).not.toHaveURL(/issue=/);
+  await expect(runsList.getByRole('listitem')).toHaveCount(1);
+  await expectInBothThemes(page, runsList);
 });

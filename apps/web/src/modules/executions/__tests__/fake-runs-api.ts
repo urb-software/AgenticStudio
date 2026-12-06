@@ -328,6 +328,7 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
 
   const fetch = vi.fn(async (request: Request): Promise<Response> => {
     const { pathname, searchParams } = new URL(request.url);
+    const issueFilter = searchParams.get('issue');
     const matched = ROUTES.map(([pattern, route]) => [pattern.exec(pathname), route] as const).find(
       ([match]) => match,
     );
@@ -372,10 +373,16 @@ export function fakeRunsApi(initial: RunOutput[] = []) {
       case 'projectRuns':
         return json(
           200,
-          runs.filter((run) => run.projectId === id),
+          runs.filter(
+            (run) =>
+              run.projectId === id && (!issueFilter || run.issue?.number === Number(issueFilter)),
+          ),
         );
       case 'runs':
-        return json(200, [...runs]);
+        return json(
+          200,
+          runs.filter((run) => !issueFilter || run.issue?.number === Number(issueFilter)),
+        );
       case 'summary':
         // The API's counts: queued, preparing and running are under way.
         return json(200, {
