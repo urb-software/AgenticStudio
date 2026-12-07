@@ -17,6 +17,8 @@ import { isMcpServerId } from '../../domain/value-objects/mcp-server-id.js';
 /** One transaction-scoped advisory lock serialises the adds, so the count and the insert agree. */
 const ADD_LOCK = 'studio.mcp.add';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** Prisma's code for a delete or update of a row that does not exist. */
 const NOT_FOUND = 'P2025';
 
@@ -138,5 +140,30 @@ export class PrismaMcpServerRepository implements McpServerRepository {
       }
       throw error;
     }
+  }
+
+  async releaseUnreferencedTokens(
+    candidates: string[],
+    release: (reference: string) => Promise<void>,
+    limit: number,
+  ): Promise<number> {
+    const valid = candidates.filter((reference) => UUID.test(reference));
+    if (valid.length === 0 || limit <= 0) return 0;
+    return this.db.$transaction(async (tx) => {
+      // SHARE blocks inserts and updates of the table until commit, reads stay free.
+      await tx.$executeRaw`LOCK TABLE mcp_servers IN SHARE MODE`;
+      const rows = await tx.$queryRaw<{ ref: string }[]>`
+        SELECT token_secret_id::text AS ref FROM mcp_servers
+        WHERE token_secret_id = ANY(${valid}::uuid[])`;
+      const referenced = new Set(rows.map((row) => row.ref));
+      let deleted = 0;
+      for (const reference of valid) {
+        if (deleted >= limit) break;
+        if (referenced.has(reference)) continue;
+        await release(reference);
+        deleted += 1;
+      }
+      return deleted;
+    });
   }
 }

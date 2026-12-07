@@ -10,6 +10,7 @@ import { GetProjectServersHandler } from './application/features/get-project-ser
 import { SetProjectServersHandler } from './application/features/set-project-servers/handler.js';
 import { RemoveServerHandler } from './application/features/remove-server/handler.js';
 import { UpdateServerHandler } from './application/features/update-server/handler.js';
+import { SweepOrphanedServerTokensHandler } from './application/features/sweep-orphaned-server-tokens/handler.js';
 import { CLOCK } from './application/ports/clock.js';
 import { MCP_CONNECTION_CHECKER } from './application/ports/connection-checker.js';
 import { PROJECT_MCP_SERVERS } from './contracts/index.js';
@@ -23,6 +24,10 @@ import { CheckServerEndpoint } from './entry-points/http/operator/check-server/e
 import { ListServersEndpoint } from './entry-points/http/operator/list-servers/endpoint.js';
 import { RemoveServerEndpoint } from './entry-points/http/operator/remove-server/endpoint.js';
 import { UpdateServerEndpoint } from './entry-points/http/operator/update-server/endpoint.js';
+import {
+  SERVER_TOKEN_SWEEP_SETTINGS,
+  ServerTokenSweepScheduler,
+} from './entry-points/schedulers/server-token-sweep.js';
 import { StreamableHttpConnectionChecker } from './infrastructure/adapters/streamable-http-connection-checker.js';
 import { SystemClock } from './infrastructure/adapters/system-clock.js';
 import { PrismaProjectMcpServersRepository } from './infrastructure/repositories/prisma-project-mcp-servers-repository.js';
@@ -57,6 +62,9 @@ export class McpModule {
         GetProjectServersHandler,
         SetProjectServersHandler,
         TakeRunServersHandler,
+        SweepOrphanedServerTokensHandler,
+        { provide: SERVER_TOKEN_SWEEP_SETTINGS, useValue: { intervalMs: 15 * 60 * 1000 } },
+        ServerTokenSweepScheduler,
         ServerTokens,
         { provide: PROJECT_MCP_SERVERS, useClass: HandlerProjectMcpServers },
         {

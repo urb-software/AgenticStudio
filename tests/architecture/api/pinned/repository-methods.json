@@ -219,7 +219,11 @@
         "kind": "atomic",
         "reason": "One transaction reads the row under a lock, calls a pure callback that applies the domain's rules (an edit, or a finished check kept only for the address it checked) and writes the result, so an edit and a check that ends meanwhile never overwrite each other."
       },
-      "remove": { "kind": "save" }
+      "remove": { "kind": "save" },
+      "releaseUnreferencedTokens": {
+        "kind": "atomic",
+        "reason": "One transaction locks the table against writes, reads which candidate secrets a row refers to and deletes the unreferenced ones through the secret store port, so a server saved at the same moment keeps its secret."
+      }
     },
     "mcp/ProjectMcpServersRepository": {
       "find": { "kind": "load" },
