@@ -219,7 +219,8 @@
         "kind": "atomic",
         "reason": "One transaction reads the row under a lock, calls a pure callback that applies the domain's rules (an edit, or a finished check kept only for the address it checked) and writes the result, so an edit and a check that ends meanwhile never overwrite each other."
       },
-      "remove": { "kind": "save" }
+      "remove": { "kind": "save" },
+      "referencedTokens": { "kind": "query" }
     },
     "mcp/ProjectMcpServersRepository": {
       "find": { "kind": "load" },

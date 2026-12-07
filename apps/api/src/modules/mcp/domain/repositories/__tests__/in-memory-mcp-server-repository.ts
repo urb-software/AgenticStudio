@@ -47,6 +47,11 @@ export class InMemoryMcpServerRepository implements McpServerRepository {
     return Promise.resolve(current);
   }
 
+  referencedTokens(candidates: string[]): Promise<string[]> {
+    const referenced = new Set([...this.servers.values()].map((server) => server.tokenRef));
+    return Promise.resolve(candidates.filter((reference) => referenced.has(reference)));
+  }
+
   private nameTaken(name: string, exceptId: string): boolean {
     return [...this.servers.values()].some(
       (server) => server.id !== exceptId && server.name.value === name,

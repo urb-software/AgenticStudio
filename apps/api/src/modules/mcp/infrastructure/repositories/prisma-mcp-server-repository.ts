@@ -17,6 +17,8 @@ import { isMcpServerId } from '../../domain/value-objects/mcp-server-id.js';
 /** One transaction-scoped advisory lock serialises the adds, so the count and the insert agree. */
 const ADD_LOCK = 'studio.mcp.add';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** Prisma's code for a delete or update of a row that does not exist. */
 const NOT_FOUND = 'P2025';
 
@@ -138,5 +140,14 @@ export class PrismaMcpServerRepository implements McpServerRepository {
       }
       throw error;
     }
+  }
+
+  async referencedTokens(candidates: string[]): Promise<string[]> {
+    const valid = candidates.filter((reference) => UUID.test(reference));
+    if (valid.length === 0) return [];
+    const rows = await this.db.$queryRaw<{ ref: string }[]>`
+      SELECT token_secret_id::text AS ref FROM mcp_servers
+      WHERE token_secret_id = ANY(${valid}::uuid[])`;
+    return rows.map((row) => row.ref);
   }
 }
