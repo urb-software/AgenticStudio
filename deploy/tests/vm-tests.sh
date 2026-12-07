@@ -603,6 +603,7 @@ expect_true "... and the agent side with it" wait_for agent_side_down
 expect_true "the verify timer is active" systemctl is-active --quiet agentic-studio-agent-firewall-verify.timer
 systemctl start "user@$uid.service"
 expect_true "restarting the agent side restores the rules" "$firewall" verify
+expect_true "... and its rootless Docker is back" wait_for agent_side_up
 
 section "The Preview side never runs without its firewall"
 preview_firewall=/usr/local/sbin/agentic-studio-preview-firewall
