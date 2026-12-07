@@ -6,11 +6,12 @@ import {
   WORKSPACE_PACKAGES_FROM_SOURCE,
   type Gate,
 } from '../harness';
+import { ENTRYPOINT_RULES, entrypointViolations } from './entrypoint-rules';
 import { STYLING_RULES, stylingViolations } from './styling-rules';
 
-// A file directly in a module's folder is a public entry point: index.ts (the whole API) or a
-// light one such as shell.ts or run-page.ts (frontend.md §3).
-const PUBLIC_ENTRYPOINT = '^src/modules/[^/]+/[^/]+\\.tsx?$';
+// A .ts file directly in a module's folder is a public entry point: index.ts (the whole API) or a
+// light one such as shell.ts; web-module-root-files-are-entrypoints checks what it holds.
+const PUBLIC_ENTRYPOINT = '^src/modules/[^/]+/[^/]+\\.ts$';
 const GENERATED_CLIENT = '^src/platform/api/generated/';
 
 /**
@@ -111,5 +112,8 @@ export const webGate: Gate = {
     },
   ],
   unitCycles: { rule: 'web-no-module-cycle', unit: /^(src\/modules\/[^/]+)\// },
-  structural: { rules: STYLING_RULES, check: stylingViolations },
+  structural: {
+    rules: [...STYLING_RULES, ...ENTRYPOINT_RULES],
+    check: (baseDir) => [...stylingViolations(baseDir), ...entrypointViolations(baseDir)],
+  },
 };

@@ -98,7 +98,7 @@ The module layout and the thirteen structure rules are canonical in [Backend](..
 
 **Dependency rules:**
 
-- Cross-module consumers use a public `index.ts` or another explicitly approved entrypoint.
+- Cross-module consumers use a public `index.ts` or another explicitly approved entrypoint. An entrypoint is a `.ts` file directly in `src/modules/<module>/` (`web-cross-module-public-entrypoints-only`, `web-app-imports-public-entrypoints-only`), and `web-module-root-files-are-entrypoints` requires every such file to hold only comments and named re-exports (`export { … } from './…'`, `export type { … } from './…'`) from inside its own module: no `export *`, no declarations, no other imports, no `.tsx` (read with the TypeScript parser). Whether an entrypoint is light is left to the build's first-load numbers.
 - No imports of private stores, hooks, editor internals or services from another module.
 - `shared/` does not import `modules/`; `platform/` does not import business modules. No cycles.
 - `app/` composes feature APIs rather than reaching into private feature files.
@@ -233,6 +233,8 @@ Positive and negative fixtures prove the rules catch violations:
 | `packages/contracts` exports a `<Name>V<n>` or `<Name>V<n>Schema` name | FAIL |
 | Web imports `@/modules/agents` public entrypoint | PASS |
 | Web deep-imports another module's private Zustand store | FAIL |
+| A file directly in a module's folder holds code, is `.tsx`, or uses `export *` | FAIL |
+| A module's folder has a `shell.ts` of re-exports from inside the module | PASS |
 | Two modules introduce a dependency cycle | FAIL |
 
 A change to architecture tooling must run the fixtures; a configuration edit must **never** silently disable enforcement.
