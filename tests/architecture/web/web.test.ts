@@ -48,6 +48,12 @@ describeGate('web', webGate, 'apps/web', [
   { fixture: 'modules-and-app-import-platform', expected: [] },
   { fixture: 'generated-client-internal-cycle', expected: [] },
   {
+    fixture: 'shell-reaches-api-schemas',
+    expected: ['web-shell-does-not-reach-api-schemas'],
+    qualityRow:
+      'The Studio layout, `_shell/` or `/login` reaches the generated Zod schemas (`platform/api/schemas`)',
+  },
+  {
     fixture: 'app-deep-imports-module-internals',
     expected: ['web-app-imports-public-entrypoints-only'],
   },

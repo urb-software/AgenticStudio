@@ -79,6 +79,11 @@ export const QUALITY_TABLE = [
     expected: 'PASS',
     gate: 'web',
   },
+  {
+    row: 'The Studio layout, `_shell/` or `/login` reaches the generated Zod schemas (`platform/api/schemas`)',
+    expected: 'FAIL',
+    gate: 'web',
+  },
   { row: 'Two modules introduce a dependency cycle', expected: 'FAIL', gate: 'api' },
   {
     row: '`application/` imports an HTTP, schema, OpenAPI, queue or scheduler API',

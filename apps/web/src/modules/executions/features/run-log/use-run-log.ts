@@ -1,12 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  api,
-  RUN_EVENTS_PAGE_MAX,
-  type RunEventOutput,
-  streamRunEvents,
-} from '../../../../platform/api';
+import { api, RUN_EVENTS_PAGE_MAX, type RunEventOutput } from '../../../../platform/api';
+import { streamRunEvents } from '../../../../platform/api/schemas';
 import { followStream, type LiveStatus } from '../../../../platform/realtime/follow-stream';
 
 /** Events read per page of the stored log (the API's largest page). */

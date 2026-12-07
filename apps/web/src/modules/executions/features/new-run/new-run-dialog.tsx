@@ -20,7 +20,8 @@ import {
 } from '@/shared/ui/dialog';
 import { NativeSelect } from '@/shared/ui/native-select';
 import { Label } from '@/shared/ui/label';
-import { ApiError, type StartRunRequest, startRunRequestHint } from '../../../../platform/api';
+import { ApiError, type StartRunRequest } from '../../../../platform/api';
+import { startRunRequestHint } from '../../../../platform/api/schemas';
 import {
   useProviderAvailability,
   useRunAgents,

@@ -15,7 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/shared/ui/dialog';
-import { ApiError, bringUpToDateRequestHint, type RunOutput } from '../../../../platform/api';
+import { ApiError, type RunOutput } from '../../../../platform/api';
+import { bringUpToDateRequestHint } from '../../../../platform/api/schemas';
 import { useBringUpToDateRun } from '../../api/runs-queries';
 import { taskSummary } from '../../components/run-presentation';
 

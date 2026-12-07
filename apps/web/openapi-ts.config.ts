@@ -6,5 +6,10 @@ import { defineConfig } from '@hey-api/openapi-ts';
 export default defineConfig({
   input: '../api/openapi.json',
   output: { path: 'src/platform/api/generated' },
-  plugins: ['@hey-api/typescript', '@hey-api/client-fetch', '@hey-api/sdk', 'zod'],
+  plugins: [
+    '@hey-api/typescript',
+    '@hey-api/client-fetch',
+    '@hey-api/sdk',
+    { name: 'zod', requests: false, responses: false },
+  ],
 });

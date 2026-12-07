@@ -9,7 +9,8 @@ import { Button } from '@/shared/ui/button';
 import { TextField } from '@/shared/components/text-field';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/sonner';
-import { ApiError, createProjectRequestHint } from '../../../../platform/api';
+import { ApiError } from '../../../../platform/api';
+import { createProjectRequestHint } from '../../../../platform/api/schemas';
 import { ProjectRepository } from '@/modules/projects/repository';
 import {
   DEFINITIONS_PROJECT_NAME,

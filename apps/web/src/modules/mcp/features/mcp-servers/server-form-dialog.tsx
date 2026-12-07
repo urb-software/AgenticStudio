@@ -19,9 +19,9 @@ import { toast } from '@/shared/ui/sonner';
 import {
   ApiError,
   type CreateMcpServerRequest,
-  createMcpServerRequestHint,
   type McpServerOutput,
 } from '../../../../platform/api';
+import { createMcpServerRequestHint } from '../../../../platform/api/schemas';
 import { useCreateMcpServer, useUpdateMcpServer } from '../../api/mcp-queries';
 
 const NAME_HELP = 'Lower-case letters, digits and "-", starting with a letter, at most 32.';
