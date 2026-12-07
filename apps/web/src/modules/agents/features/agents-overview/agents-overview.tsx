@@ -10,7 +10,7 @@ import { TextField } from '@/shared/components/text-field';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/sonner';
 import { ApiError, createProjectRequestHint } from '../../../../platform/api';
-import { ProjectRepository } from '../../../projects';
+import { ProjectRepository } from '@/modules/projects/repository';
 import {
   DEFINITIONS_PROJECT_NAME,
   nameProblemOf,

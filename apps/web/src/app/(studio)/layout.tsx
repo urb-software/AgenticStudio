@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { RunIndicator } from '@/modules/executions';
+import { RunIndicator } from '@/modules/executions/shell';
 import { OperatorMenu } from '@/platform/auth';
 import { QueryProvider } from '@/platform/query/query-provider';
 import { SidebarInset, SidebarProvider } from '@/shared/ui/sidebar';

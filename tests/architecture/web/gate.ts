@@ -8,7 +8,9 @@ import {
 } from '../harness';
 import { STYLING_RULES, stylingViolations } from './styling-rules';
 
-const PUBLIC_ENTRYPOINT = '^src/modules/[^/]+/index\\.tsx?$';
+// A file directly in a module's folder is a public entry point: index.ts (the whole API) or a
+// light one such as shell.ts or run-page.ts (frontend.md §3).
+const PUBLIC_ENTRYPOINT = '^src/modules/[^/]+/[^/]+\\.tsx?$';
 const GENERATED_CLIENT = '^src/platform/api/generated/';
 
 /**
@@ -25,8 +27,8 @@ export const webGate: Gate = {
     {
       name: 'web-cross-module-public-entrypoints-only',
       comment:
-        'A frontend module uses another module only through its public index.ts, never its private ' +
-        'stores, hooks, services or editor internals.',
+        'A frontend module uses another module only through its public entry point (a file directly in its folder), never its private stores, ' +
+        'hooks, services or editor internals.',
       severity: 'error',
       from: { path: '^src/modules/([^/]+)/' },
       to: { path: '^src/modules/', pathNot: ['^src/modules/$1/', PUBLIC_ENTRYPOINT] },

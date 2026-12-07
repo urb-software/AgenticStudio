@@ -16,15 +16,15 @@ import {
   type SetMergeMethodRequest,
   type VerifyRepositoryRequest,
 } from '../../../platform/api';
+import { projectKey } from './project-reads';
+
+export { useProject } from './project-reads';
 
 /** The one cache entry for the project list; TanStack Query owns this server state. */
 const PROJECTS_QUERY_KEY = ['projects'] as const;
 
 /** The Projects whose Preview takes a place; the list reads it for its badges. */
 const PREVIEWS_QUERY_KEY = ['previews'] as const;
-
-/** One project's detail (with its Repository summary). */
-const projectKey = (projectId: string) => ['projects', projectId] as const;
 
 /** One project's Repository; polled while it is connecting, fetching or disconnecting. */
 const repositoryKey = (projectId: string) => ['projects', projectId, 'repository'] as const;
@@ -64,11 +64,6 @@ export function useCreateProject() {
     mutationFn: (request: CreateProjectRequest) => api.createProject(request),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY, exact: true }),
   });
-}
-
-/** One project with a summary of its Repository (`repository: null` when none). */
-export function useProject(projectId: string) {
-  return useQuery({ queryKey: projectKey(projectId), queryFn: () => api.getProject(projectId) });
 }
 
 /** The states in which background work runs on the server, so the Repository is polled. */

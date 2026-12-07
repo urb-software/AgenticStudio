@@ -12,54 +12,13 @@ import {
   type RefreshPullRequestRequest,
   type RunDiffOutput,
   type RunEventOutput,
-  type RunListItemOutput,
   type RunOutput,
-  type RunsSummaryOutput,
   type RunStepListOutput,
   type StartRunRequest,
 } from '../../../platform/api';
-import { UNDER_WAY_STATES, WAITING_STATES } from '../components/run-states';
+import { ACTIVE_POLL_MS, pollIntervalFor, runKey } from './run-reads';
 
-/** How often a moving Run is read again while the page is visible. */
-const ACTIVE_POLL_MS = 2_000;
-/** How often a Run waiting for the operator is read again: it only moves when they act. */
-const WAITING_POLL_MS = 10_000;
-
-/**
- * The poll interval for a set of Runs: fast while any is active (or retrying its delivery),
- * slower while one only waits for the operator, and none once all are finished.
- */
-function pollIntervalFor(
-  runs: readonly RunListItemOutput[] | undefined,
-  /** Also follow a pull request refresh under way (the Run page only). */
-  followRefresh = false,
-): number | false {
-  if (!runs) return false;
-  // A requested delivery retry moves on without the operator too. A pull request refresh an
-  // agent worker is carrying out moves on by itself too; only the Run page follows it (a list
-  // cannot tell a refresh no worker will answer).
-  if (
-    runs.some(
-      (run) =>
-        UNDER_WAY_STATES.includes(run.state) ||
-        run.deliveryRetryRequested ||
-        (followRefresh &&
-          (run.pullRequest?.refreshing ||
-            run.pullRequest?.failingChecksPreparation?.state === 'preparing')),
-    )
-  ) {
-    return ACTIVE_POLL_MS;
-  }
-  if (runs.some((run) => WAITING_STATES.includes(run.state))) return WAITING_POLL_MS;
-  return false;
-}
-
-/** The same rule for the summary's counts. */
-function summaryPollInterval(summary: RunsSummaryOutput | undefined): number | false {
-  if (!summary) return false;
-  if (summary.running > 0) return ACTIVE_POLL_MS;
-  return summary.waiting > 0 ? WAITING_POLL_MS : false;
-}
+export { useRun, useRunsSummary } from './run-reads';
 
 /** Every cache entry of this module starts with this key, so a start can refresh them all. */
 const RUNS_KEY = ['runs'] as const;
@@ -72,8 +31,6 @@ const projectRunsKey = (projectId: string, issue?: number) =>
 const allRunsKey = (issue?: number) =>
   issue === undefined ? (['runs', 'all'] as const) : (['runs', 'all', 'issue', issue] as const);
 
-const RUNS_SUMMARY_KEY = ['runs', 'summary'] as const;
-
 const PROJECTS_KEY = ['runs', 'projects'] as const;
 
 const providersKey = (opening: number) => ['runs', 'providers', opening] as const;
@@ -83,8 +40,6 @@ const runAgentsKey = (projectId: string, opening: number) =>
 
 /** The agent side's connection and disk figures. */
 const AGENT_WORKER_KEY = ['runs', 'agent-worker'] as const;
-
-const runKey = (runId: string) => ['runs', 'run', runId] as const;
 
 const runProjectKey = (projectId: string) => ['runs', 'project-detail', projectId] as const;
 
@@ -132,16 +87,6 @@ export function useAgentWorker() {
   });
 }
 
-/** Two counts instead of every Run, polled like the lists. */
-export function useRunsSummary() {
-  return useQuery({
-    queryKey: RUNS_SUMMARY_KEY,
-    queryFn: api.getRunsSummary,
-    refetchInterval: (query) => summaryPollInterval(query.state.data),
-    refetchIntervalInBackground: false,
-  });
-}
-
 /**
  * Its own cache entry for the same reason as {@link useRunProject}: the projects module's
  * queries are private to it.
@@ -151,16 +96,6 @@ export function useProjectNames() {
     queryKey: PROJECTS_KEY,
     queryFn: api.listProjects,
     select: (list) => new Map(list.items.map((project) => [project.id, project.name])),
-  });
-}
-
-/** One Run; polled while it is active and the tab is visible, never once it is finished. */
-export function useRun(runId: string) {
-  return useQuery({
-    queryKey: runKey(runId),
-    queryFn: () => api.getRun(runId),
-    refetchInterval: (query) => pollIntervalFor(query.state.data && [query.state.data], true),
-    refetchIntervalInBackground: false,
   });
 }
 

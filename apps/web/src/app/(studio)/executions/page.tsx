@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ExecutionsOverview } from '../../../modules/executions';
+import { ExecutionsOverview } from '../../../modules/executions/executions-page';
 
 export const metadata: Metadata = { title: 'Executions · AI Agent Studio' };
 

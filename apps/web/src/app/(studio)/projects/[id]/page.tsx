@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ProjectDetail } from '../../../../modules/projects';
+import { ProjectDetail } from '../../../../modules/projects/project-page';
 
 export const metadata: Metadata = { title: 'Project · AI Agent Studio' };
 

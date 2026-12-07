@@ -16,6 +16,7 @@ describeGate('web', webGate, 'apps/web', [
     expected: ['web-cross-module-public-entrypoints-only'],
     qualityRow: "Web deep-imports another module's private Zustand store",
   },
+  { fixture: 'app-imports-module-shell-entrypoint', expected: [] },
   { fixture: 'modules-and-app-import-platform', expected: [] },
   { fixture: 'generated-client-internal-cycle', expected: [] },
   {
