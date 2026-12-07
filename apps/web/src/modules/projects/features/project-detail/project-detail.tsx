@@ -12,7 +12,7 @@ import { EmptyState } from '@/shared/components/empty-state';
 import { Button } from '@/shared/ui/button';
 import { Badge } from '@/shared/components/badge';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { ProjectRuns, type RepositoryStatus } from '@/modules/executions';
+import { ProjectRuns, type RepositoryStatus } from '@/modules/executions/project-runs';
 import { ProjectMcpServersCard } from '@/modules/mcp';
 import { ApiError, type RepositorySummaryOutput } from '../../../../platform/api';
 import { useProject } from '../../api/projects-queries';
@@ -129,10 +129,4 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
       )}
     </>
   );
-}
-
-/** The project's name for the Studio Shell breadcrumb, from the same cached query. */
-export function ProjectName({ projectId }: { projectId: string }) {
-  const { data } = useProject(projectId);
-  return <>{data?.name ?? 'Project'}</>;
 }

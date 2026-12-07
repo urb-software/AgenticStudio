@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { cn } from '@/shared/lib/utils';
 import type { RunsSummaryOutput } from '../../../../platform/api';
-import { useRunsSummary } from '../../api/runs-queries';
+import { useRunsSummary } from '../../api/run-reads';
 
 /** "2 running · 1 waiting for you": the non-zero parts, in that order. */
 function textOf({ running, waiting }: RunsSummaryOutput): string {

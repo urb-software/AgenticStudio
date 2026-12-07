@@ -3,7 +3,7 @@
 import { DatabaseZapIcon, ExternalLinkIcon, HammerIcon, SquareIcon } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
-import { RunTitle } from '@/modules/executions';
+import { RunTitle } from '@/modules/executions/shell';
 import { Banner } from '@/shared/components/banner';
 import { LogViewer } from '@/shared/components/log-viewer';
 import { StatusPill, type PillStatus } from '@/shared/components/status-pill';

@@ -69,6 +69,16 @@ export const QUALITY_TABLE = [
   },
   { row: 'Web imports `@/modules/agents` public entrypoint', expected: 'PASS', gate: 'web' },
   { row: "Web deep-imports another module's private Zustand store", expected: 'FAIL', gate: 'web' },
+  {
+    row: "A file directly in a module's folder holds code, is `.tsx`, uses `export *`, or re-exports from outside its module",
+    expected: 'FAIL',
+    gate: 'web',
+  },
+  {
+    row: "A module's folder has a `shell.ts` of re-exports from inside the module",
+    expected: 'PASS',
+    gate: 'web',
+  },
   { row: 'Two modules introduce a dependency cycle', expected: 'FAIL', gate: 'api' },
   {
     row: '`application/` imports an HTTP, schema, OpenAPI, queue or scheduler API',

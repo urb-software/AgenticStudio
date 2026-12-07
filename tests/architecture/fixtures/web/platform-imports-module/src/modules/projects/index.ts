@@ -1,1 +1,1 @@
-export const PROJECTS_PATH = '/projects';
+export { PROJECTS_PATH } from './features/paths/paths';

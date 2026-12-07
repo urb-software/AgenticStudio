@@ -1,6 +1,6 @@
 'use client';
 
-import { ProjectName } from '@/modules/projects';
+import { ProjectName } from '@/modules/projects/shell';
 import { Banner } from '@/shared/components/banner';
 import { Button } from '@/shared/ui/button';
 import {

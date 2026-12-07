@@ -3,8 +3,8 @@
 import { ChevronRightIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { RunTitle } from '@/modules/executions';
-import { ProjectName } from '@/modules/projects';
+import { RunTitle } from '@/modules/executions/shell';
+import { ProjectName } from '@/modules/projects/shell';
 import { routeFor } from './routes';
 
 const DETAIL_PATH = /^\/(projects|executions)\/([^/]+)(?:\/(preview))?\/?$/;

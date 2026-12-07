@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { RunDetail } from '../../../../modules/executions';
+import { RunDetail } from '../../../../modules/executions/run-page';
 
 export const metadata: Metadata = { title: 'Run · AI Agent Studio' };
 

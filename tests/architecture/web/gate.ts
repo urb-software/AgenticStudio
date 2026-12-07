@@ -6,9 +6,12 @@ import {
   WORKSPACE_PACKAGES_FROM_SOURCE,
   type Gate,
 } from '../harness';
+import { ENTRYPOINT_RULES, entrypointViolations } from './entrypoint-rules';
 import { STYLING_RULES, stylingViolations } from './styling-rules';
 
-const PUBLIC_ENTRYPOINT = '^src/modules/[^/]+/index\\.tsx?$';
+// A .ts file directly in a module's folder is a public entry point: index.ts (the whole API) or a
+// light one such as shell.ts; web-module-root-files-are-entrypoints checks what it holds.
+const PUBLIC_ENTRYPOINT = '^src/modules/[^/]+/[^/]+\\.ts$';
 const GENERATED_CLIENT = '^src/platform/api/generated/';
 
 /**
@@ -25,8 +28,8 @@ export const webGate: Gate = {
     {
       name: 'web-cross-module-public-entrypoints-only',
       comment:
-        'A frontend module uses another module only through its public index.ts, never its private ' +
-        'stores, hooks, services or editor internals.',
+        'A frontend module uses another module only through its public entry point (a file directly in its folder), never its private stores, ' +
+        'hooks, services or editor internals.',
       severity: 'error',
       from: { path: '^src/modules/([^/]+)/' },
       to: { path: '^src/modules/', pathNot: ['^src/modules/$1/', PUBLIC_ENTRYPOINT] },
@@ -109,5 +112,8 @@ export const webGate: Gate = {
     },
   ],
   unitCycles: { rule: 'web-no-module-cycle', unit: /^(src\/modules\/[^/]+)\// },
-  structural: { rules: STYLING_RULES, check: stylingViolations },
+  structural: {
+    rules: [...STYLING_RULES, ...ENTRYPOINT_RULES],
+    check: (baseDir) => [...stylingViolations(baseDir), ...entrypointViolations(baseDir)],
+  },
 };
