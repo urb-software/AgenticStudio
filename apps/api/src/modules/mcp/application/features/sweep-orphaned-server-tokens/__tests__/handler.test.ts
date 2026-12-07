@@ -76,6 +76,34 @@ describe('SweepOrphanedServerTokensHandler', () => {
     expect(secrets.values.has(referenced)).toBe(true);
   });
 
+  it('reports what it deleted when the store fails part way, and does not throw', async () => {
+    const secrets = new InMemorySecretStore();
+    const handler = new SweepOrphanedServerTokensHandler(
+      new InMemoryMcpServerRepository(),
+      secrets,
+    );
+    const refs: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      refs.push(await secrets.put('t', { owner: MCP_SERVER_TOKEN_SECRET_OWNER }));
+    }
+    secrets.now = 2 * HOUR;
+    const lines: string[] = [];
+    const logger = (handler as unknown as { logger: Record<string, unknown> }).logger;
+    logger.log = (message: string) => lines.push(message);
+    logger.warn = (message: string) => lines.push(message);
+    const succeed = 2;
+    const realDelete = secrets.delete.bind(secrets);
+    let calls = 0;
+    secrets.delete = (reference: string) =>
+      (calls += 1) > succeed ? Promise.reject(new Error('db down')) : realDelete(reference);
+
+    await expect(handler.execute()).resolves.toEqual({ deleted: succeed });
+
+    const gone = refs.filter((ref) => !secrets.values.has(ref));
+    expect(gone).toEqual(refs.slice(0, succeed));
+    expect(lines).toHaveLength(1);
+  });
+
   it('never throws: an unavailable store is a pass that deleted nothing', async () => {
     const { secrets, handler } = setUp();
     secrets.failWith = new Error('db down with secret-value');
