@@ -1,10 +1,15 @@
 import { defineConfig } from '@hey-api/openapi-ts';
 
-// Generates the typed Fetch client, and Zod schemas of the request/response payloads
-// (used by forms as client-side hints; the API stays authoritative), from the API's
-// committed OpenAPI document. Run through `pnpm contracts:generate`; never edit the output.
+// Typed Fetch client and the Zod schemas of the payloads (client-side form hints; the API stays
+// authoritative), from the committed OpenAPI document. Operation schemas are skipped; features
+// import the rest from `platform/api/schemas`. Run through `pnpm contracts:generate`.
 export default defineConfig({
   input: '../api/openapi.json',
   output: { path: 'src/platform/api/generated' },
-  plugins: ['@hey-api/typescript', '@hey-api/client-fetch', '@hey-api/sdk', 'zod'],
+  plugins: [
+    '@hey-api/typescript',
+    '@hey-api/client-fetch',
+    '@hey-api/sdk',
+    { name: 'zod', requests: false, responses: false },
+  ],
 });

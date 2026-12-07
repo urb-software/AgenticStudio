@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startRunRequestHint } from '../../../platform/api';
+import { startRunRequestHint } from '../../../platform/api/schemas';
 import {
   addComment,
   commentBlock,

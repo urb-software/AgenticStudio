@@ -10,13 +10,8 @@ import { StatusPill, type PillStatus } from '@/shared/components/status-pill';
 import { formatExactTime, formatTimeAgo } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
-import {
-  ApiError,
-  type PreviewBuildOutput,
-  type PreviewOutput,
-  previewLimitOf,
-  previewRefusalsOf,
-} from '../../../../platform/api';
+import { ApiError, type PreviewBuildOutput, type PreviewOutput } from '../../../../platform/api';
+import { previewLimitOf, previewRefusalsOf } from '../../../../platform/api/schemas';
 import {
   usePreviewBuildLog,
   useRequestPreviewBuild,

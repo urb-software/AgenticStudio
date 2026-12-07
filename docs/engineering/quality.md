@@ -235,6 +235,7 @@ Positive and negative fixtures prove the rules catch violations:
 | Web deep-imports another module's private Zustand store | FAIL |
 | A file directly in a module's folder holds code, is `.tsx`, uses `export *`, or re-exports from outside its module | FAIL |
 | A module's folder has a `shell.ts` of re-exports from inside the module | PASS |
+| The Studio layout, the root layout or page, `_shell/` or `/login` reaches the generated Zod schemas (`platform/api/schemas`) | FAIL |
 | Two modules introduce a dependency cycle | FAIL |
 
 A change to architecture tooling must run the fixtures; a configuration edit must **never** silently disable enforcement.

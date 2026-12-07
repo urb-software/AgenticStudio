@@ -16,11 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/shared/ui/dialog';
-import {
-  ApiError,
-  type ConnectRepositoryRequest,
-  connectRepositoryRequestHint,
-} from '../../../../platform/api';
+import { ApiError, type ConnectRepositoryRequest } from '../../../../platform/api';
+import { connectRepositoryRequestHint } from '../../../../platform/api/schemas';
 import { useConnectRepository } from '../../api/projects-queries';
 
 /** The Integration branch a new connection is prefilled with. */

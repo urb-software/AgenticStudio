@@ -9,9 +9,9 @@ import { toast } from '@/shared/ui/sonner';
 import {
   ApiError,
   type PreviewOutput,
-  previewRefusalsOf,
   type SavePreviewSettingsResponseOutput,
 } from '../../../../platform/api';
+import { previewRefusalsOf } from '../../../../platform/api/schemas';
 import { useSavePreviewSettings } from '../../api/preview-queries';
 import { RefusalList } from './refusal-list';
 

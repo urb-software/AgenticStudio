@@ -91,6 +91,18 @@ export const webGate: Gate = {
       to: { path: GENERATED_CLIENT },
     },
     {
+      name: 'web-shell-does-not-reach-api-schemas',
+      comment:
+        'The root layout and page, the Studio layout, its _shell/ and /login must not reach the generated Zod schemas ' +
+        '(src/platform/api/schemas.ts): they would join every route first load. Only features that ' +
+        'check a form or a stream message import platform/api/schemas.',
+      severity: 'error',
+      from: {
+        path: '^src/app/(layout\\.tsx|page\\.tsx|\\(studio\\)/(layout\\.tsx|_shell/)|\\(auth\\)/login/)',
+      },
+      to: { path: '^src/platform/api/(schemas\\.ts|generated/zod\\.gen\\.ts)$', reachable: true },
+    },
+    {
       name: 'web-platform-auth-public-entrypoint-only',
       comment:
         'Operator login/logout/session UI lives in src/platform/auth; code outside it (app/, ' +

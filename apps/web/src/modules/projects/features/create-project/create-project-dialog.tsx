@@ -16,11 +16,8 @@ import {
   DialogTitle,
 } from '@/shared/ui/dialog';
 import { toast } from '@/shared/ui/sonner';
-import {
-  ApiError,
-  type CreateProjectRequest,
-  createProjectRequestHint,
-} from '../../../../platform/api';
+import { ApiError, type CreateProjectRequest } from '../../../../platform/api';
+import { createProjectRequestHint } from '../../../../platform/api/schemas';
 import { useCreateProject } from '../../api/projects-queries';
 import { normalizeForHint } from './normalize-for-hint';
 
