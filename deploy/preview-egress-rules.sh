@@ -8,7 +8,8 @@
 # daemon's own network namespace and match the output interface of its slirp4netns tap (tap0).
 #
 #   apply         Run as the Preview user outside the namespace (the docker.service drop-in does,
-#                 after every daemon start): reads the host's global IPv4 addresses, notes them in
+#                 after every daemon start): waits until the namespace can be entered (30 s),
+#                 reads the host's global IPv4 addresses, notes them in
 #                 $XDG_RUNTIME_DIR/preview-egress-hosts, then runs `apply-inside` in the namespace
 #                 through nsenter.
 #   apply-inside  Replaces the chain's rules in one step (iptables-restore), drops an IPv6 default
@@ -28,6 +29,8 @@ DNS_SERVER="@PREVIEW_DNS@"
 SLIRP_DNS="10.0.2.3"
 RESERVED=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10)
 CHAIN="DOCKER-USER"
+NSENTER="${PREVIEW_EGRESS_NSENTER:-nsenter}"
+ENTER_SECONDS="${PREVIEW_EGRESS_ENTER_SECONDS:-30}"
 
 RUN_DIR="${XDG_RUNTIME_DIR:-}"
 HOSTS_FILE="${PREVIEW_EGRESS_HOSTS_FILE:-$RUN_DIR/preview-egress-hosts}"
@@ -95,13 +98,23 @@ apply_inside() {
 
 apply_outside() {
   [ -n "$RUN_DIR" ] || die "XDG_RUNTIME_DIR is not set"
-  local pid="" _ hosts
-  for _ in $(seq 1 30); do
+  local pid="" err hosts entered=0 deadline="$((SECONDS + ENTER_SECONDS))"
+  # The namespace file can exist before the user manager lets nsenter join it: wait until it can
+  # really be entered, re-reading the pid each try, within one time limit.
+  while :; do
     pid="$(cat "$RUN_DIR/dockerd-rootless/child_pid" 2>/dev/null || true)"
-    [[ "$pid" =~ ^[0-9]+$ ]] && [ -d "/proc/$pid" ] && break
+    if [[ "$pid" =~ ^[0-9]+$ ]] && [ -d "/proc/$pid" ]; then
+      if err="$("$NSENTER" -U --preserve-credentials -n -t "$pid" true 2>&1)"; then
+        entered=1
+        break
+      fi
+      echo "preview-egress-rules: cannot enter the namespace of $pid yet: $err" >&2
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || break
     sleep 1
   done
   [[ "$pid" =~ ^[0-9]+$ ]] || die "the rootless daemon's namespace is unknown (no $RUN_DIR/dockerd-rootless/child_pid)"
+  [ "$entered" = 1 ] || die "the rootless daemon's namespace (pid $pid) could not be entered within ${ENTER_SECONDS}s"
   # The host's global IPv4 addresses, read here: inside the namespace they are not visible.
   hosts="$(ip -4 -o addr show scope global | awk '{ split($4, a, "/"); print a[1] }' | sort -u)"
   [ -n "$hosts" ] || die "the host has no global IPv4 address to reject"
@@ -110,7 +123,7 @@ apply_outside() {
     printf '%s\n' "$hosts" >"$HOSTS_FILE.new"
     mv -f "$HOSTS_FILE.new" "$HOSTS_FILE"
   )
-  nsenter -U --preserve-credentials -n -t "$pid" "$(readlink -f "$0")" apply-inside
+  "$NSENTER" -U --preserve-credentials -n -t "$pid" "$(readlink -f "$0")" apply-inside
 }
 
 case "${1:-}" in
