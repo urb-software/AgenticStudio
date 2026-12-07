@@ -179,6 +179,10 @@ agent_docker_up() { as_agent systemctl --user is-active --quiet docker.service; 
 preview_docker_up() { as_preview systemctl --user is-active --quiet docker.service; }
 expect_true "the agent's rootless Docker is back" wait_for agent_docker_up
 expect_true "the Preview user's rootless Docker is back" wait_for preview_docker_up
+preview_docker_up || {
+  as_preview systemctl --user status docker.service --no-pager 2>&1 | sed 's/^/      | /'
+  journalctl _SYSTEMD_USER_UNIT=docker.service _UID="$puid" -n 60 --no-pager 2>&1 | sed 's/^/      | /'
+}
 sleep 5
 for pair in "agent:agentic-studio-worker.service" "preview:agentic-studio-controller.service"; do
   who="${pair%%:*}"
