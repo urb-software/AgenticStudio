@@ -16,6 +16,7 @@
 #                 route, and checks the result.
 #   verify-outside  Run as the Preview user outside the namespace (setup and the checks do): waits
 #                 for the namespace as `apply` does, then runs `verify` in it through nsenter.
+#   enter <cmd>   The same, but runs <cmd> in the namespace (the controller's socket bridges).
 #   verify        Run inside the namespace (the controller runs it through nsenter before every
 #                 build and up): exit 0 only when every expected rule is in place, in order, with
 #                 no other rule, and the namespace has no IPv6 default route. Within 30 seconds.
@@ -162,6 +163,12 @@ apply_outside() {
 
 case "${1:-}" in
   apply) apply_outside ;;
+  enter)
+    shift
+    [ "$#" -gt 0 ] || die "enter needs a command"
+    enter_namespace
+    exec "$NSENTER" "${ENTER[@]}" "$@"
+    ;;
   verify-outside)
     enter_namespace
     "$NSENTER" "${ENTER[@]}" "$(readlink -f "$0")" verify
@@ -176,7 +183,7 @@ case "${1:-}" in
     ;;
   verify-inside) verify_inside ;;
   *)
-    echo "usage: $0 apply|apply-inside|verify|verify-outside (verify-inside is internal)" >&2
+    echo "usage: $0 apply|apply-inside|verify|verify-outside|enter (verify-inside is internal)" >&2
     exit 2
     ;;
 esac
