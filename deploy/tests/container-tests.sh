@@ -471,9 +471,9 @@ egress_apply() {
 out="$(egress_apply 2 20)"
 status=$?
 expect_line "the egress script retries entering the namespace and then succeeds" "$out" "cannot enter the namespace of $$ yet"
-[ "$status" = 0 ] && ok "... exit 0" || not_ok "... exit $status, expected 0"
-[ "$(cat "$EGRESS_TMP/tries")" = 3 ] && ok "... after three tries" || not_ok "... tries: $(cat "$EGRESS_TMP/tries")"
-[ "$(cat "$EGRESS_TMP/applied")" = apply-inside ] && ok "... applied the rules exactly once" || not_ok "... applied: $(cat "$EGRESS_TMP/applied")"
+expect_true "... exit 0" test "$status" = 0
+expect_true "... after three tries" test "$(cat "$EGRESS_TMP/tries")" = 3
+expect_true "... applied the rules exactly once" test "$(cat "$EGRESS_TMP/applied")" = apply-inside
 expect_fail "the egress script fails when the namespace cannot be entered in time" "could not be entered within 2s" egress_apply 1000 2
 expect_false "... and applies nothing" test -e "$EGRESS_TMP/applied"
 rm -rf "$EGRESS_TMP"
