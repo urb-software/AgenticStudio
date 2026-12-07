@@ -214,17 +214,17 @@ test('login says the API is unreachable when the request gets no response', asyn
 });
 
 /**
- * Scans the page (no sideways scroll, axe) in the dark theme and again in the light one
- * (stored the way next-themes stores it, then reloaded), and leaves the dark theme set.
+ * Switches to light, then to dark (stored the way next-themes stores it, then reloaded), and in
+ * each theme scans the page (no sideways scroll, axe). It leaves the dark theme set.
  */
 async function expectInBothThemes(page: Page, ready: Locator) {
   for (const theme of ['light', 'dark']) {
-    await expectNoHorizontalScroll(page);
-    await expectNoAxeViolations(page);
     await page.evaluate((value) => localStorage.setItem('theme', value), theme);
     await page.reload();
     await expect(page.locator('html')).toHaveClass(new RegExp(`(^|\\s)${theme}(\\s|$)`));
     await expect(ready).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolations(page);
   }
 }
 
