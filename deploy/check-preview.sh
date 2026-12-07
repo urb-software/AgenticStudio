@@ -67,7 +67,6 @@ UID_NOW="$(id -u)"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_NOW}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
-CHILD_PID_FILE="$XDG_RUNTIME_DIR/dockerd-rootless/child_pid"
 
 pass() {
   PASSED=$((PASSED + 1))
@@ -113,10 +112,7 @@ controller_env_value() {
 rootless_up() { timeout 20 docker info --format '{{.ServerVersion}}' >/dev/null 2>&1; }
 
 egress_verify() {
-  local pid
-  pid="$(cat "$CHILD_PID_FILE" 2>/dev/null || true)"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  timeout 40 nsenter -U --preserve-credentials -n -t "$pid" "$EGRESS_SCRIPT" verify
+  timeout 70 "$EGRESS_SCRIPT" verify-outside
 }
 
 # --- Checks ---------------------------------------------------------------------------------------

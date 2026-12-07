@@ -476,6 +476,9 @@ expect_true "... after three tries" test "$(cat "$EGRESS_TMP/tries")" = 3
 expect_true "... applied the rules exactly once" test "$(cat "$EGRESS_TMP/applied")" = apply-inside
 expect_fail "the egress script fails when the namespace cannot be entered in time" "could not be entered within 2s" egress_apply 1000 2
 expect_false "... and applies nothing" test -e "$EGRESS_TMP/applied"
+rm -f "$EGRESS_TMP/tries"
+env XDG_RUNTIME_DIR="$EGRESS_TMP/run" PREVIEW_EGRESS_NSENTER="$EGRESS_TMP/nsenter" FAKE_DIR="$EGRESS_TMP" FAIL_TRIES=1   PREVIEW_EGRESS_ENTER_SECONDS=20 bash "$SRC/deploy/preview-egress-rules.sh" verify-outside >/dev/null 2>&1
+expect_true "verify-outside enters the namespace with the same retries and runs verify there" test "$(cat "$EGRESS_TMP/applied")" = verify
 rm -rf "$EGRESS_TMP"
 
 finish
