@@ -233,7 +233,7 @@ Positive and negative fixtures prove the rules catch violations:
 | `packages/contracts` exports a `<Name>V<n>` or `<Name>V<n>Schema` name | FAIL |
 | Web imports `@/modules/agents` public entrypoint | PASS |
 | Web deep-imports another module's private Zustand store | FAIL |
-| A file directly in a module's folder holds code, is `.tsx`, or uses `export *` | FAIL |
+| A file directly in a module's folder holds code, is `.tsx`, uses `export *`, or re-exports from outside its module | FAIL |
 | A module's folder has a `shell.ts` of re-exports from inside the module | PASS |
 | Two modules introduce a dependency cycle | FAIL |
 

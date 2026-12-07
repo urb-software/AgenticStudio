@@ -16,17 +16,33 @@ describeGate('web', webGate, 'apps/web', [
     expected: ['web-cross-module-public-entrypoints-only'],
     qualityRow: "Web deep-imports another module's private Zustand store",
   },
-  { fixture: 'app-imports-module-shell-entrypoint', expected: [] },
+  {
+    fixture: 'app-imports-module-shell-entrypoint',
+    expected: [],
+    qualityRow: "A module's folder has a `shell.ts` of re-exports from inside the module",
+  },
   {
     fixture: 'module-root-file-with-code',
+    qualityRow:
+      "A file directly in a module's folder holds code, is `.tsx`, uses `export *`, or re-exports from outside its module",
     expected: ['web-module-root-files-are-entrypoints'],
   },
   {
     fixture: 'module-root-tsx-file',
+    qualityRow:
+      "A file directly in a module's folder holds code, is `.tsx`, uses `export *`, or re-exports from outside its module",
     expected: ['web-cross-module-public-entrypoints-only', 'web-module-root-files-are-entrypoints'],
   },
   {
+    fixture: 'module-root-file-reexports-other-module',
+    qualityRow:
+      "A file directly in a module's folder holds code, is `.tsx`, uses `export *`, or re-exports from outside its module",
+    expected: ['web-module-root-files-are-entrypoints'],
+  },
+  {
     fixture: 'module-root-export-star',
+    qualityRow:
+      "A file directly in a module's folder holds code, is `.tsx`, uses `export *`, or re-exports from outside its module",
     expected: ['web-module-root-files-are-entrypoints'],
   },
   { fixture: 'modules-and-app-import-platform', expected: [] },

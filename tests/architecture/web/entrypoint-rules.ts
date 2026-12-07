@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import ts from 'typescript';
 import { listDirectories, listFiles, type Violation } from '../harness';
 
@@ -7,16 +7,21 @@ export const ENTRYPOINT_RULES = ['web-module-root-files-are-entrypoints'];
 
 const RULE = ENTRYPOINT_RULES[0]!;
 
-/** Whether a statement is `export { … } from './…'` (or `export type`) from inside the module. */
-function isModuleReexport(statement: ts.Statement): boolean {
-  return (
-    ts.isExportDeclaration(statement) &&
-    statement.exportClause !== undefined &&
-    ts.isNamedExports(statement.exportClause) &&
-    statement.moduleSpecifier !== undefined &&
-    ts.isStringLiteral(statement.moduleSpecifier) &&
-    statement.moduleSpecifier.text.startsWith('./')
-  );
+/** Whether a statement is `export { … } from './…'` (or `export type`) that stays in `folder`. */
+function isModuleReexport(statement: ts.Statement, folder: string): boolean {
+  if (
+    !ts.isExportDeclaration(statement) ||
+    statement.exportClause === undefined ||
+    !ts.isNamedExports(statement.exportClause) ||
+    statement.moduleSpecifier === undefined ||
+    !ts.isStringLiteral(statement.moduleSpecifier) ||
+    !statement.moduleSpecifier.text.startsWith('./')
+  ) {
+    return false;
+  }
+  // `./../x` and `./a/../../x` start with `./` too: resolve before judging.
+  const target = posix.normalize(posix.join(folder, statement.moduleSpecifier.text));
+  return target.startsWith(`${folder}/`);
 }
 
 /**
@@ -37,7 +42,9 @@ export function entrypointViolations(baseDir: string): Violation[] {
           true,
           ts.ScriptKind.TS,
         );
-        return !source.statements.every(isModuleReexport);
+        return !source.statements.every((statement) =>
+          isModuleReexport(statement, `src/modules/${module}`),
+        );
       })
       .map((path) => ({ rule: RULE, from: path })),
   );
