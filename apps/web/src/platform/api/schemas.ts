@@ -12,7 +12,8 @@ import {
   zRunEventOutput,
   zStartRunRequest,
 } from './generated/zod.gen';
-import { ApiError, redirectToLogin, type PreviewRefusal } from './index';
+import { ApiError, type PreviewRefusal } from './index';
+import { redirectToLogin } from './redirect-to-login';
 
 /**
  * Generated from the OpenAPI document: client-side hints for forms only. The API applies

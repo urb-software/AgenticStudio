@@ -80,7 +80,7 @@ export const QUALITY_TABLE = [
     gate: 'web',
   },
   {
-    row: 'The Studio layout, `_shell/` or `/login` reaches the generated Zod schemas (`platform/api/schemas`)',
+    row: 'The Studio layout, the root layout or page, `_shell/` or `/login` reaches the generated Zod schemas (`platform/api/schemas`)',
     expected: 'FAIL',
     gate: 'web',
   },

@@ -71,6 +71,7 @@ import type {
   VerifyRepositoryRequest,
 } from './generated';
 import { client } from './generated/client.gen';
+import { LOGIN_PATH, redirectToLogin } from './redirect-to-login';
 
 export type {
   SkillDetailOutput,
@@ -199,8 +200,7 @@ export function isDefinitionsRefusal(error: unknown): boolean {
   );
 }
 
-/** Where the UI goes when the API answers 401. */
-export const LOGIN_PATH = '/login';
+export { LOGIN_PATH };
 
 /** A non-2xx API response, with its RFC 9457 problem details when the API sent them. */
 export class ApiError extends Error {
@@ -246,13 +246,6 @@ function isRepository(value: unknown): value is RepositoryOutput {
     'url' in value &&
     typeof value.url === 'string'
   );
-}
-
-export function redirectToLogin(): void {
-  if (typeof window !== 'undefined' && window.location.pathname !== LOGIN_PATH) {
-    // A full page load, not a client-side push: no protected UI state survives.
-    window.location.replace(LOGIN_PATH);
-  }
 }
 
 async function unwrap<T>(
