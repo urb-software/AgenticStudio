@@ -85,19 +85,13 @@ const local = { cwd: repoDir, timeoutMs: 60_000 };
 await git.run(['init', '--quiet', '--initial-branch=main'], local);
 writeFileSync(join(repoDir, 'README.md'), '# Model smoke\n');
 await git.run(['add', '--all'], local);
-await git.run(
-  [
-    '-c',
-    'user.name=Studio Smoke',
-    '-c',
-    'user.email=smoke@example.test',
-    'commit',
-    '--quiet',
-    '-m',
-    'Initial commit',
+await git.run(['commit', '--quiet', '-m', 'Initial commit'], {
+  ...local,
+  config: [
+    ['user.name', 'Studio Smoke'],
+    ['user.email', 'smoke@example.test'],
   ],
-  local,
-);
+});
 const home = process.env.HOME ?? '';
 await prepareCodexHome({ home, dataDir: root }, [repoDir]);
 const files = codexStepFiles(runDir);

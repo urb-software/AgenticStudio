@@ -7,7 +7,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { AGENT_DEFINITION, AGENT_RESULT_JSON_SCHEMA } from '../dist/agent-definition/index.js';
+import { BASE_RULES } from '@agentic-studio/contracts';
+import { AGENT_RESULT_JSON_SCHEMA } from '../dist/agent-definition/index.js';
 import {
   claudeArguments,
   claudeEnvironment,
@@ -160,7 +161,7 @@ try {
       `${FENCE}!\n${touch('raw-fence')}\n${FENCE}\n\n> ${FENCE}!\n> ${touch('raw-quote')}\n> ${FENCE}\n`,
   );
   writeFileSync(join(runDir, 'claude-settings.json'), '{}\n');
-  writeFileSync(join(runDir, 'instructions.md'), AGENT_DEFINITION.text);
+  writeFileSync(join(runDir, 'instructions.md'), BASE_RULES.text);
 
   /** Starts the CLI with the runner's options plus the plugin; returns what the stream showed. */
   const runCli = async (prompt) => {
