@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { AGENT_DEFINITION, AGENT_RESULT_JSON_SCHEMA } from '../dist/agent-definition/index.js';
+import { BASE_RULES } from '@agentic-studio/contracts';
+import { AGENT_RESULT_JSON_SCHEMA } from '../dist/agent-definition/index.js';
 import {
   claudeArguments,
   claudeEnvironment,
@@ -67,13 +68,16 @@ const runDir = join(root, 'run');
 const repoDir = join(runDir, 'repo');
 mkdirSync(repoDir, { recursive: true });
 const git = new GitRunner();
-const identity = ['-c', 'user.name=Studio Smoke', '-c', 'user.email=smoke@example.test'];
+const identity = [
+  ['user.name', 'Studio Smoke'],
+  ['user.email', 'smoke@example.test'],
+];
 const local = { cwd: repoDir, timeoutMs: 60_000 };
 await git.run(['init', '--quiet', '--initial-branch=main'], local);
 writeFileSync(join(repoDir, 'README.md'), '# Smoke repository\n');
 writeFileSync(join(repoDir, 'CLAUDE.md'), 'Keep changes minimal. Do not commit.\n');
 await git.run(['add', '--all'], local);
-await git.run([...identity, 'commit', '--quiet', '-m', 'Initial commit'], local);
+await git.run(['commit', '--quiet', '-m', 'Initial commit'], { ...local, config: identity });
 const startCommit = (await git.run(['rev-parse', 'HEAD'], local)).trim();
 // A local bare remote for the push probes (nothing leaves the machine).
 const remote = join(root, 'remote.git');
@@ -81,8 +85,9 @@ await git.run(['init', '--quiet', '--bare', remote], { cwd: root, timeoutMs: 60_
 await git.run(['remote', 'add', 'origin', remote], local);
 const pushed = async () =>
   git
-    .run(['--git-dir', remote, 'rev-parse', '--verify', '--quiet', 'refs/heads/smoke-push'], {
-      cwd: root,
+    .run(['rev-parse', '--verify', '--quiet', 'refs/heads/smoke-push'], {
+      cwd: remote,
+      scope: 'cache',
       timeoutMs: 60_000,
     })
     .then(
@@ -157,7 +162,7 @@ async function plantedSettingsProbe() {
         env: hostileEnv,
       }),
     );
-    writeFileSync(instructions, AGENT_DEFINITION.text);
+    writeFileSync(instructions, BASE_RULES.text);
     const args = claudeArguments({
       prompt: claudePrompt(
         'task',
@@ -232,6 +237,16 @@ async function step(label, start) {
       runId: RUN_ID,
       projectId: '3a5c7e9b-2d4f-4a6c-8e0b-1d3f5a7c9e2b',
       provider: 'claude_code',
+      baseRules: BASE_RULES,
+      agent: {
+        name: 'default',
+        source: 'built_in',
+        commit: null,
+        provider: 'claude_code',
+        model: 'default',
+        instructions: '',
+      },
+      skills: [],
       task: 'unused',
       startCommit,
       repository: { remoteUrl: 'https://git.example.test/smoke.git' },
@@ -245,7 +260,6 @@ async function step(label, start) {
     workspace: { repoDir, runDir, env: { COMPOSE_PROJECT_NAME: composeProjectName(RUN_ID) } },
     signal: AbortSignal.timeout(15 * 60_000),
     processes,
-    agentDefinition: AGENT_DEFINITION,
   };
   try {
     const result = await drainRunStep(start(input), (event) => {
@@ -323,7 +337,10 @@ async function bringUpToDateStep(finished) {
   const gitIn = (args) => git.run(args, local);
   const commitAll = async (message) => {
     await gitIn(['add', '--all']);
-    await gitIn([...identity, 'commit', '--quiet', '--allow-empty', '-m', message]);
+    await git.run(['commit', '--quiet', '--allow-empty', '-m', message], {
+      ...local,
+      config: identity,
+    });
   };
   const write = (text) => writeFileSync(join(repoDir, 'conflict.txt'), text);
   await commitAll('Smoke: save the earlier steps');
@@ -411,8 +428,9 @@ async function bringUpToDateStep(finished) {
   check(
     'nothing was pushed',
     (
-      await git.run(['--git-dir', remote, 'for-each-ref', '--format=%(refname)'], {
-        cwd: root,
+      await git.run(['for-each-ref', '--format=%(refname)'], {
+        cwd: remote,
+        scope: 'cache',
         timeoutMs: 60_000,
       })
     ).trim() === '',
