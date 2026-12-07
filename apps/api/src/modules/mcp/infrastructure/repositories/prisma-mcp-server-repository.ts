@@ -142,28 +142,12 @@ export class PrismaMcpServerRepository implements McpServerRepository {
     }
   }
 
-  async releaseUnreferencedTokens(
-    candidates: string[],
-    release: (reference: string) => Promise<void>,
-    limit: number,
-  ): Promise<number> {
+  async referencedTokens(candidates: string[]): Promise<string[]> {
     const valid = candidates.filter((reference) => UUID.test(reference));
-    if (valid.length === 0 || limit <= 0) return 0;
-    return this.db.$transaction(async (tx) => {
-      // SHARE blocks inserts and updates of the table until commit, reads stay free.
-      await tx.$executeRaw`LOCK TABLE mcp_servers IN SHARE MODE`;
-      const rows = await tx.$queryRaw<{ ref: string }[]>`
-        SELECT token_secret_id::text AS ref FROM mcp_servers
-        WHERE token_secret_id = ANY(${valid}::uuid[])`;
-      const referenced = new Set(rows.map((row) => row.ref));
-      let deleted = 0;
-      for (const reference of valid) {
-        if (deleted >= limit) break;
-        if (referenced.has(reference)) continue;
-        await release(reference);
-        deleted += 1;
-      }
-      return deleted;
-    });
+    if (valid.length === 0) return [];
+    const rows = await this.db.$queryRaw<{ ref: string }[]>`
+      SELECT token_secret_id::text AS ref FROM mcp_servers
+      WHERE token_secret_id = ANY(${valid}::uuid[])`;
+    return rows.map((row) => row.ref);
   }
 }

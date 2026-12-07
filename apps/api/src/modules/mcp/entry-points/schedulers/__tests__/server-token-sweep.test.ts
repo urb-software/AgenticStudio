@@ -30,7 +30,6 @@ describe('ServerTokenSweepScheduler', () => {
   });
 
   it('lets one pass run at a time', async () => {
-    const { scheduler } = await setUp();
     let calls = 0;
     let release: () => void = () => undefined;
     const slow = {
@@ -49,7 +48,6 @@ describe('ServerTokenSweepScheduler', () => {
     await first;
 
     expect(calls).toBe(1);
-    await scheduler.tick();
   });
 
   it('does not throw when the pass fails', async () => {

@@ -12,7 +12,10 @@ export class ServerTokens {
 
   constructor(@Inject(SECRET_STORE) private readonly secrets: SecretStore) {}
 
-  /** Stores the token and returns the reference the server row keeps. */
+  /**
+   * Stores the token and returns the reference the server row keeps. The caller saves it at once:
+   * the leftover-token sweep assumes a secret is never referenced after its first hour.
+   */
   keep(token: McpServerToken): Promise<string> {
     return this.secrets.put(token.value, { owner: MCP_SERVER_TOKEN_SECRET_OWNER });
   }

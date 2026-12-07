@@ -47,20 +47,9 @@ export class InMemoryMcpServerRepository implements McpServerRepository {
     return Promise.resolve(current);
   }
 
-  async releaseUnreferencedTokens(
-    candidates: string[],
-    release: (reference: string) => Promise<void>,
-    limit: number,
-  ): Promise<number> {
+  referencedTokens(candidates: string[]): Promise<string[]> {
     const referenced = new Set([...this.servers.values()].map((server) => server.tokenRef));
-    let deleted = 0;
-    for (const reference of candidates) {
-      if (deleted >= limit) break;
-      if (referenced.has(reference)) continue;
-      await release(reference);
-      deleted += 1;
-    }
-    return deleted;
+    return Promise.resolve(candidates.filter((reference) => referenced.has(reference)));
   }
 
   private nameTaken(name: string, exceptId: string): boolean {

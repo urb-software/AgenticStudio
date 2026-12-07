@@ -13,6 +13,8 @@ export const MCP_SERVER_TOKEN_SWEEP_BATCH = 100;
 
 export interface SweepOrphanedServerTokensInput {
   batchSize?: number;
+  /** Only for tests: the age a token must have, an hour by default. */
+  olderThanMs?: number;
 }
 
 export interface SweepOrphanedServerTokensResult {
@@ -21,8 +23,8 @@ export interface SweepOrphanedServerTokensResult {
 
 /**
  * Deletes server tokens that no server refers to. Candidates are the registry's tokens at least
- * an hour old by the secret store's clock; the repository re-checks the references and deletes
- * under one lock, so a server saved meanwhile keeps its token. Never throws.
+ * an hour old by the secret store's clock. A token secret is referenced within seconds of its
+ * creation and never later, so an old unreferenced one stays unreferenced. Never throws.
  */
 @Injectable()
 export class SweepOrphanedServerTokensHandler {
@@ -40,20 +42,27 @@ export class SweepOrphanedServerTokensHandler {
     try {
       const candidates = await this.secrets.listOlderThan(
         MCP_SERVER_TOKEN_SECRET_OWNER,
-        MCP_SERVER_TOKEN_ORPHAN_AGE_MS,
+        options.olderThanMs ?? MCP_SERVER_TOKEN_ORPHAN_AGE_MS,
       );
-      if (candidates.length > 0) {
-        deleted = await this.servers.releaseUnreferencedTokens(
-          candidates,
-          (ref) => this.secrets.delete(ref),
-          options.batchSize ?? MCP_SERVER_TOKEN_SWEEP_BATCH,
-        );
+      const referenced = new Set(
+        candidates.length > 0 ? await this.servers.referencedTokens(candidates) : [],
+      );
+      const orphans = candidates
+        .filter((ref) => !referenced.has(ref))
+        .slice(0, options.batchSize ?? MCP_SERVER_TOKEN_SWEEP_BATCH);
+      for (const ref of orphans) {
+        await this.secrets.delete(ref);
+        deleted += 1;
       }
     } catch (error) {
       // Only the class name: nothing logged here can hold a token or a reference.
       const name =
         error instanceof Error && /^[A-Za-z]{1,64}$/.test(error.name) ? error.name : 'Error';
-      this.logger.warn(`Could not sweep the leftover server tokens (${name}); retried later.`);
+      this.logger.warn(
+        `Could not finish sweeping the leftover server tokens (${name}); deleted ${deleted}, ` +
+          'the rest is retried later.',
+      );
+      return { deleted };
     }
     this.logger.log(`Deleted ${deleted} leftover server token(s).`);
     return { deleted };

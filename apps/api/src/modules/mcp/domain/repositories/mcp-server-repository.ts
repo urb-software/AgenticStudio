@@ -27,13 +27,6 @@ export interface McpServerRepository {
   /** Deletes the server and returns it as it was; `null` when it did not exist. */
   remove(id: string): Promise<McpServer | null>;
 
-  /**
-   * Deletes through `release` at most `limit` of the `candidates` no server refers to; returns
-   * how many. Writes to the table wait while it runs, so a row committed first keeps its secret.
-   */
-  releaseUnreferencedTokens(
-    candidates: string[],
-    release: (reference: string) => Promise<void>,
-    limit: number,
-  ): Promise<number>;
+  /** Of `candidates` (secret references), those some server's token refers to. */
+  referencedTokens(candidates: string[]): Promise<string[]>;
 }
