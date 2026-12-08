@@ -101,31 +101,30 @@ apply_inside() {
   verify_inside || die "the rules are not in place after applying them"
 }
 
+# Probes one set of nsenter arguments (the first word is the entry's number); on success sets ENTER.
+try_args() {
+  local n="$1" err=""
+  shift
+  if err="$("$NSENTER" "$@" true 2>&1)"; then
+    ENTER=("$@")
+    [ "$n" = 0 ] || echo "preview-egress-rules: entered through $*" >&2
+    return 0
+  fi
+  [ "$n" != 0 ] || FIRST_ERR="$err"
+  return 1
+}
+
 # Sets ENTER to the nsenter arguments that join the daemon's namespaces, or returns 1. Tried in
 # order: the rootlesskit child, the daemon process itself (only when it really is dockerd), the
 # detached network namespace by path.
 try_enter() {
-  local pid="$1" dpid err="" i
-  local -a first=(-U --preserve-credentials -n -t "$pid")
-  local -a second=()
-  local -a third=(-U --preserve-credentials "--net=/proc/$pid/root$RUN_DIR/dockerd-rootless/netns" -t "$pid")
-  local -a tries=(first)
+  local pid="$1" dpid
+  try_args 0 -U --preserve-credentials -n -t "$pid" && return 0
   dpid="$(cat "$RUN_DIR/docker.pid" 2>/dev/null || true)"
   if [[ "$dpid" =~ ^[0-9]+$ ]] && [ "$(cat "/proc/$dpid/comm" 2>/dev/null || true)" = dockerd ]; then
-    second=(-U --preserve-credentials -n -t "$dpid")
-    tries+=(second)
+    try_args 1 -U --preserve-credentials -n -t "$dpid" && return 0
   fi
-  tries+=(third)
-  for i in "${!tries[@]}"; do
-    local -n cand="${tries[$i]}"
-    if err="$("$NSENTER" "${cand[@]}" true 2>&1)"; then
-      ENTER=("${cand[@]}")
-      [ "$i" = 0 ] || echo "preview-egress-rules: entered through ${cand[*]}" >&2
-      return 0
-    fi
-    [ "$i" != 0 ] || FIRST_ERR="$err"
-    unset -n cand
-  done
+  try_args 2 -U --preserve-credentials "--net=/proc/$pid/root$RUN_DIR/dockerd-rootless/netns" -t "$pid" && return 0
   return 1
 }
 
