@@ -66,7 +66,7 @@ async function waitForSocket(path: string, alive: () => boolean): Promise<void> 
  * inside the rootless daemon's network namespace (the egress script's `enter` joins it). The group
  * of the socket is set to the proxy group as soon as it appears.
  */
-export class NsenterSocatBridges implements SocketBridges {
+export class ScriptSocatBridges implements SocketBridges {
   private readonly running = new Map<string, RunningProcess>();
 
   constructor(

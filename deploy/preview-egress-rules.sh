@@ -17,8 +17,8 @@
 #   verify-outside  Run as the Preview user outside the namespace (setup and the checks do): waits
 #                 for the namespace as `apply` does, then runs `verify` in it through nsenter.
 #   enter <cmd>   The same, but runs <cmd> in the namespace (the controller's socket bridges).
-#   verify        Run inside the namespace (the controller runs it through nsenter before every
-#                 build and up): exit 0 only when every expected rule is in place, in order, with
+#   verify        Run inside the namespace (the controller runs `verify-outside` before every
+#                 build and up, which enters it and runs this): exit 0 only when every expected rule is in place, in order, with
 #                 no other rule, and the namespace has no IPv6 default route. Within 30 seconds.
 #                 (`verify-inside` is its body.)
 #
@@ -42,6 +42,8 @@ die() {
   echo "preview-egress-rules: $*" >&2
   exit 1
 }
+
+[[ "$ENTER_SECONDS" =~ ^[1-9][0-9]*$ ]] || die "PREVIEW_EGRESS_ENTER_SECONDS must be a positive whole number"
 
 # One rule per line: what follows `-A DOCKER-USER`.
 rule_specs() {
@@ -99,24 +101,30 @@ apply_inside() {
   verify_inside || die "the rules are not in place after applying them"
 }
 
+# Probes one set of nsenter arguments (the first word is the entry's number); on success sets ENTER.
+try_args() {
+  local n="$1" err=""
+  shift
+  if err="$("$NSENTER" "$@" true 2>&1)"; then
+    ENTER=("$@")
+    [ "$n" = 0 ] || echo "preview-egress-rules: entered through $*" >&2
+    return 0
+  fi
+  [ "$n" != 0 ] || FIRST_ERR="$err"
+  return 1
+}
+
 # Sets ENTER to the nsenter arguments that join the daemon's namespaces, or returns 1. Tried in
-# order: the rootlesskit child, the daemon process itself, the detached network namespace by path.
+# order: the rootlesskit child, the daemon process itself (only when it really is dockerd), the
+# detached network namespace by path.
 try_enter() {
-  local pid="$1" dpid cand=() err="" i
+  local pid="$1" dpid
+  try_args 0 -U --preserve-credentials -n -t "$pid" && return 0
   dpid="$(cat "$RUN_DIR/docker.pid" 2>/dev/null || true)"
-  cand+=("-U --preserve-credentials -n -t $pid")
-  if [[ "$dpid" =~ ^[0-9]+$ ]] && [ -d "/proc/$dpid" ]; then cand+=("-U --preserve-credentials -n -t $dpid"); fi
-  cand+=("-U --preserve-credentials --net=/proc/$pid/root$RUN_DIR/dockerd-rootless/netns -t $pid")
-  for i in "${!cand[@]}"; do
-    # shellcheck disable=SC2086 # the candidate is a list of words
-    if err="$("$NSENTER" ${cand[$i]} true 2>&1)"; then
-      # shellcheck disable=SC2206 # the candidate is a list of words
-      ENTER=(${cand[$i]})
-      [ "$i" = 0 ] || echo "preview-egress-rules: entered through ${cand[$i]}" >&2
-      return 0
-    fi
-    [ "$i" != 0 ] || FIRST_ERR="$err"
-  done
+  if [[ "$dpid" =~ ^[0-9]+$ ]] && [ "$(cat "/proc/$dpid/comm" 2>/dev/null || true)" = dockerd ]; then
+    try_args 1 -U --preserve-credentials -n -t "$dpid" && return 0
+  fi
+  try_args 2 -U --preserve-credentials "--net=/proc/$pid/root$RUN_DIR/dockerd-rootless/netns" -t "$pid" && return 0
   return 1
 }
 

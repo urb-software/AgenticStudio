@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { DEFAULT_EGRESS_RULES_BIN } from './config.js';
 
 /** The one place the controller starts a process, always from a literal program name. */
-export type ProcessBinary = 'docker' | 'systemctl' | 'egress-rules' | 'nsenter';
+export type ProcessBinary = 'docker' | 'systemctl' | 'egress-rules';
 
 export type BinaryPaths = Record<ProcessBinary, string>;
 
@@ -10,7 +10,6 @@ export const DEFAULT_BINARIES: BinaryPaths = {
   docker: 'docker',
   systemctl: 'systemctl',
   'egress-rules': DEFAULT_EGRESS_RULES_BIN,
-  nsenter: 'nsenter',
 };
 
 export interface ProcessOptions {

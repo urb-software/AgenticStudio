@@ -7,7 +7,6 @@ const runner = new NodeProcessRunner({
   docker: node,
   systemctl: node,
   'egress-rules': node,
-  nsenter: node,
 });
 const env = { PATH: process.env.PATH ?? '' };
 const script = (code: string) => ['-e', code];
@@ -124,7 +123,6 @@ describe('NodeProcessRunner', () => {
       docker: '/definitely/not/here',
       systemctl: node,
       'egress-rules': node,
-      nsenter: node,
     });
     expect(await missing.run({ binary: 'docker', args: [], env, timeoutMs: 1000 })).toMatchObject({
       exitCode: null,
@@ -134,7 +132,7 @@ describe('NodeProcessRunner', () => {
 
   it('starts a long-running process and stops it', async () => {
     const running = runner.start({
-      binary: 'nsenter',
+      binary: 'egress-rules',
       args: script('setInterval(() => {}, 1000)'),
       env,
       graceMs: 200,
