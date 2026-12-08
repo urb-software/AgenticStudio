@@ -11,7 +11,7 @@ import type { ControllerLogger } from './logger.js';
 import type { ContainerRuntime, EgressRules, PreviewSlices } from './ports.js';
 import { PreviewOperations } from './preview-operations.js';
 import { DEFAULT_BINARIES, NodeProcessRunner, type ProcessRunner } from './process-runner.js';
-import { NodeProxyBridges, NsenterSocatBridges, type SocketBridges } from './socket-bridge.js';
+import { NodeProxyBridges, ScriptSocatBridges, type SocketBridges } from './socket-bridge.js';
 import { StudioApi } from './studio-api.js';
 import { SystemdSlices } from './systemd-slices.js';
 
@@ -43,7 +43,7 @@ export function createRuntime(
   const childPidFile = join(xdgRuntimeDir, 'dockerd-rootless', 'child_pid');
   const env = { PATH: path, HOME: home, XDG_RUNTIME_DIR: xdgRuntimeDir, DOCKER_HOST: dockerHost };
   const bridges: SocketBridges = config.rootless
-    ? new NsenterSocatBridges({
+    ? new ScriptSocatBridges({
         runner,
         dir: config.proxyDir,
         proxyGid: config.proxyGid,

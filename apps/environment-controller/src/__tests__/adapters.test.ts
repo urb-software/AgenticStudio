@@ -10,7 +10,7 @@ import { OperationAborted, OperationFailure } from '../failure.js';
 import { FakeRuntime } from '../fake-runtime.js';
 import { DesiredStates } from '../desired-state.js';
 import { PreviewOperations } from '../preview-operations.js';
-import { NodeProxyBridges, NsenterSocatBridges, removeStaleSocket } from '../socket-bridge.js';
+import { NodeProxyBridges, ScriptSocatBridges, removeStaleSocket } from '../socket-bridge.js';
 import {
   InvalidClaimError,
   isOperationLost,
@@ -77,10 +77,10 @@ describe('operations only', () => {
     expect(fake.events.some((event) => event.includes('rm'))).toBe(false);
   });
 
-  it('starts only docker, systemctl, the egress rules script and nsenter', () => {
+  it('starts only docker, systemctl and the egress rules script', () => {
     const source = readFileSync(join(import.meta.dirname, '..', 'process-runner.ts'), 'utf8');
     expect(/export type ProcessBinary =\s*([^;]+);/.exec(source)?.[1]?.replace(/\s+/g, ' ')).toBe(
-      "'docker' | 'systemctl' | 'egress-rules' | 'nsenter'",
+      "'docker' | 'systemctl' | 'egress-rules'",
     );
   });
 });
@@ -277,14 +277,14 @@ describe('ScriptEgressRules', () => {
   });
 });
 
-describe('NsenterSocatBridges', () => {
+describe('ScriptSocatBridges', () => {
   it('starts socat inside the daemon namespace through the script enter command, for the entry service only', async () => {
     const { writeFileSync, mkdirSync } = await import('node:fs');
     const proxyDir = join(dir, 'proxy');
     mkdirSync(proxyDir);
     writeFileSync(join(dir, 'child_pid'), '5151');
     const runner = new RecordingRunner();
-    const bridges = new NsenterSocatBridges({
+    const bridges = new ScriptSocatBridges({
       runner,
       dir: proxyDir,
       proxyGid: 2003,
@@ -310,7 +310,7 @@ describe('NsenterSocatBridges', () => {
   }, 20_000);
 
   it('fails with runtime_failed when the socket directory is missing', async () => {
-    const bridges = new NsenterSocatBridges({
+    const bridges = new ScriptSocatBridges({
       runner: new RecordingRunner(),
       dir: join(dir, 'missing'),
       proxyGid: 2003,

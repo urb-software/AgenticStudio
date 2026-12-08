@@ -454,8 +454,15 @@ mkdir -p "$EGRESS_TMP/run/dockerd-rootless"
 echo $$ >"$EGRESS_TMP/run/dockerd-rootless/child_pid"
 cat >"$EGRESS_TMP/nsenter" <<'FAKE'
 #!/bin/bash
-# The probe `true` fails the first FAIL_TRIES times, then succeeds; apply-inside is only recorded.
+# Every call is recorded with all its arguments, one line per call. The probe `true` fails the
+# first FAIL_TRIES times (always, without a --net= path, when ONLY_NETPATH=1), then succeeds;
+# apply-inside is only recorded.
+echo "$*" >>"$FAKE_DIR/calls"
 if [ "${*: -1}" = true ]; then
+  if [ "${ONLY_NETPATH:-0}" = 1 ] && [[ "$*" != *--net=/proc/* ]]; then
+    echo "nsenter: reassociate to namespace 'ns/net' failed: Operation not permitted" >&2
+    exit 1
+  fi
   n="$(($(cat "$FAKE_DIR/tries" 2>/dev/null || echo 0) + 1))"
   echo "$n" >"$FAKE_DIR/tries"
   [ "$n" -gt "$FAIL_TRIES" ] || { echo "nsenter: reassociate to namespace 'ns/net' failed: Operation not permitted" >&2; exit 1; }
@@ -465,8 +472,8 @@ fi
 FAKE
 chmod +x "$EGRESS_TMP/nsenter"
 egress_apply() {
-  rm -f "$EGRESS_TMP/tries" "$EGRESS_TMP/applied"
-  env XDG_RUNTIME_DIR="$EGRESS_TMP/run" PREVIEW_EGRESS_NSENTER="$EGRESS_TMP/nsenter" FAKE_DIR="$EGRESS_TMP"     FAIL_TRIES="$1" PREVIEW_EGRESS_ENTER_SECONDS="$2" bash "$SRC/deploy/preview-egress-rules.sh" apply 2>&1
+  rm -f "$EGRESS_TMP/tries" "$EGRESS_TMP/applied" "$EGRESS_TMP/calls"
+  env XDG_RUNTIME_DIR="$EGRESS_TMP/run" PREVIEW_EGRESS_NSENTER="$EGRESS_TMP/nsenter" FAKE_DIR="$EGRESS_TMP" FAIL_TRIES="$1" PREVIEW_EGRESS_ENTER_SECONDS="$2" ONLY_NETPATH="${3:-0}" bash "$SRC/deploy/preview-egress-rules.sh" apply 2>&1
 }
 out="$(egress_apply 2 20)"
 status=$?
@@ -477,8 +484,31 @@ expect_true "... applied the rules exactly once" test "$(cat "$EGRESS_TMP/applie
 expect_fail "the egress script fails when the namespace cannot be entered in time" "could not be entered within 2s" egress_apply 1000 2
 expect_false "... and applies nothing" test -e "$EGRESS_TMP/applied"
 rm -f "$EGRESS_TMP/tries"
-env XDG_RUNTIME_DIR="$EGRESS_TMP/run" PREVIEW_EGRESS_NSENTER="$EGRESS_TMP/nsenter" FAKE_DIR="$EGRESS_TMP" FAIL_TRIES=1   PREVIEW_EGRESS_ENTER_SECONDS=20 bash "$SRC/deploy/preview-egress-rules.sh" verify-outside >/dev/null 2>&1
+env XDG_RUNTIME_DIR="$EGRESS_TMP/run" PREVIEW_EGRESS_NSENTER="$EGRESS_TMP/nsenter" FAKE_DIR="$EGRESS_TMP" FAIL_TRIES=1 PREVIEW_EGRESS_ENTER_SECONDS=20 bash "$SRC/deploy/preview-egress-rules.sh" verify-outside >/dev/null 2>&1
 expect_true "verify-outside enters the namespace with the same retries and runs verify there" test "$(cat "$EGRESS_TMP/applied")" = verify
+expect_fail "a non-numeric entry time limit is refused" "PREVIEW_EGRESS_ENTER_SECONDS must be a positive whole number" egress_apply 0 'abc;rm'
+expect_fail "a zero entry time limit is refused" "PREVIEW_EGRESS_ENTER_SECONDS must be a positive whole number" egress_apply 0 0
+expect_false "... and enters nothing" test -e "$EGRESS_TMP/calls"
+out="$(egress_apply 0 20 1)"
+expect_true "the detached-namespace fallback is used when the process entries fail" test "$(cat "$EGRESS_TMP/applied")" = apply-inside
+expect_true "... with the namespace path under the daemon's root" grep -qxF -- "-U --preserve-credentials --net=/proc/$$/root$EGRESS_TMP/run/dockerd-rootless/netns -t $$ true" "$EGRESS_TMP/calls"
+expect_true "... and again for apply-inside, with every argument recorded" grep -qxF -- "-U --preserve-credentials --net=/proc/$$/root$EGRESS_TMP/run/dockerd-rootless/netns -t $$ $SRC/deploy/preview-egress-rules.sh apply-inside" "$EGRESS_TMP/calls"
+sleep 60 &
+OTHER_PID=$!
+echo "$OTHER_PID" >"$EGRESS_TMP/run/docker.pid"
+out="$(egress_apply 0 20 1)"
+expect_false "docker.pid is not trusted when the process is not dockerd" grep -qF -- "-t $OTHER_PID" "$EGRESS_TMP/calls"
+kill "$OTHER_PID"
+wait "$OTHER_PID" 2>/dev/null
+cp "$(command -v sleep)" "$EGRESS_TMP/dockerd"
+"$EGRESS_TMP/dockerd" 60 &
+DOCKERD_PID=$!
+echo "$DOCKERD_PID" >"$EGRESS_TMP/run/docker.pid"
+out="$(egress_apply 1 20)"
+expect_true "docker.pid is tried when the process is dockerd" grep -qF -- "-n -t $DOCKERD_PID true" "$EGRESS_TMP/calls"
+expect_true "... and the rules are applied through it" test "$(cat "$EGRESS_TMP/applied")" = apply-inside
+kill "$DOCKERD_PID"
+wait "$DOCKERD_PID" 2>/dev/null
 rm -rf "$EGRESS_TMP"
 
 finish
