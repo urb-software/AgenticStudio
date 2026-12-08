@@ -1054,13 +1054,9 @@ preview_dns() {
 }
 
 # Runs the egress rules script's verify inside the Preview daemon's network namespace, as the
-# Preview user, the way the controller does.
+# Preview user (the script finds and enters the namespace itself).
 preview_egress_verify() {
-  local uid pid
-  uid="$(preview_uid)"
-  pid="$(cat "/run/user/$uid/dockerd-rootless/child_pid" 2>/dev/null || true)"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  as_preview nsenter -U --preserve-credentials -n -t "$pid" "$PREVIEW_EGRESS_SCRIPT" verify
+  as_preview "$PREVIEW_EGRESS_SCRIPT" verify-outside
 }
 
 step_preview_rootless() {

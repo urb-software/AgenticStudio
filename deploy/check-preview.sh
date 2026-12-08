@@ -67,7 +67,6 @@ UID_NOW="$(id -u)"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID_NOW}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
-CHILD_PID_FILE="$XDG_RUNTIME_DIR/dockerd-rootless/child_pid"
 
 pass() {
   PASSED=$((PASSED + 1))
@@ -113,10 +112,7 @@ controller_env_value() {
 rootless_up() { timeout 20 docker info --format '{{.ServerVersion}}' >/dev/null 2>&1; }
 
 egress_verify() {
-  local pid
-  pid="$(cat "$CHILD_PID_FILE" 2>/dev/null || true)"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  timeout 40 nsenter -U --preserve-credentials -n -t "$pid" "$EGRESS_SCRIPT" verify
+  timeout 70 "$EGRESS_SCRIPT" verify-outside
 }
 
 # --- Checks ---------------------------------------------------------------------------------------
@@ -328,6 +324,17 @@ check_cgroup() {
     sleep 1
   done
   pid_after="$(systemctl --user show docker.service -p MainPID --value 2>/dev/null)"
+  local daemon_lost=""
+  if [ "$up" != 0 ]; then
+    # The kernel picked the daemon and it did not come back: say so, and start it again so the
+    # checks after this one do not fail for that reason.
+    daemon_lost="THE DAEMON DIED and was not active again within 30 s (pid $pid_before -> ${pid_after:-0}); restarted it for the checks that follow: "
+    systemctl --user restart docker.service >/dev/null 2>&1
+    for _ in $(seq 1 30); do
+      rootless_up && break
+      sleep 1
+    done
+  fi
   local killed=1
   if [[ "$kills_before" =~ ^[0-9]+$ && "$kills_after" =~ ^[0-9]+$ ]] && [ "$kills_after" -gt "$kills_before" ]; then killed=0; fi
   if [ "$limit_set" = "$expected" ] && [ "$build_status" -ne 0 ] && [ "$killed" = 0 ] && [ "$up" = 0 ] &&
@@ -336,7 +343,7 @@ check_cgroup() {
     [ "$pid_before" = "$pid_after" ] || note=" (note: the daemon was restarted during the probe, pid $pid_before -> $pid_after: the kernel picked it, the residual case)"
     pass build-memory-limit "app.slice bounded to $expected bytes: a RUN step of 1.2 GB failed with an OOM kill in it (counter $kills_before -> $kills_after), the daemon is active, MemoryMax restored to $restored and MemorySwapMax to $restored_swap$note"
   else
-    fail build-memory-limit "limit ${limit_set:-?} (expected $expected), build exit $build_status, oom kill $([ "$killed" = 0 ] && echo seen || echo not seen) (counter ${kills_before:-?} -> ${kills_after:-?}), daemon up=$([ "$up" = 0 ] && echo yes || echo no) (pid $pid_before -> $pid_after), MemoryMax restored to '${restored:-?}' (was '${before:-?}'), swap '${restored_swap:-?}' (was '${APP_SLICE_SWAP_BEFORE:-?}'); app.slice $cgdir: peak $(cat "$cgdir/memory.peak" 2>/dev/null), children: $(find "$cgdir" -mindepth 1 -maxdepth 1 -type d -printf '%f ' 2>/dev/null); build output: $(tail -n 6 <<<"$output" | tr '\n' '|')"
+    fail build-memory-limit "${daemon_lost}limit ${limit_set:-?} (expected $expected), build exit $build_status, oom kill $([ "$killed" = 0 ] && echo seen || echo not seen) (counter ${kills_before:-?} -> ${kills_after:-?}), daemon up=$([ "$up" = 0 ] && echo yes || echo no) (pid $pid_before -> $pid_after), MemoryMax restored to '${restored:-?}' (was '${before:-?}'), swap '${restored_swap:-?}' (was '${APP_SLICE_SWAP_BEFORE:-?}'); app.slice $cgdir: peak $(cat "$cgdir/memory.peak" 2>/dev/null), children: $(find "$cgdir" -mindepth 1 -maxdepth 1 -type d -printf '%f ' 2>/dev/null); build output: $(tail -n 6 <<<"$output" | tr '\n' '|')"
   fi
 }
 

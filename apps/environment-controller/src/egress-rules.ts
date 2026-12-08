@@ -21,14 +21,14 @@ export async function checkEgressScript(
 
 /**
  * Reads back the egress rules by running the root-owned script's `verify`, inside the rootless
- * daemon's namespace through `nsenter`. The controller never applies them; anything but
+ * daemon's namespace (the script enters it). The controller never applies them; anything but
  * success means the rules are missing.
  */
 export class ScriptEgressRules implements EgressRules {
   constructor(
     private readonly options: {
       runner: ProcessRunner;
-      /** Absolute path of the script, as the `nsenter` argument. */
+      /** Absolute path of the script. */
       script: string;
       rootless: boolean;
       /** The file in which the rootless daemon records its network namespace holder's pid. */
@@ -40,31 +40,21 @@ export class ScriptEgressRules implements EgressRules {
 
   async verify(signal: AbortSignal): Promise<void> {
     const { runner, rootless, env } = this.options;
-    let command: { binary: 'nsenter' | 'egress-rules'; args: string[] };
+    let command: { binary: 'egress-rules'; args: string[] };
     if (rootless) {
       const pid = Number(
         (await readFile(this.options.childPidFile, 'utf8').catch(() => '')).trim(),
       );
       if (!Number.isInteger(pid) || pid < 2) throw missing();
-      command = {
-        binary: 'nsenter',
-        args: [
-          '-U',
-          '--preserve-credentials',
-          '-n',
-          '-t',
-          String(pid),
-          this.options.script,
-          'verify',
-        ],
-      };
+      // The script enters the namespace itself, with its fallbacks, and runs verify there.
+      command = { binary: 'egress-rules', args: ['verify-outside'] };
     } else {
       command = { binary: 'egress-rules', args: ['verify'] };
     }
     const result = await runner.run({
       ...command,
       env,
-      timeoutMs: 30_000,
+      timeoutMs: rootless ? 70_000 : 30_000,
       signal,
       graceMs: this.options.killGraceMs,
     });

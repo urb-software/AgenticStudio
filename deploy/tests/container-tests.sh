@@ -448,4 +448,37 @@ as_agent sed -i "s|^STUDIO_WORKER_TOKEN=.*|STUDIO_WORKER_TOKEN=|" /home/agent/.c
 out="$(check_as_agent "${ONLY_API[@]}")"
 expect_line "no token -> FAIL worker-token-works" "$out" '^FAIL  worker-token-works '
 
+section "The egress script waits until the daemon's namespace can be entered"
+EGRESS_TMP="$(mktemp -d)"
+mkdir -p "$EGRESS_TMP/run/dockerd-rootless"
+echo $$ >"$EGRESS_TMP/run/dockerd-rootless/child_pid"
+cat >"$EGRESS_TMP/nsenter" <<'FAKE'
+#!/bin/bash
+# The probe `true` fails the first FAIL_TRIES times, then succeeds; apply-inside is only recorded.
+if [ "${*: -1}" = true ]; then
+  n="$(($(cat "$FAKE_DIR/tries" 2>/dev/null || echo 0) + 1))"
+  echo "$n" >"$FAKE_DIR/tries"
+  [ "$n" -gt "$FAIL_TRIES" ] || { echo "nsenter: reassociate to namespace 'ns/net' failed: Operation not permitted" >&2; exit 1; }
+else
+  echo "${*: -1}" >>"$FAKE_DIR/applied"
+fi
+FAKE
+chmod +x "$EGRESS_TMP/nsenter"
+egress_apply() {
+  rm -f "$EGRESS_TMP/tries" "$EGRESS_TMP/applied"
+  env XDG_RUNTIME_DIR="$EGRESS_TMP/run" PREVIEW_EGRESS_NSENTER="$EGRESS_TMP/nsenter" FAKE_DIR="$EGRESS_TMP"     FAIL_TRIES="$1" PREVIEW_EGRESS_ENTER_SECONDS="$2" bash "$SRC/deploy/preview-egress-rules.sh" apply 2>&1
+}
+out="$(egress_apply 2 20)"
+status=$?
+expect_line "the egress script retries entering the namespace and then succeeds" "$out" "cannot enter the namespace of $$ yet"
+expect_true "... exit 0" test "$status" = 0
+expect_true "... after three tries" test "$(cat "$EGRESS_TMP/tries")" = 3
+expect_true "... applied the rules exactly once" test "$(cat "$EGRESS_TMP/applied")" = apply-inside
+expect_fail "the egress script fails when the namespace cannot be entered in time" "could not be entered within 2s" egress_apply 1000 2
+expect_false "... and applies nothing" test -e "$EGRESS_TMP/applied"
+rm -f "$EGRESS_TMP/tries"
+env XDG_RUNTIME_DIR="$EGRESS_TMP/run" PREVIEW_EGRESS_NSENTER="$EGRESS_TMP/nsenter" FAKE_DIR="$EGRESS_TMP" FAIL_TRIES=1   PREVIEW_EGRESS_ENTER_SECONDS=20 bash "$SRC/deploy/preview-egress-rules.sh" verify-outside >/dev/null 2>&1
+expect_true "verify-outside enters the namespace with the same retries and runs verify there" test "$(cat "$EGRESS_TMP/applied")" = verify
+rm -rf "$EGRESS_TMP"
+
 finish

@@ -214,7 +214,7 @@ describe('SystemdSlices.boundBuild', () => {
 describe('ScriptEgressRules', () => {
   const pidFile = () => join(dir, 'child_pid');
 
-  it('runs the script verify inside the daemon namespace with nsenter as the Preview user', async () => {
+  it('runs the script verify-outside, which enters the daemon namespace, as the Preview user', async () => {
     const { writeFileSync } = await import('node:fs');
     writeFileSync(pidFile(), '5151\n');
     const runner = new RecordingRunner();
@@ -225,16 +225,8 @@ describe('ScriptEgressRules', () => {
       childPidFile: pidFile(),
       env,
     }).verify(signal);
-    expect(runner.calls[0]).toMatchObject({ binary: 'nsenter', env });
-    expect(runner.argsOf(0)).toEqual([
-      '-U',
-      '--preserve-credentials',
-      '-n',
-      '-t',
-      '5151',
-      '/usr/local/lib/agentic-studio/preview-egress-rules',
-      'verify',
-    ]);
+    expect(runner.calls[0]).toMatchObject({ binary: 'egress-rules', env });
+    expect(runner.argsOf(0)).toEqual(['verify-outside']);
   });
 
   it('gives egress_rules_missing for a failed verify, a missing namespace and a missing script', async () => {
@@ -286,7 +278,7 @@ describe('ScriptEgressRules', () => {
 });
 
 describe('NsenterSocatBridges', () => {
-  it('starts socat inside the daemon namespace with nsenter, for the entry service only', async () => {
+  it('starts socat inside the daemon namespace through the script enter command, for the entry service only', async () => {
     const { writeFileSync, mkdirSync } = await import('node:fs');
     const proxyDir = join(dir, 'proxy');
     mkdirSync(proxyDir);
@@ -308,13 +300,9 @@ describe('NsenterSocatBridges', () => {
         containerId: 'c1',
       }),
     ).rejects.toBeInstanceOf(OperationFailure);
-    expect(runner.started[0]).toMatchObject({ binary: 'nsenter', env });
+    expect(runner.started[0]).toMatchObject({ binary: 'egress-rules', env });
     expect([...runner.started[0]!.args]).toEqual([
-      '-U',
-      '--preserve-credentials',
-      '-n',
-      '-t',
-      '5151',
+      'enter',
       'socat',
       `UNIX-LISTEN:${join(proxyDir, 'preview-8f14e45fceea.sock')},fork,mode=0660`,
       'TCP:10.0.3.7:3000',

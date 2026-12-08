@@ -63,8 +63,8 @@ async function waitForSocket(path: string, alive: () => boolean): Promise<void> 
 
 /**
  * The rootless bridge: `socat` listens on the socket and connects to the entry container, run
- * inside the rootless daemon's network namespace through `nsenter` as the Preview user. The
- * group of the socket is set to the proxy group as soon as it appears.
+ * inside the rootless daemon's network namespace (the egress script's `enter` joins it). The group
+ * of the socket is set to the proxy group as soon as it appears.
  */
 export class NsenterSocatBridges implements SocketBridges {
   private readonly running = new Map<string, RunningProcess>();
@@ -94,13 +94,9 @@ export class NsenterSocatBridges implements SocketBridges {
     if (!Number.isInteger(pid) || pid < 2)
       throw failed('The rootless daemon namespace is unknown.');
     const bridge = this.options.runner.start({
-      binary: 'nsenter',
+      binary: 'egress-rules',
       args: [
-        '-U',
-        '--preserve-credentials',
-        '-n',
-        '-t',
-        String(pid),
+        'enter',
         'socat',
         `UNIX-LISTEN:${socket},fork,mode=0660`,
         `TCP:${spec.address}:${spec.port}`,

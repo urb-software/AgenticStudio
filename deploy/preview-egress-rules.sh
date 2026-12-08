@@ -8,11 +8,15 @@
 # daemon's own network namespace and match the output interface of its slirp4netns tap (tap0).
 #
 #   apply         Run as the Preview user outside the namespace (the docker.service drop-in does,
-#                 after every daemon start): reads the host's global IPv4 addresses, notes them in
+#                 after every daemon start): waits until the namespace can be entered (30 s),
+#                 reads the host's global IPv4 addresses, notes them in
 #                 $XDG_RUNTIME_DIR/preview-egress-hosts, then runs `apply-inside` in the namespace
 #                 through nsenter.
 #   apply-inside  Replaces the chain's rules in one step (iptables-restore), drops an IPv6 default
 #                 route, and checks the result.
+#   verify-outside  Run as the Preview user outside the namespace (setup and the checks do): waits
+#                 for the namespace as `apply` does, then runs `verify` in it through nsenter.
+#   enter <cmd>   The same, but runs <cmd> in the namespace (the controller's socket bridges).
 #   verify        Run inside the namespace (the controller runs it through nsenter before every
 #                 build and up): exit 0 only when every expected rule is in place, in order, with
 #                 no other rule, and the namespace has no IPv6 default route. Within 30 seconds.
@@ -28,6 +32,8 @@ DNS_SERVER="@PREVIEW_DNS@"
 SLIRP_DNS="10.0.2.3"
 RESERVED=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10)
 CHAIN="DOCKER-USER"
+NSENTER="${PREVIEW_EGRESS_NSENTER:-nsenter}"
+ENTER_SECONDS="${PREVIEW_EGRESS_ENTER_SECONDS:-30}"
 
 RUN_DIR="${XDG_RUNTIME_DIR:-}"
 HOSTS_FILE="${PREVIEW_EGRESS_HOSTS_FILE:-$RUN_DIR/preview-egress-hosts}"
@@ -93,15 +99,57 @@ apply_inside() {
   verify_inside || die "the rules are not in place after applying them"
 }
 
-apply_outside() {
+# Sets ENTER to the nsenter arguments that join the daemon's namespaces, or returns 1. Tried in
+# order: the rootlesskit child, the daemon process itself, the detached network namespace by path.
+try_enter() {
+  local pid="$1" dpid cand=() err="" i
+  dpid="$(cat "$RUN_DIR/docker.pid" 2>/dev/null || true)"
+  cand+=("-U --preserve-credentials -n -t $pid")
+  if [[ "$dpid" =~ ^[0-9]+$ ]] && [ -d "/proc/$dpid" ]; then cand+=("-U --preserve-credentials -n -t $dpid"); fi
+  cand+=("-U --preserve-credentials --net=/proc/$pid/root$RUN_DIR/dockerd-rootless/netns -t $pid")
+  for i in "${!cand[@]}"; do
+    # shellcheck disable=SC2086 # the candidate is a list of words
+    if err="$("$NSENTER" ${cand[$i]} true 2>&1)"; then
+      # shellcheck disable=SC2206 # the candidate is a list of words
+      ENTER=(${cand[$i]})
+      [ "$i" = 0 ] || echo "preview-egress-rules: entered through ${cand[$i]}" >&2
+      return 0
+    fi
+    [ "$i" != 0 ] || FIRST_ERR="$err"
+  done
+  return 1
+}
+
+# Waits until the daemon's namespaces can be entered and sets ENTER; dies after the time limit.
+enter_namespace() {
   [ -n "$RUN_DIR" ] || die "XDG_RUNTIME_DIR is not set"
-  local pid="" _ hosts
-  for _ in $(seq 1 30); do
+  local pid="" entered=0 deadline="$((SECONDS + ENTER_SECONDS))"
+  ENTER=()
+  FIRST_ERR=""
+  # The namespace file can exist before nsenter may join it: wait until it really can be entered,
+  # re-reading the pid each try, within one time limit.
+  while :; do
     pid="$(cat "$RUN_DIR/dockerd-rootless/child_pid" 2>/dev/null || true)"
-    [[ "$pid" =~ ^[0-9]+$ ]] && [ -d "/proc/$pid" ] && break
+    if [[ "$pid" =~ ^[0-9]+$ ]] && [ -d "/proc/$pid" ]; then
+      if try_enter "$pid"; then
+        entered=1
+        break
+      fi
+      echo "preview-egress-rules: cannot enter the namespace of $pid yet: $FIRST_ERR" >&2
+    fi
+    [ "$SECONDS" -lt "$deadline" ] || break
     sleep 1
   done
   [[ "$pid" =~ ^[0-9]+$ ]] || die "the rootless daemon's namespace is unknown (no $RUN_DIR/dockerd-rootless/child_pid)"
+  if [ "$entered" != 1 ]; then
+    echo "preview-egress-rules: uid $(id -u), net $(readlink "/proc/$pid/ns/net" 2>&1), user $(readlink "/proc/$pid/ns/user" 2>&1), own user $(readlink /proc/self/ns/user)" >&2
+    die "the rootless daemon's namespace (pid $pid) could not be entered within ${ENTER_SECONDS}s"
+  fi
+}
+
+apply_outside() {
+  local hosts
+  enter_namespace
   # The host's global IPv4 addresses, read here: inside the namespace they are not visible.
   hosts="$(ip -4 -o addr show scope global | awk '{ split($4, a, "/"); print a[1] }' | sort -u)"
   [ -n "$hosts" ] || die "the host has no global IPv4 address to reject"
@@ -110,11 +158,21 @@ apply_outside() {
     printf '%s\n' "$hosts" >"$HOSTS_FILE.new"
     mv -f "$HOSTS_FILE.new" "$HOSTS_FILE"
   )
-  nsenter -U --preserve-credentials -n -t "$pid" "$(readlink -f "$0")" apply-inside
+  "$NSENTER" "${ENTER[@]}" "$(readlink -f "$0")" apply-inside
 }
 
 case "${1:-}" in
   apply) apply_outside ;;
+  enter)
+    shift
+    [ "$#" -gt 0 ] || die "enter needs a command"
+    enter_namespace
+    exec "$NSENTER" "${ENTER[@]}" "$@"
+    ;;
+  verify-outside)
+    enter_namespace
+    "$NSENTER" "${ENTER[@]}" "$(readlink -f "$0")" verify
+    ;;
   apply-inside) apply_inside ;;
   verify)
     # Within 30 seconds, whatever iptables does.
@@ -125,7 +183,7 @@ case "${1:-}" in
     ;;
   verify-inside) verify_inside ;;
   *)
-    echo "usage: $0 apply|apply-inside|verify (verify-inside is internal)" >&2
+    echo "usage: $0 apply|apply-inside|verify|verify-outside|enter (verify-inside is internal)" >&2
     exit 2
     ;;
 esac

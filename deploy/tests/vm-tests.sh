@@ -105,8 +105,7 @@ expect_true "the Preview user's slice has its limits" bash -c "[ \"\$(systemctl 
 expect_true "the user manager delegates cpu, memory and pids" \
   bash -c "c=\"\$(cat /sys/fs/cgroup/user.slice/user-$puid.slice/user@$puid.service/cgroup.controllers)\"; [[ \" \$c \" == *' cpu '* && \" \$c \" == *' memory '* && \" \$c \" == *' pids '* ]]"
 expect_true "the egress rules verify inside the Preview daemon's namespace" \
-  as_preview nsenter -U --preserve-credentials -n -t "$(cat "/run/user/$puid/dockerd-rootless/child_pid")" \
-  /usr/local/lib/agentic-studio/preview-egress-rules verify
+  as_preview /usr/local/lib/agentic-studio/preview-egress-rules verify-outside
 expect_true "Studio's own firewall for the agent user is unchanged: active" systemctl is-active agentic-studio-agent-firewall.service
 
 section "A third user is refused both users' sockets and data-roots"
@@ -164,8 +163,7 @@ wait_for() {
 }
 expect_true "the Preview daemon is back after a restart" wait_for wait_for_preview_daemon
 expect_true "the rules are applied again in the new namespace (ExecStartPost)" \
-  as_preview nsenter -U --preserve-credentials -n -t "$(cat "/run/user/$puid/dockerd-rootless/child_pid")" \
-  /usr/local/lib/agentic-studio/preview-egress-rules verify
+  as_preview /usr/local/lib/agentic-studio/preview-egress-rules verify-outside
 expect_false "after the restart a container still does not reach the host's address" \
   as_preview docker run --rm busybox:1.37 sh -c "nc -w 3 $HOST_ADDR 29191 </dev/null"
 kill "$LISTENER" 2>/dev/null
@@ -179,6 +177,10 @@ agent_docker_up() { as_agent systemctl --user is-active --quiet docker.service; 
 preview_docker_up() { as_preview systemctl --user is-active --quiet docker.service; }
 expect_true "the agent's rootless Docker is back" wait_for agent_docker_up
 expect_true "the Preview user's rootless Docker is back" wait_for preview_docker_up
+preview_docker_up || {
+  as_preview systemctl --user status docker.service --no-pager 2>&1 | sed 's/^/      | /'
+  journalctl _SYSTEMD_USER_UNIT=docker.service _UID="$puid" -n 60 --no-pager 2>&1 | sed 's/^/      | /'
+}
 sleep 5
 for pair in "agent:agentic-studio-worker.service" "preview:agentic-studio-controller.service"; do
   who="${pair%%:*}"
@@ -601,6 +603,7 @@ expect_true "... and the agent side with it" wait_for agent_side_down
 expect_true "the verify timer is active" systemctl is-active --quiet agentic-studio-agent-firewall-verify.timer
 systemctl start "user@$uid.service"
 expect_true "restarting the agent side restores the rules" "$firewall" verify
+expect_true "... and its rootless Docker is back" wait_for agent_side_up
 
 section "The Preview side never runs without its firewall"
 preview_firewall=/usr/local/sbin/agentic-studio-preview-firewall
@@ -617,8 +620,7 @@ expect_true "starting the Preview side starts its firewall first" systemctl star
 expect_true "... the Preview firewall is active" systemctl is-active --quiet agentic-studio-preview-firewall.service
 expect_true "... rootless Docker is back" wait_for preview_side_up
 expect_true "... with its egress rules applied again" \
-  as_preview nsenter -U --preserve-credentials -n -t "$(cat "/run/user/$puid/dockerd-rootless/child_pid")" \
-  /usr/local/lib/agentic-studio/preview-egress-rules verify
+  as_preview /usr/local/lib/agentic-studio/preview-egress-rules verify-outside
 controller_active_for_a_minute() {
   local _
   for _ in $(seq 1 60); do controller_active && return 0; sleep 1; done
