@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { PROJECT_KINDS, type ProjectKinds } from '../../../../projects/contracts/index.js';
+import { PROJECT_DIRECTORY, type ProjectDirectory } from '../../../../projects/contracts/index.js';
 import { DefinitionsProjectError } from '../../../domain/errors/preview-settings-errors.js';
 import { PreviewOperation } from '../../../domain/entities/preview-operation.js';
 import {
@@ -27,7 +27,7 @@ export interface RequestPreviewStopResult {
 @Injectable()
 export class RequestPreviewStopHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly builds: PreviewBuildRequests,

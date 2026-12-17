@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  PROJECT_KINDS,
-  type ProjectKinds,
-  RUN_START_POINTS,
-  type RunStartPoints,
+  PROJECT_DIRECTORY,
+  type ProjectDirectory,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import { runView, type RunView } from '../../run-view.js';
 import {
@@ -31,9 +31,9 @@ export type ListProjectRunsResult = RunView[];
 @Injectable()
 export class ListProjectRunsHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
-    @Inject(RUN_START_POINTS) private readonly projects: RunStartPoints,
+    @Inject(PROJECT_REPOSITORIES) private readonly projects: ProjectRepositories,
     @Inject(PREPARED_FOLLOW_UP_REPOSITORY)
     private readonly preparedFollowUps: PreparedFollowUpRepository,
   ) {}
@@ -42,7 +42,7 @@ export class ListProjectRunsHandler {
     if ((await this.kinds.kindOf(input.projectId)) === 'definitions') {
       throw new DefinitionsProjectRunError();
     }
-    const startPoint = await this.projects.forProject(input.projectId);
+    const startPoint = await this.projects.startPointFor(input.projectId);
     if (startPoint.status === 'project_not_found') throw new RunProjectNotFoundError();
     const runs = await this.runs.listByProjectNewestFirst(
       input.projectId,

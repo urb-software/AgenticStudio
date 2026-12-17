@@ -1,8 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  PROJECT_DEFAULT_AGENTS,
-  type ProjectDefaultAgents,
-} from '../../../../projects/contracts/index.js';
+import { PROJECT_DIRECTORY, type ProjectDirectory } from '../../../../projects/contracts/index.js';
 import { RunAgentPreselection } from '../../../domain/value-objects/run-agent-preselection.js';
 import { isRunnable, RunnableAgent } from '../../../domain/value-objects/runnable-agent.js';
 import { type AgentsRead, type AgentView, AgentsReader } from '../../agents-reader.js';
@@ -52,7 +49,7 @@ export interface ReadAgentsResult extends AgentsRead {
 export class ReadAgentsHandler {
   constructor(
     private readonly reader: AgentsReader,
-    @Inject(PROJECT_DEFAULT_AGENTS) private readonly defaults: ProjectDefaultAgents,
+    @Inject(PROJECT_DIRECTORY) private readonly defaults: ProjectDirectory,
   ) {}
 
   async execute(input: ReadAgentsInput = {}): Promise<ReadAgentsResult> {
@@ -75,7 +72,7 @@ export class ReadAgentsHandler {
     projectId: string,
     agents: AgentView[],
   ): Promise<NonNullable<ReadAgentsResult['forRun']>> {
-    const stored = await this.defaults.forProject(projectId);
+    const stored = await this.defaults.defaultAgentFor(projectId);
     if (stored.status === 'project_not_found') return stored;
     if (stored.kind === 'definitions') return { status: 'definitions_project' };
     const chosen = RunAgentPreselection.of(

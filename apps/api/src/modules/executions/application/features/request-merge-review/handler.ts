@@ -1,9 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  RUN_BRANCH_REVIEWS,
-  RUN_START_POINTS,
-  type RunBranchReviews,
-  type RunStartPoints,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import { RunMergeReview } from '../../../domain/entities/run-merge-review.js';
 import { MergeReviewRefusedError } from '../../../domain/errors/run-merge-review-errors.js';
@@ -35,8 +33,7 @@ export class RequestMergeReviewHandler {
   constructor(
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
     @Inject(RUN_MERGE_REVIEW_REPOSITORY) private readonly reviews: RunMergeReviewRepository,
-    @Inject(RUN_START_POINTS) private readonly startPoints: RunStartPoints,
-    @Inject(RUN_BRANCH_REVIEWS) private readonly branchReviews: RunBranchReviews,
+    @Inject(PROJECT_REPOSITORIES) private readonly repositories: ProjectRepositories,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -45,8 +42,9 @@ export class RequestMergeReviewHandler {
     if (!run) throw new RunNotFoundError();
     const refusal = run.mergeReviewRefusal();
     if (refusal !== null) throw new MergeReviewRefusedError(refusal);
-    if (!this.branchReviews.supported()) throw new MergeReviewRefusedError('unsupported_platform');
-    const start = await this.startPoints.forProject(run.projectId);
+    if (!this.repositories.reviewSupported())
+      throw new MergeReviewRefusedError('unsupported_platform');
+    const start = await this.repositories.startPointFor(run.projectId);
     if (start.status !== 'ready') throw new MergeReviewRefusedError('repository_not_ready');
     const now = this.clock.now();
     const claimed = await this.reviews.claim(

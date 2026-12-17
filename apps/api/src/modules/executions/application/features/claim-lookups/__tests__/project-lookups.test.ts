@@ -3,7 +3,7 @@ import { InMemoryProjectLookupRepository } from '../../../../domain/repositories
 import { InMemoryRunLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-run-lookup-repository.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { ProjectLookup } from '../../../../domain/entities/project-lookup.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { ClaimLookupsHandler } from '../handler.js';
 
 const NOW = new Date('2026-12-04T12:00:00.000Z');
@@ -14,7 +14,7 @@ const REMOTE = 'https://github.com/acme/shop.git';
 
 describe('ClaimLookupsHandler for Project lookups', () => {
   let projectLookups: InMemoryProjectLookupRepository;
-  let kinds: FakeProjectKinds;
+  let kinds: FakeProjectDirectory;
   let claims: ClaimLookupsHandler;
 
   const request = (id: string, projectId = PROJECT, at = NOW) =>
@@ -31,7 +31,7 @@ describe('ClaimLookupsHandler for Project lookups', () => {
 
   beforeEach(() => {
     projectLookups = new InMemoryProjectLookupRepository();
-    kinds = new FakeProjectKinds();
+    kinds = new FakeProjectDirectory();
     claims = new ClaimLookupsHandler(
       kinds,
       new InMemoryRunLookupRepository(new InMemoryRunRepository()),

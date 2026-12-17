@@ -18,7 +18,7 @@ import {
   seedBuild,
 } from '../../../__tests__/preview-test-kit.js';
 import { RequestPreviewResetDataHandler } from '../handler.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 const BUILD = '0b2f6d52-3d0b-4d6e-8a44-6b3c1d8f2a10';
@@ -26,7 +26,7 @@ const COMMIT = 'e'.repeat(40);
 
 describe('RequestPreviewResetDataHandler', () => {
   let sources: FakePreviewSources;
-  const kinds = new FakeProjectKinds();
+  const kinds = new FakeProjectDirectory();
   let operations: InMemoryPreviewOperationRepository;
   let settings: InMemoryPreviewSettingsRepository;
   let kit: ReturnType<typeof previewBuildRequests>;
@@ -162,7 +162,7 @@ describe('RequestPreviewResetDataHandler', () => {
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.status).not.toHaveBeenCalled();
+    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
     expect(stored()).toEqual([]);
   });
 });

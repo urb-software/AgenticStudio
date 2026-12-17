@@ -4,24 +4,33 @@ import { InMemoryProjectRepository } from '../../../domain/repositories/__tests_
 import { InMemoryRepositoryConnectionRepository } from '../../../domain/repositories/__tests__/in-memory-repository-connection-repository.js';
 import { FakeRepositoryGit } from '../../../application/ports/__tests__/fake-repository-git.js';
 import { RecordingRepositoryJobs } from '../../../application/ports/__tests__/recording-repository-jobs.js';
-import { ProjectRunIntegrationFetches } from '../run-integration-fetches.js';
+import { ProjectProjectRepositories } from '../project-repositories.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 const HEAD = 'a'.repeat(40);
 const FETCHED_AT = new Date('2026-11-13T10:00:00.000Z');
 
-describe('ProjectRunIntegrationFetches', () => {
+describe('the Integration branch fetch of ProjectProjectRepositories', () => {
   let connections: InMemoryRepositoryConnectionRepository;
   let jobs: RecordingRepositoryJobs;
-  let fetches: ProjectRunIntegrationFetches;
+  let fetches: ProjectProjectRepositories;
 
   beforeEach(async () => {
     const projects = new InMemoryProjectRepository();
     connections = new InMemoryRepositoryConnectionRepository();
     projects.addProject(PROJECT, 'Shop');
     jobs = new RecordingRepositoryJobs();
-    fetches = new ProjectRunIntegrationFetches(
+    const none = {} as never;
+    fetches = new ProjectProjectRepositories(
+      none,
+      none,
+      none,
+      none,
+      none,
       new FetchRepositoryHandler(projects, connections, new FakeRepositoryGit(), jobs),
+      none,
+      none,
+      none,
     );
     await connections.connect({
       projectId: PROJECT,

@@ -1,5 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { DEFINITIONS_FILES, type DefinitionsFiles } from '../../projects/contracts/index.js';
+import {
+  DEFINITIONS_REPOSITORY,
+  type DefinitionsRepositoryReads,
+} from '../../projects/contracts/index.js';
 import {
   DraftBaseMissingError,
   DraftBaseUnreadableError,
@@ -21,11 +24,13 @@ export interface AgentDraftBase {
  */
 @Injectable()
 export class AgentDraftBaseReader {
-  constructor(@Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles) {}
+  constructor(
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+  ) {}
 
   /** Throws `DraftNoBaseError`, `DraftBaseMissingError` and `DraftBaseUnreadableError`. */
   async read(baseCommit: string | null): Promise<AgentDraftBase> {
-    const currentCommit = (await this.definitions.snapshot())?.commit ?? null;
+    const currentCommit = (await this.definitions.current())?.repository?.headSha ?? null;
     const commit = baseCommit ?? currentCommit;
     if (commit === null) throw new DraftNoBaseError();
     const tree = await this.definitions.listTree(commit, { whole: true });

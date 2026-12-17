@@ -21,9 +21,9 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_FILES,
+  DEFINITIONS_REPOSITORY,
   type DefinitionsFileRead,
-  type DefinitionsFiles,
+  type DefinitionsRepositoryReads,
 } from '../../projects/contracts/index.js';
 import type { AgentDraft } from '../domain/entities/agent-draft.js';
 import {
@@ -128,7 +128,7 @@ const OVER_LIMITS: DraftJudgement = { judged: false, reason: 'over_limits' };
  * judged says why; a publish must refuse it, it is never "no problem".
  */
 export async function judgeDraftState(
-  definitions: DefinitionsFiles,
+  definitions: DefinitionsRepositoryReads,
   drafts: AgentDraftRepository,
   draft: AgentDraft,
   baseCommit: string,
@@ -425,12 +425,12 @@ export class AgentDraftReader {
   private readonly memos: BaseNameMemos = { agentSkills: new Map(), workflowAgents: new Map() };
 
   constructor(
-    @Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles,
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
   ) {}
 
   async read(draft: AgentDraft): Promise<AgentDraftView> {
-    const currentCommit = (await this.definitions.snapshot())?.commit ?? null;
+    const currentCommit = (await this.definitions.current())?.repository?.headSha ?? null;
     const baseCommit = draft.baseCommit;
     const files = draft.files.map(({ path, change, size, movedFrom }) => ({
       path,

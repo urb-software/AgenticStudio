@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ProjectKind, ProjectKinds } from '../../../../../projects/contracts/index.js';
+import type { ProjectKind, ProjectDirectory } from '../../../../../projects/contracts/index.js';
 import { DraftChangedConcurrentlyError } from '../../../../domain/errors/agent-draft-errors.js';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
 import { BASE_COMMIT } from '../../../__tests__/fake-definitions-files.js';
@@ -14,13 +14,13 @@ describe('DiscardAgentDraftForDisconnectHandler', () => {
 
   beforeEach(async () => {
     repository = new InMemoryAgentDraftRepository();
-    const kinds: ProjectKinds = {
+    const kinds = {
       kindOf: (id) =>
         Promise.resolve<ProjectKind | null>(
           id === DEFINITIONS ? 'definitions' : id === CODE ? 'code' : null,
         ),
       definitionsProjectId: () => Promise.resolve(DEFINITIONS),
-    };
+    } as ProjectDirectory;
     handler = new DiscardAgentDraftForDisconnectHandler(kinds, repository);
     const draft = await repository.find();
     draft.put({

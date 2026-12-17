@@ -8,8 +8,8 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_FILES,
-  type DefinitionsFiles,
+  DEFINITIONS_REPOSITORY,
+  type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
   type RepositoryState,
 } from '../../../../projects/contracts/index.js';
@@ -64,10 +64,12 @@ export interface ListAgentFilesResult {
  */
 @Injectable()
 export class ListAgentFilesHandler {
-  constructor(@Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles) {}
+  constructor(
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+  ) {}
 
   async execute(): Promise<ListAgentFilesResult> {
-    const snapshot = await this.definitions.snapshot();
+    const snapshot = (await this.definitions.current())?.repository;
     if (!snapshot) return { commit: null, repository: null, truncated: false, entries: [] };
     const stateNote = snapshot.state === 'ready' ? null : STATE_NOTES[snapshot.state];
     const unread = (note: string): ListAgentFilesResult => ({
@@ -76,12 +78,12 @@ export class ListAgentFilesHandler {
       truncated: false,
       entries: [],
     });
-    if (snapshot.commit === null) {
+    if (snapshot.headSha === null) {
       return unread(
         `${stateNote ?? UNAVAILABLE_NOTES.repository_not_ready} No files are read from it yet.`,
       );
     }
-    const tree = await this.definitions.listTree(snapshot.commit, { whole: true });
+    const tree = await this.definitions.listTree(snapshot.headSha, { whole: true });
     if (tree.status !== 'listed') return unread(UNAVAILABLE_NOTES[tree.status]);
 
     const folderOf =
@@ -119,7 +121,7 @@ export class ListAgentFilesHandler {
           ],
     );
     return {
-      commit: snapshot.commit,
+      commit: snapshot.headSha,
       repository: {
         state: snapshot.state,
         note: stateNote ? `${stateNote} This is the tree at the last fetched commit.` : null,

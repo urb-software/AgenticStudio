@@ -1,21 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
-  DefinitionsFiles,
-  DefinitionsSnapshot,
+  DefinitionsRepositoryReads,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
 } from '../../../../../projects/contracts/index.js';
 import { AGENT_FILES_MAX_ENTRIES, ListAgentFilesHandler } from '../handler.js';
+import { currentOf, type RepositorySnapshot } from '../../../__tests__/fake-definitions-files.js';
 
 const COMMIT = 'a'.repeat(40);
 
-function scripted(script: { snapshot?: DefinitionsSnapshot | null; tree?: DefinitionsTreeResult }) {
+function scripted(script: { snapshot?: RepositorySnapshot | null; tree?: DefinitionsTreeResult }) {
   const fake = {
-    snapshot: vi.fn(() =>
+    current: vi.fn(() =>
       Promise.resolve(
-        script.snapshot === undefined
-          ? { state: 'ready' as const, commit: COMMIT }
-          : script.snapshot,
+        currentOf(
+          script.snapshot === undefined
+            ? { state: 'ready' as const, commit: COMMIT }
+            : script.snapshot,
+        ),
       ),
     ),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
@@ -24,7 +26,7 @@ function scripted(script: { snapshot?: DefinitionsSnapshot | null; tree?: Defini
     readFiles: vi.fn(() => Promise.reject(new Error('not used'))),
     readBlobs: vi.fn(() => Promise.reject(new Error('not used'))),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
+  } satisfies DefinitionsRepositoryReads;
   return { fake, handler: new ListAgentFilesHandler(fake) };
 }
 

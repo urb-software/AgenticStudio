@@ -4,7 +4,7 @@ import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__
 import { InMemoryRunDiffRepository } from '../../../../domain/repositories/__tests__/in-memory-run-diff-repository.js';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
 import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-store.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
 import {
   phaseAgent,
@@ -62,7 +62,7 @@ describe('the claims of a Run started with a Workflow', () => {
 
   beforeEach(async () => {
     runs = new InMemoryRunRepository();
-    const kinds = new FakeProjectKinds();
+    const kinds = new FakeProjectDirectory();
     kinds.definitionsId = null;
     handler = new ClaimRunHandler(
       kinds,
@@ -186,7 +186,7 @@ describe('the claims of a Run started with a Workflow', () => {
     });
     runId = limited.id;
     const own = new ClaimRunHandler(
-      new FakeProjectKinds(),
+      new FakeProjectDirectory(),
       runs,
       new InMemoryRunLog(runs),
       { now: () => T0 },
@@ -225,7 +225,7 @@ describe('the claims of a Run started with a Workflow', () => {
       integrationBranch: 'dev',
     });
     const solo = new ClaimRunHandler(
-      new FakeProjectKinds(),
+      new FakeProjectDirectory(),
       runs,
       new InMemoryRunLog(runs),
       { now: () => T0 },

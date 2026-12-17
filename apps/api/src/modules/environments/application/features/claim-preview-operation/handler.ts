@@ -1,9 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { SECRET_STORE, type SecretStore } from '../../../../../platform/secrets/index.js';
-import {
-  RUN_ENVIRONMENT_FILES,
-  type RunEnvironmentFiles,
-} from '../../../../projects/contracts/index.js';
+import { ENVIRONMENT_FILES, type EnvironmentFiles } from '../../../../projects/contracts/index.js';
 import type { PreviewOperation } from '../../../domain/entities/preview-operation.js';
 import {
   PREVIEW_OPERATION_REPOSITORY,
@@ -65,7 +62,7 @@ export class ClaimPreviewOperationHandler {
 
   constructor(
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
-    @Inject(RUN_ENVIRONMENT_FILES) private readonly environmentFiles: RunEnvironmentFiles,
+    @Inject(ENVIRONMENT_FILES) private readonly environmentFiles: EnvironmentFiles,
     @Inject(SECRET_STORE) private readonly secrets: SecretStore,
     @Inject(PREVIEW_OPERATION_SETTINGS) private readonly settings: PreviewOperationSettings,
     @Inject(CLOCK) private readonly clock: Clock,

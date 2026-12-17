@@ -18,7 +18,7 @@ import {
   seedBuild,
 } from '../../../__tests__/preview-test-kit.js';
 import { RequestPreviewStopHandler } from '../handler.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 const BUILD = '0b2f6d52-3d0b-4d6e-8a44-6b3c1d8f2a10';
@@ -26,7 +26,7 @@ const CHANGE = '1c3a7e63-4e1c-4e7f-9b55-7c4d2e9a3b21';
 
 describe('RequestPreviewStopHandler', () => {
   let sources: FakePreviewSources;
-  const kinds = new FakeProjectKinds();
+  const kinds = new FakeProjectDirectory();
   let operations: InMemoryPreviewOperationRepository;
   let kit: ReturnType<typeof previewBuildRequests>;
   let handler: RequestPreviewStopHandler;
@@ -147,7 +147,7 @@ describe('RequestPreviewStopHandler', () => {
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.status).not.toHaveBeenCalled();
+    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
     expect(stored()).toEqual([]);
   });
 });

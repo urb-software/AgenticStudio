@@ -2,11 +2,11 @@ import { MAX_FILE_BYTES } from '@agentic-studio/agent-definitions';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   DefinitionsFileRead,
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
-  DefinitionsSnapshot,
 } from '../../../../../projects/contracts/index.js';
 import { ReadAgentFileHandler } from '../handler.js';
+import { currentOf, type RepositorySnapshot } from '../../../__tests__/fake-definitions-files.js';
 
 const COMMIT = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -14,16 +14,18 @@ const OTHER = 'b'.repeat(40);
 type Unavailable = Exclude<DefinitionsFilesResult['status'], 'read'>;
 
 function scripted(script: {
-  snapshot?: DefinitionsSnapshot | null;
+  snapshot?: RepositorySnapshot | null;
   read?: DefinitionsFileRead;
   unavailable?: Unavailable;
 }) {
   const fake = {
-    snapshot: vi.fn(() =>
+    current: vi.fn(() =>
       Promise.resolve(
-        script.snapshot === undefined
-          ? { state: 'ready' as const, commit: COMMIT }
-          : script.snapshot,
+        currentOf(
+          script.snapshot === undefined
+            ? { state: 'ready' as const, commit: COMMIT }
+            : script.snapshot,
+        ),
       ),
     ),
     listTree: vi.fn(() => Promise.reject(new Error('not used'))),
@@ -34,7 +36,7 @@ function scripted(script: {
       return Promise.resolve({ status: 'read', files: [{ ...read, path: paths[0]! }] });
     }),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
+  } satisfies DefinitionsRepositoryReads;
   return { fake, handler: new ReadAgentFileHandler(fake) };
 }
 

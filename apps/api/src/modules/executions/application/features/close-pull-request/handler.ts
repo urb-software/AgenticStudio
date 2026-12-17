@@ -8,8 +8,8 @@ import { MergeAvailabilityRule } from '../../../domain/value-objects/merge-avail
 import type { PullRequestState } from '../../../domain/value-objects/pull-request-state.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import {
-  RUN_INTEGRATION_FETCHES,
-  type RunIntegrationFetches,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import { CLOCK, type Clock } from '../../ports/clock.js';
 import {
@@ -43,7 +43,7 @@ export class ClosePullRequestHandler {
     @Inject(MERGE_HOST) private readonly host: MergeHost,
     @Inject(MERGE_SETTINGS) private readonly settings: MergeSettings,
     @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(RUN_INTEGRATION_FETCHES) private readonly integrationFetches: RunIntegrationFetches,
+    @Inject(PROJECT_REPOSITORIES) private readonly integrationFetches: ProjectRepositories,
   ) {}
 
   async execute(input: ClosePullRequestInput): Promise<ClosePullRequestResult> {

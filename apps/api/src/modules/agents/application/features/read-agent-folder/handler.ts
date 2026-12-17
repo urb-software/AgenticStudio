@@ -7,7 +7,10 @@ import {
   validateAgentFolder,
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
-import { DEFINITIONS_FILES, type DefinitionsFiles } from '../../../../projects/contracts/index.js';
+import {
+  DEFINITIONS_REPOSITORY,
+  type DefinitionsRepositoryReads,
+} from '../../../../projects/contracts/index.js';
 
 export interface ReadAgentFolderInput {
   name: string;
@@ -53,7 +56,9 @@ function unreadable(
  */
 @Injectable()
 export class ReadAgentFolderHandler {
-  constructor(@Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles) {}
+  constructor(
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+  ) {}
 
   async execute(input: ReadAgentFolderInput): Promise<ReadAgentFolderResult> {
     const { name, commit } = input;

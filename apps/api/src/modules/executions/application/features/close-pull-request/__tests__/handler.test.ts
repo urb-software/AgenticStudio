@@ -7,7 +7,7 @@ import {
   ClosePullRequestRefusedError,
   RunNotFoundError,
 } from '../../../../domain/errors/run-errors.js';
-import type { RunIntegrationFetches } from '../../../../../projects/contracts/index.js';
+import type { ProjectRepositories } from '../../../../../projects/contracts/index.js';
 import type { MergeSettings } from '../../../ports/merge-settings.js';
 import { ClosePullRequestHandler } from '../handler.js';
 
@@ -34,14 +34,14 @@ describe('ClosePullRequestHandler', () => {
     handler = new ClosePullRequestHandler(runs, host, settings, { now: () => now }, fetches);
   });
 
-  const fetches: RunIntegrationFetches = {
+  const fetches = {
     fetchIntegrationBranch: (projectId) => {
       fetched.push(projectId);
       return failFetch
         ? Promise.reject(new Error('queue down'))
         : Promise.resolve({ status: 'started' });
     },
-  };
+  } as ProjectRepositories;
 
   const methods = () => host.calls.map((call) => call.method);
   const stored = async () => (await runs.findById(RUN_ID))!;

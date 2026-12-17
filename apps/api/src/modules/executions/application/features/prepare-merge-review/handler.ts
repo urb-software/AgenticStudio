@@ -1,5 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { RUN_BRANCH_REVIEWS, type RunBranchReviews } from '../../../../projects/contracts/index.js';
+import {
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
+} from '../../../../projects/contracts/index.js';
 import type { Run } from '../../../domain/entities/run.js';
 import { RunMergeReview } from '../../../domain/entities/run-merge-review.js';
 import {
@@ -52,7 +55,7 @@ export class PrepareMergeReviewHandler {
   constructor(
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
     @Inject(RUN_MERGE_REVIEW_REPOSITORY) private readonly reviews: RunMergeReviewRepository,
-    @Inject(RUN_BRANCH_REVIEWS) private readonly branchReviews: RunBranchReviews,
+    @Inject(PROJECT_REPOSITORIES) private readonly branchReviews: ProjectRepositories,
     @Inject(RUN_SECRET_VALUES) private readonly secrets: RunSecretValues,
     @Inject(MERGE_REVIEW_LIMITS) private readonly limits: MergeReviewLimitsSetting,
     @Inject(CLOCK) private readonly clock: Clock,

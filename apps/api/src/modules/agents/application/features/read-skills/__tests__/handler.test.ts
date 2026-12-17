@@ -1,9 +1,8 @@
 import { MAX_FILE_BYTES, MAX_FILES, MAX_FOLDER_BYTES } from '@agentic-studio/agent-definitions';
 import { describe, expect, it, vi } from 'vitest';
 import type {
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
-  DefinitionsSnapshot,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
 } from '../../../../../projects/contracts/index.js';
@@ -15,6 +14,7 @@ import {
   MAX_READ_PATHS,
   ReadSkillsHandler,
 } from '../handler.js';
+import { currentOf, type RepositorySnapshot } from '../../../__tests__/fake-definitions-files.js';
 
 const COMMIT = 'a'.repeat(40);
 
@@ -22,7 +22,7 @@ const VALID = (name: string, extra = '') =>
   `---\nname: ${name}\ndescription: Does ${name}\n${extra}---\nHow to ${name}.\n`;
 
 interface Scripted {
-  snapshot?: DefinitionsSnapshot | null;
+  snapshot?: RepositorySnapshot | null;
   tree?: DefinitionsTreeResult;
   files?: Record<string, string>;
   readFiles?: DefinitionsFilesResult;
@@ -31,11 +31,13 @@ interface Scripted {
 function scripted(script: Scripted) {
   const files = script.files ?? {};
   const fake = {
-    snapshot: vi.fn(() =>
+    current: vi.fn(() =>
       Promise.resolve(
-        script.snapshot === undefined
-          ? { state: 'ready' as const, commit: COMMIT }
-          : script.snapshot,
+        currentOf(
+          script.snapshot === undefined
+            ? { state: 'ready' as const, commit: COMMIT }
+            : script.snapshot,
+        ),
       ),
     ),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
@@ -61,7 +63,7 @@ function scripted(script: Scripted) {
     ),
     readBlobs: vi.fn(() => Promise.reject(new Error('not used'))),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
+  } satisfies DefinitionsRepositoryReads;
   const skills = new SkillsReader(fake);
   return { fake, handler: new ReadSkillsHandler(skills, new AgentsReader(fake, skills)) };
 }
@@ -475,7 +477,7 @@ describe('ReadSkillsHandler', () => {
       const { handler, fake } = one();
       await handler.execute();
       const next = 'b'.repeat(40);
-      fake.snapshot.mockResolvedValueOnce(at(next));
+      fake.current.mockResolvedValueOnce(currentOf(at(next)));
 
       const second = await handler.execute();
 
@@ -487,16 +489,16 @@ describe('ReadSkillsHandler', () => {
       const { handler, fake } = one();
       const commits = ['1', '2', '3', '4', '5'].map((digit) => digit.repeat(40));
       for (const commit of commits.slice(0, 4)) {
-        fake.snapshot.mockResolvedValueOnce(at(commit));
+        fake.current.mockResolvedValueOnce(currentOf(at(commit)));
         await handler.execute();
       }
-      fake.snapshot.mockResolvedValueOnce(at(commits[0]!));
+      fake.current.mockResolvedValueOnce(currentOf(at(commits[0]!)));
       await handler.execute();
-      fake.snapshot.mockResolvedValueOnce(at(commits[4]!));
+      fake.current.mockResolvedValueOnce(currentOf(at(commits[4]!)));
       await handler.execute();
       expect(fake.listTree).toHaveBeenCalledTimes(5);
 
-      fake.snapshot.mockResolvedValueOnce(at(commits[1]!));
+      fake.current.mockResolvedValueOnce(currentOf(at(commits[1]!)));
       await handler.execute();
       expect(fake.listTree).toHaveBeenCalledTimes(6);
     });

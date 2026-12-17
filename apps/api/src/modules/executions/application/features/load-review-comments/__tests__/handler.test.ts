@@ -31,7 +31,7 @@ import {
 } from '../../report-lookup-result/handler.js';
 import { LoadReviewCommentsHandler } from '../handler.js';
 import { ReviewCommentsLoadRunningError } from '../../../../domain/errors/review-comments-errors.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 
 const T1 = new Date(T0.getTime() + 5_000);
 const LEASE = { seconds: 60 };
@@ -101,7 +101,7 @@ describe('review comments', () => {
     );
     get = new GetReviewCommentsHandler(runs, executions.reviewComments, lookups, operator);
     claims = new ClaimLookupsHandler(
-      new FakeProjectKinds(),
+      new FakeProjectDirectory(),
       lookups,
       new InMemoryProjectLookupRepository(),
       clock,

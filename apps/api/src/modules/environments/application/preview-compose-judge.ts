@@ -2,8 +2,8 @@ import { validateCompose } from '@agentic-studio/compose-validation';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   INTEGRATION_FILE_MAX_BYTES,
-  RUN_PREVIEW_SOURCES,
-  type RunPreviewSources,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../projects/contracts/index.js';
 import {
   PreviewRefusedError,
@@ -31,7 +31,7 @@ export interface PreviewComposeVerdict {
 /** Reads the Compose file from the Integration branch and judges it; the save and the build request share it. */
 @Injectable()
 export class PreviewComposeJudge {
-  constructor(@Inject(RUN_PREVIEW_SOURCES) private readonly sources: RunPreviewSources) {}
+  constructor(@Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories) {}
 
   /** An unsafe path is refused whatever the Repository's state. Throws {@link PreviewRefusedError}. */
   composeFile(path: string): PreviewComposeFile {

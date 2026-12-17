@@ -1,6 +1,9 @@
 import { MAX_FILE_BYTES } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
-import { DEFINITIONS_FILES, type DefinitionsFiles } from '../../../../projects/contracts/index.js';
+import {
+  DEFINITIONS_REPOSITORY,
+  type DefinitionsRepositoryReads,
+} from '../../../../projects/contracts/index.js';
 
 export interface ReadAgentFileInput {
   /** A safe relative path, which the entry point checks. */
@@ -29,10 +32,12 @@ export type ReadAgentFileResult =
  */
 @Injectable()
 export class ReadAgentFileHandler {
-  constructor(@Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles) {}
+  constructor(
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+  ) {}
 
   async execute(input: ReadAgentFileInput): Promise<ReadAgentFileResult> {
-    const commit = input.commit ?? (await this.definitions.snapshot())?.commit ?? null;
+    const commit = input.commit ?? (await this.definitions.current())?.repository?.headSha ?? null;
     if (commit === null) return { status: 'not_found' };
 
     const read = await this.definitions.readFiles(commit, [input.path], MAX_FILE_BYTES);

@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { RUN_PREVIEW_SOURCES, type RunPreviewSources } from '../../projects/contracts/index.js';
+import {
+  PROJECT_DIRECTORY,
+  PROJECT_REPOSITORIES,
+  type ProjectDirectory,
+  type ProjectRepositories,
+} from '../../projects/contracts/index.js';
 import { PreviewOperation } from '../domain/entities/preview-operation.js';
 import { PreviewSettingsMissingError } from '../domain/errors/preview-operation-errors.js';
 import {
@@ -66,7 +71,8 @@ export interface PreparedPreviewBuild {
 @Injectable()
 export class PreviewBuildRequests {
   constructor(
-    @Inject(RUN_PREVIEW_SOURCES) private readonly sources: RunPreviewSources,
+    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
+    @Inject(PROJECT_DIRECTORY) private readonly projects: ProjectDirectory,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(PREVIEW_LIMITS) private readonly limits: PreviewLimitsSettings,
@@ -80,7 +86,7 @@ export class PreviewBuildRequests {
 
   /** Throws `ProjectNotFoundError`. */
   async assertProject(projectId: string): Promise<void> {
-    if ((await this.sources.status(projectId)).status === 'project_not_found') {
+    if ((await this.sources.previewSourceStatus(projectId)).status === 'project_not_found') {
       throw new ProjectNotFoundError();
     }
   }
@@ -97,7 +103,7 @@ export class PreviewBuildRequests {
    * authoritative one runs in `request`.
    */
   async prepareFromSettings(projectId: string): Promise<PreparedPreviewBuild> {
-    const source = await this.sources.status(projectId);
+    const source = await this.sources.previewSourceStatus(projectId);
     if (source.status === 'project_not_found') throw new ProjectNotFoundError();
     const settings = await this.settings.find(projectId);
     if (settings === null) throw new PreviewSettingsMissingError();
@@ -157,7 +163,7 @@ export class PreviewBuildRequests {
       if (!(error instanceof PreviewLimitReachedError)) throw error;
       // The names are read after the transaction: no I/O of another module runs under the lock.
       throw error.withNames(
-        await this.sources.projectNames(error.running.map((preview) => preview.projectId)),
+        await this.projects.projectNames(error.running.map((preview) => preview.projectId)),
       );
     }
   }

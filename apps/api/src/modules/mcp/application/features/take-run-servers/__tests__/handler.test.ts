@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectKind, ProjectKinds } from '../../../../../projects/contracts/index.js';
+import type { ProjectKind, ProjectDirectory } from '../../../../../projects/contracts/index.js';
 import { ProjectNotFoundError } from '../../../../domain/errors/mcp-server-errors.js';
 import {
   DOCS_ID,
@@ -12,10 +12,11 @@ import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-s
 import { ServerTokens } from '../../../server-tokens.js';
 import { TakeRunServersHandler } from '../handler.js';
 
-const kinds = (kind: ProjectKind | null): ProjectKinds => ({
-  kindOf: () => Promise.resolve(kind),
-  definitionsProjectId: () => Promise.resolve(null),
-});
+const kinds = (kind: ProjectKind | null) =>
+  ({
+    kindOf: () => Promise.resolve(kind),
+    definitionsProjectId: () => Promise.resolve(null),
+  }) as unknown as ProjectDirectory;
 
 async function setup() {
   const secrets = new InMemorySecretStore();

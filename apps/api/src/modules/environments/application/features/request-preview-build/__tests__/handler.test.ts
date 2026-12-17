@@ -26,7 +26,7 @@ import {
   savePreviewSettings,
 } from '../../../__tests__/preview-test-kit.js';
 import { RequestPreviewBuildHandler } from '../handler.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 const OTHER = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -35,7 +35,7 @@ const CONTROLLER = '7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a';
 
 describe('RequestPreviewBuildHandler', () => {
   let sources: FakePreviewSources;
-  const kinds = new FakeProjectKinds();
+  const kinds = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
   let kit: ReturnType<typeof previewBuildRequests>;
@@ -303,7 +303,7 @@ describe('RequestPreviewBuildHandler', () => {
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.status).not.toHaveBeenCalled();
+    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
     expect([...operations.operations.values()]).toEqual([]);
   });
 });

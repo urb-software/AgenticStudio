@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORIES,
-  type DefinitionsRepositories,
+  DEFINITIONS_REPOSITORY,
+  type DefinitionsRepositoryReads,
   type RepositoryState,
 } from '../../../../projects/contracts/index.js';
 
@@ -24,7 +24,7 @@ export interface GetDefinitionsRepositoryResult {
 @Injectable()
 export class GetDefinitionsRepositoryHandler {
   constructor(
-    @Inject(DEFINITIONS_REPOSITORIES) private readonly definitions: DefinitionsRepositories,
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
   ) {}
 
   async execute(): Promise<GetDefinitionsRepositoryResult> {

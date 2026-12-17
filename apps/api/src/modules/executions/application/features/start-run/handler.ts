@@ -6,12 +6,10 @@ import {
   type ResolvedAgent,
 } from '../../../../agents/contracts/index.js';
 import {
-  PROJECT_DEFAULT_AGENTS,
-  type ProjectDefaultAgents,
-  PROJECT_KINDS,
-  type ProjectKinds,
-  RUN_START_POINTS,
-  type RunStartPoints,
+  PROJECT_DIRECTORY,
+  type ProjectDirectory,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import {
   PROJECT_LOOKUP_REPOSITORY,
@@ -77,16 +75,15 @@ export interface StartRunResult {
 @Injectable()
 export class StartRunHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly projects: ProjectDirectory,
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
-    @Inject(RUN_START_POINTS) private readonly startPoints: RunStartPoints,
+    @Inject(PROJECT_REPOSITORIES) private readonly startPoints: ProjectRepositories,
     @Inject(AGENT_RESOLUTION) private readonly agents: AgentResolutions,
     @Inject(WORKER_STATUS_STORE) private readonly statuses: WorkerStatusStore,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(WORKER_LEASE) private readonly lease: WorkerLease,
     @Inject(RUN_LIMITS) private readonly limits: RunLimitsSetting,
     @Inject(WORKFLOW_PLANS) private readonly plans: WorkflowPlans,
-    @Inject(PROJECT_DEFAULT_AGENTS) private readonly defaults: ProjectDefaultAgents,
     @Inject(PROJECT_LOOKUP_REPOSITORY) private readonly projectLookups: ProjectLookupRepository,
   ) {}
 
@@ -95,10 +92,10 @@ export class StartRunHandler {
 
   async execute(input: StartRunInput): Promise<StartRunResult> {
     const requested = await this.requested(input);
-    if ((await this.kinds.kindOf(input.projectId)) === 'definitions') {
+    if ((await this.projects.kindOf(input.projectId)) === 'definitions') {
       throw new DefinitionsProjectRunError();
     }
-    const startPoint = await this.startPoints.forProject(input.projectId);
+    const startPoint = await this.startPoints.startPointFor(input.projectId);
     switch (startPoint.status) {
       case 'project_not_found':
         throw new RunProjectNotFoundError();
@@ -156,7 +153,7 @@ export class StartRunHandler {
     if (input.agent !== undefined || input.provider !== undefined) {
       return input.agent === undefined ? {} : { agent: input.agent };
     }
-    const stored = await this.defaults.forProject(input.projectId);
+    const stored = await this.projects.defaultAgentFor(input.projectId);
     if (stored.status === 'found') {
       if (stored.workflow != null) return { workflow: stored.workflow };
       if (stored.agent !== null) return { agent: stored.agent };
@@ -167,7 +164,10 @@ export class StartRunHandler {
   private async startWorkflow(
     input: StartRunInput,
     name: string,
-    startPoint: Extract<Awaited<ReturnType<RunStartPoints['forProject']>>, { status: 'ready' }>,
+    startPoint: Extract<
+      Awaited<ReturnType<ProjectRepositories['startPointFor']>>,
+      { status: 'ready' }
+    >,
     issue: RunIssueData | undefined,
   ): Promise<StartRunResult> {
     const resolution = await this.plans.resolve(input.projectId, name);

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkpoint,
   COMMIT,
+  currentOf,
   file,
   listed,
   OK_AGENTS,
@@ -228,7 +229,7 @@ describe('ReadWorkflowsHandler', () => {
     await handler.execute();
     expect(definitions.listTree).toHaveBeenCalledTimes(1);
 
-    definitions.snapshot.mockResolvedValue({ state: 'ready', commit: 'b'.repeat(40) });
+    definitions.current.mockResolvedValue(currentOf({ state: 'ready', commit: 'b'.repeat(40) }));
     await handler.execute();
     expect(definitions.listTree).toHaveBeenCalledTimes(2);
   });

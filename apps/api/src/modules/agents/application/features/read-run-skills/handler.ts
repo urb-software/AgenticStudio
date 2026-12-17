@@ -5,8 +5,8 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_FILES,
-  type DefinitionsFiles,
+  DEFINITIONS_REPOSITORY,
+  type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
 } from '../../../../projects/contracts/index.js';
 import { type SkillView, SkillsReader } from '../../skills-reader.js';
@@ -69,7 +69,7 @@ type Judged = { status: 'found'; views: SkillView[] } | ReadRunSkillsFailure;
 export class ReadRunSkillsHandler {
   constructor(
     private readonly skills: SkillsReader,
-    @Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles,
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
   ) {}
 
   async execute(input: ReadRunSkillsInput): Promise<ReadRunSkillsResult> {

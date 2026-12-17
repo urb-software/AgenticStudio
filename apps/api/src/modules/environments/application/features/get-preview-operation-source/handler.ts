@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  RUN_PREVIEW_SOURCES,
-  type RunPreviewSources,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import {
   PreviewOperationNotABuildError,
@@ -41,7 +41,7 @@ export type GetPreviewOperationSourceResult =
 export class GetPreviewOperationSourceHandler {
   constructor(
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
-    @Inject(RUN_PREVIEW_SOURCES) private readonly sources: RunPreviewSources,
+    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
   ) {}
 
   async execute(input: GetPreviewOperationSourceInput): Promise<GetPreviewOperationSourceResult> {

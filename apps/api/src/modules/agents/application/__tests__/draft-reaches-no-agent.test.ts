@@ -13,6 +13,7 @@ import { ReadSkillsHandler } from '../features/read-skills/handler.js';
 import { SkillsReader } from '../skills-reader.js';
 import { SaveAgentDraftFileHandler } from '../features/save-agent-draft-file/handler.js';
 import { BASE_COMMIT, FakeDefinitionsFiles } from './fake-definitions-files.js';
+import type { ProjectDirectory } from '../../../projects/contracts/index.js';
 
 const agentFile = (name: string, instructions: string) =>
   `---\nname: ${name}\ndescription: Does the ${name} work\nprovider: codex\n---\n${instructions}\n`;
@@ -35,8 +36,8 @@ describe('a Draft reaches no agent', () => {
     const list = new ReadAgentsHandler(
       new AgentsReader(definitions, new SkillsReader(definitions)),
       {
-        forProject: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
-      },
+        defaultAgentFor: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
+      } as unknown as ProjectDirectory,
     );
     return {
       repository,
@@ -137,8 +138,8 @@ describe('a Draft reaches no agent', () => {
     const skills = new SkillsReader(definitions);
     const agents = new AgentsReader(definitions, skills);
     const list = new ReadAgentsHandler(agents, {
-      forProject: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
-    });
+      defaultAgentFor: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
+    } as unknown as ProjectDirectory);
     const skillList = new ReadSkillsHandler(skills, agents);
     const resolutions = new ReadAgentsAgentResolutions(list);
     const folders = new ReadAgentFolderAgentFolders(new ReadAgentFolderHandler(definitions));
@@ -174,8 +175,8 @@ describe('a Draft reaches no agent', () => {
     const freshSkills = new SkillsReader(definitions);
     const freshAgents = new AgentsReader(definitions, freshSkills);
     const freshList = new ReadAgentsHandler(freshAgents, {
-      forProject: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
-    });
+      defaultAgentFor: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
+    } as unknown as ProjectDirectory);
     await expect(new ReadSkillsHandler(freshSkills, freshAgents).execute()).resolves.toEqual(
       before.skills,
     );

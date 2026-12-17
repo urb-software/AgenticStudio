@@ -14,9 +14,9 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { AGENT_STANDINGS, type AgentStandings } from '../../agents/contracts/index.js';
 import {
-  DEFINITIONS_FILES,
+  DEFINITIONS_REPOSITORY,
   type DefinitionsFileRead,
-  type DefinitionsFiles,
+  type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
   type RepositoryState,
 } from '../../projects/contracts/index.js';
@@ -95,12 +95,12 @@ export class WorkflowDefinitions {
   private readonly memo = new Map<string, ReadOk>();
 
   constructor(
-    @Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles,
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
     @Inject(AGENT_STANDINGS) private readonly agents: AgentStandings,
   ) {}
 
   async read(input: WorkflowsReadInput = {}): Promise<WorkflowDefinitionsRead> {
-    const snapshot = await this.definitions.snapshot();
+    const snapshot = (await this.definitions.current())?.repository;
     if (!snapshot) return { commit: null, repository: null, truncated: false, workflows: [] };
     const stateNote = snapshot.state === 'ready' ? null : STATE_NOTES[snapshot.state];
     const unread = (note: string): WorkflowDefinitionsRead => ({
@@ -109,21 +109,21 @@ export class WorkflowDefinitions {
       truncated: false,
       workflows: [],
     });
-    if (snapshot.commit === null) {
+    if (snapshot.headSha === null) {
       return unread(
         `${stateNote ?? UNAVAILABLE_NOTES.repository_not_ready} No Workflows are read from it yet.`,
       );
     }
-    const read = await this.readMemoised(snapshot.commit, input.name);
+    const read = await this.readMemoised(snapshot.headSha, input.name);
     if (read.status !== 'read') return unread(UNAVAILABLE_NOTES[read.status]);
     return {
-      commit: snapshot.commit,
+      commit: snapshot.headSha,
       repository: {
         state: snapshot.state,
         note: stateNote ? `${stateNote} These are the Workflows at the last fetched commit.` : null,
       },
       truncated: read.truncated,
-      workflows: await this.judge(snapshot.commit, read.folders),
+      workflows: await this.judge(snapshot.headSha, read.folders),
     };
   }
 

@@ -14,8 +14,8 @@ import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__
 import { LogRedaction } from '../../../../domain/value-objects/log-redaction.js';
 import type {
   IntegrationFetchResult,
-  RunIntegrationFetches,
-  RunMergeMethods,
+  ProjectRepositories,
+  ProjectDirectory,
 } from '../../../../../projects/contracts/index.js';
 import type { MergeMethod } from '../../../../domain/value-objects/merge-method.js';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
@@ -61,20 +61,20 @@ describe('MergeRunHandler', () => {
   let previews: FakeMergedRunPreviews;
   let handler: MergeRunHandler;
 
-  const fetches: RunIntegrationFetches = {
+  const fetches = {
     fetchIntegrationBranch: (projectId): Promise<IntegrationFetchResult> => {
       fetched.push(projectId);
       if (fetchAnswer === 'throws') return Promise.reject(new Error('queue down'));
       return Promise.resolve({ status: fetchAnswer });
     },
-  };
+  } as ProjectRepositories;
 
-  const mergeMethods: RunMergeMethods = {
+  const mergeMethods = {
     mergeMethodFor: (projectId) => {
       methodReads.push(projectId);
       return Promise.resolve(mergeMethod);
     },
-  };
+  } as ProjectDirectory;
 
   beforeEach(async () => {
     runs = new InMemoryRunRepository();

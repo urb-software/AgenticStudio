@@ -6,10 +6,7 @@ import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__
 import { deliveredRun, T0 } from '../../../../domain/repositories/__tests__/delivered-run.js';
 import { LogRedaction } from '../../../../domain/value-objects/log-redaction.js';
 import type { PullRequestState } from '../../../../domain/value-objects/pull-request-state.js';
-import {
-  FakeRunBranchReviews,
-  FakeRunStartPoints,
-} from '../../../__tests__/fake-run-branch-reviews.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
 import { RequestMergeReviewHandler } from '../handler.js';
 
 const NOW = new Date(T0.getTime() + 60_000);
@@ -17,8 +14,7 @@ const NOW = new Date(T0.getTime() + 60_000);
 describe('RequestMergeReviewHandler', () => {
   let runs: InMemoryRunRepository;
   let reviews: InMemoryRunMergeReviewRepository;
-  let branchReviews: FakeRunBranchReviews;
-  let startPoints: FakeRunStartPoints;
+  let repositories: FakeProjectRepositories;
   let now: Date;
   let handler: RequestMergeReviewHandler;
 
@@ -30,10 +26,9 @@ describe('RequestMergeReviewHandler', () => {
   beforeEach(() => {
     runs = new InMemoryRunRepository();
     reviews = new InMemoryRunMergeReviewRepository();
-    branchReviews = new FakeRunBranchReviews();
-    startPoints = new FakeRunStartPoints();
+    repositories = new FakeProjectRepositories();
     now = NOW;
-    handler = new RequestMergeReviewHandler(runs, reviews, startPoints, branchReviews, {
+    handler = new RequestMergeReviewHandler(runs, reviews, repositories, {
       now: () => now,
     });
   });
@@ -79,12 +74,12 @@ describe('RequestMergeReviewHandler', () => {
 
   it('refuses with repository_not_ready while the Project’s Repository is not ready', async () => {
     const run = await deliveredRun(runs);
-    startPoints.point = { status: 'repository_not_ready' };
+    repositories.point = { status: 'repository_not_ready' };
 
     await expect(handler.execute({ runId: run.id })).rejects.toEqual(
       new MergeReviewRefusedError('repository_not_ready'),
     );
-    startPoints.point = { status: 'no_repository' };
+    repositories.point = { status: 'no_repository' };
     await expect(handler.execute({ runId: run.id })).rejects.toEqual(
       new MergeReviewRefusedError('repository_not_ready'),
     );
@@ -92,7 +87,7 @@ describe('RequestMergeReviewHandler', () => {
 
   it('refuses with unsupported_platform when the API does not run on Linux', async () => {
     const run = await deliveredRun(runs);
-    branchReviews.platformSupported = false;
+    repositories.platformSupported = false;
 
     await expect(handler.execute({ runId: run.id })).rejects.toEqual(
       new MergeReviewRefusedError('unsupported_platform'),

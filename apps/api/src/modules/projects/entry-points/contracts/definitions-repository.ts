@@ -4,9 +4,9 @@ import type {
   DefinitionsBlobRead,
   DefinitionsBlobsResult,
   DefinitionsFileRead,
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
+  DefinitionsRepositoryState,
   DefinitionsFilesResult,
-  DefinitionsSnapshot,
   DefinitionsTreeResult,
 } from '../../contracts/index.js';
 import { GetDefinitionsRepositoryStateHandler } from '../../application/features/get-definitions-repository-state/handler.js';
@@ -16,11 +16,11 @@ import { ReadDefinitionsBlobsHandler } from '../../application/features/read-def
 import { ReadDefinitionsFilesHandler } from '../../application/features/read-definitions-files/handler.js';
 
 /**
- * The driving adapter of {@link DefinitionsFiles}: it maps the call to the handlers and holds no
- * rule.
+ * The driving adapter of {@link DefinitionsRepositoryReads}: it maps each call to its own handler and
+ * holds no rule.
  */
 @Injectable()
-export class ProjectDefinitionsFiles implements DefinitionsFiles {
+export class ProjectDefinitionsRepository implements DefinitionsRepositoryReads {
   constructor(
     private readonly stateHandler: GetDefinitionsRepositoryStateHandler,
     private readonly treeHandler: ListDefinitionsTreeHandler,
@@ -29,10 +29,8 @@ export class ProjectDefinitionsFiles implements DefinitionsFiles {
     private readonly blobIdsHandler: ReadDefinitionsBlobIdsHandler,
   ) {}
 
-  async snapshot(): Promise<DefinitionsSnapshot | null> {
-    const current = await this.stateHandler.execute();
-    if (!current?.repository) return null;
-    return { state: current.repository.state, commit: current.repository.headSha };
+  current(): Promise<DefinitionsRepositoryState | null> {
+    return this.stateHandler.execute();
   }
 
   async listTree(

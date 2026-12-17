@@ -3,7 +3,7 @@ import type {
   IntegrationFileResult,
   PreviewArchiveResult,
   PreviewSourceStatus,
-  RunPreviewSources,
+  ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 
 /** A Compose file the validation accepts, with one published port it removes. */
@@ -16,31 +16,41 @@ export const COMPOSE_TEXT = [
   '',
 ].join('\n');
 
+function notScripted(): never {
+  throw new Error('Not scripted: no Preview feature calls it.');
+}
+
 export const COMMIT = 'c'.repeat(40);
 
 /**
- * A scripted {@link RunPreviewSources}: a ready Repository holding {@link COMPOSE_TEXT} unless a
+ * A scripted {@link ProjectRepositories}: a ready Repository holding {@link COMPOSE_TEXT} unless a
  * test sets another answer.
  */
-export class FakePreviewSources implements RunPreviewSources {
+export class FakePreviewSources implements ProjectRepositories {
   statusAnswer: PreviewSourceStatus = { status: 'ready', commit: COMMIT, fetchedAt: null };
   archiveAnswer: PreviewArchiveResult = { status: 'commit_missing' };
   fileAnswer: IntegrationFileResult = { status: 'found', text: COMPOSE_TEXT, commit: COMMIT };
 
-  status = vi.fn<RunPreviewSources['status']>(() => Promise.resolve(this.statusAnswer));
+  previewSourceStatus = vi.fn<ProjectRepositories['previewSourceStatus']>(() =>
+    Promise.resolve(this.statusAnswer),
+  );
 
-  readIntegrationFile = vi.fn<RunPreviewSources['readIntegrationFile']>(() =>
+  readIntegrationFile = vi.fn<ProjectRepositories['readIntegrationFile']>(() =>
     Promise.resolve(this.fileAnswer),
   );
 
-  openArchive = vi.fn<RunPreviewSources['openArchive']>(() => Promise.resolve(this.archiveAnswer));
+  openArchive = vi.fn<ProjectRepositories['openArchive']>(() =>
+    Promise.resolve(this.archiveAnswer),
+  );
 
-  /** The names of the projects `projectNames` knows, by id. */
+  /** The names of the projects the fake directory knows, by id. */
   names = new Map<string, string>();
 
-  projectNames = vi.fn<RunPreviewSources['projectNames']>((ids) =>
-    Promise.resolve(
-      new Map(ids.flatMap((id) => (this.names.has(id) ? [[id, this.names.get(id)!]] : []))),
-    ),
-  );
+  // The methods the Preview features never call.
+  startPointFor = notScripted;
+  remoteFor = notScripted;
+  fetchIntegrationBranch = notScripted;
+  reviewSupported = notScripted;
+  fetchForReview = notScripted;
+  mergeDiff = notScripted;
 }

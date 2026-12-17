@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  DefinitionsRepositories,
+  DefinitionsRepositoryReads,
   DefinitionsRepositoryState,
 } from '../../../../../projects/contracts/index.js';
 import { GetDefinitionsRepositoryHandler } from '../handler.js';
@@ -8,7 +8,7 @@ import { GetDefinitionsRepositoryHandler } from '../handler.js';
 const PROJECT = '4a3c9d2f-5e6b-4c7d-8e8f-9a0b1c2d3e4f';
 
 function answering(current: DefinitionsRepositoryState | null) {
-  const definitions: DefinitionsRepositories = { current: () => Promise.resolve(current) };
+  const definitions = { current: () => Promise.resolve(current) } as DefinitionsRepositoryReads;
   return new GetDefinitionsRepositoryHandler(definitions);
 }
 

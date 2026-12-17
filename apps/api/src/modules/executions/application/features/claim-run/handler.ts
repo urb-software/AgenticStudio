@@ -11,10 +11,10 @@ import {
 import { SkillsRefusal } from '../../../domain/value-objects/skills-refusal.js';
 import { SECRET_STORE, type SecretStore } from '../../../../../platform/secrets/index.js';
 import {
-  PROJECT_KINDS,
-  type ProjectKinds,
-  RUN_ENVIRONMENT_FILES,
-  type RunEnvironmentFiles,
+  PROJECT_DIRECTORY,
+  type ProjectDirectory,
+  ENVIRONMENT_FILES,
+  type EnvironmentFiles,
 } from '../../../../projects/contracts/index.js';
 import { PROJECT_MCP_SERVERS, type ProjectMcpServers } from '../../../../mcp/contracts/index.js';
 import {
@@ -217,12 +217,12 @@ export class ClaimRunHandler {
   private readonly logger = new Logger('ClaimRun');
 
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
     @Inject(RUN_LOG) private readonly logs: RunLog,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(WORKER_LEASE) private readonly lease: WorkerLease,
-    @Inject(RUN_ENVIRONMENT_FILES) private readonly environmentFiles: RunEnvironmentFiles,
+    @Inject(ENVIRONMENT_FILES) private readonly environmentFiles: EnvironmentFiles,
     @Inject(SECRET_STORE) private readonly secrets: SecretStore,
     @Inject(ENVIRONMENT_FILE_SNAPSHOTS) private readonly snapshots: EnvironmentFileSnapshots,
     @Inject(RUN_DIFF_REPOSITORY) private readonly diffs: RunDiffRepository,

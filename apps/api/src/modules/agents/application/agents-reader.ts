@@ -17,9 +17,9 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_FILES,
+  DEFINITIONS_REPOSITORY,
   type DefinitionsFileRead,
-  type DefinitionsFiles,
+  type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
   type RepositoryState,
 } from '../../projects/contracts/index.js';
@@ -139,7 +139,7 @@ export class AgentsReader {
   >();
 
   constructor(
-    @Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles,
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
     private readonly skills: SkillsReader,
   ) {}
 
@@ -219,7 +219,7 @@ export class AgentsReader {
 
   async read(name: string | undefined, atCommit?: string): Promise<AgentsRead> {
     if (atCommit !== undefined) return this.readAt(atCommit, name);
-    const snapshot = await this.definitions.snapshot();
+    const snapshot = (await this.definitions.current())?.repository;
     if (!snapshot) {
       return { commit: null, repository: null, truncated: false, agents: builtIns(name) };
     }
@@ -230,15 +230,15 @@ export class AgentsReader {
       truncated: false,
       agents: builtIns(name),
     });
-    if (snapshot.commit === null) {
+    if (snapshot.headSha === null) {
       return unread(
         `${stateNote ?? UNAVAILABLE_NOTES.repository_not_ready} No agents are read from it yet.`,
       );
     }
-    const read = await this.readMemoised(snapshot.commit, name);
+    const read = await this.readMemoised(snapshot.headSha, name);
     if (read.status !== 'read') return unread(UNAVAILABLE_NOTES[read.status]);
     return {
-      commit: snapshot.commit,
+      commit: snapshot.headSha,
       repository: {
         state: snapshot.state,
         note: stateNote ? `${stateNote} These are the agents at the last fetched commit.` : null,

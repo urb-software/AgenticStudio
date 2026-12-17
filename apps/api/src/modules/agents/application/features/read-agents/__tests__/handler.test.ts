@@ -3,16 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   DefinitionsBlobsResult,
   ProjectDefaultAgent,
-  ProjectDefaultAgents,
-  DefinitionsFiles,
+  ProjectDirectory,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
-  DefinitionsSnapshot,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
 } from '../../../../../projects/contracts/index.js';
 import { AgentsReader } from '../../../agents-reader.js';
 import { MAX_ON_DEMAND_SKILLS, SkillsReader } from '../../../skills-reader.js';
 import { MAX_LISTED_AGENTS, ReadAgentsHandler } from '../handler.js';
+import { currentOf, type RepositorySnapshot } from '../../../__tests__/fake-definitions-files.js';
 
 const COMMIT = 'a'.repeat(40);
 
@@ -20,22 +20,24 @@ const VALID = (name: string, extra = '') =>
   `---\nname: ${name}\ndescription: Does ${name}\nprovider: codex\n${extra}---\nInstructions of ${name}.\n`;
 
 interface Scripted {
-  snapshot?: DefinitionsSnapshot | null;
+  snapshot?: RepositorySnapshot | null;
   tree?: DefinitionsTreeResult;
   files?: Record<string, string>;
   readFiles?: DefinitionsFilesResult;
   project?: ProjectDefaultAgent;
 }
 
-/** A scripted `DefinitionsFiles`: the tree and the text of the files it holds. */
+/** A scripted `DefinitionsRepositoryReads`: the tree and the text of the files it holds. */
 function scripted(script: Scripted) {
   const files = script.files ?? {};
   const fake = {
-    snapshot: vi.fn(() =>
+    current: vi.fn(() =>
       Promise.resolve(
-        script.snapshot === undefined
-          ? { state: 'ready' as const, commit: COMMIT }
-          : script.snapshot,
+        currentOf(
+          script.snapshot === undefined
+            ? { state: 'ready' as const, commit: COMMIT }
+            : script.snapshot,
+        ),
       ),
     ),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
@@ -63,11 +65,11 @@ function scripted(script: Scripted) {
       Promise.resolve({ status: 'read', files: [] }),
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
-  const defaults: ProjectDefaultAgents = {
-    forProject: () =>
+  } satisfies DefinitionsRepositoryReads;
+  const defaults = {
+    defaultAgentFor: () =>
       Promise.resolve(script.project ?? { status: 'found', kind: 'code', agent: null }),
-  };
+  } as unknown as ProjectDirectory;
   const reader = new AgentsReader(fake, new SkillsReader(fake));
   return { fake, handler: new ReadAgentsHandler(reader, defaults), reader };
 }
@@ -404,7 +406,7 @@ describe('ReadAgentsHandler', () => {
       files: { 'agents/a/AGENT.md': VALID('a') },
     });
     await handler.execute();
-    fake.snapshot.mockResolvedValueOnce({ ...snapshot, commit: next });
+    fake.current.mockResolvedValueOnce(currentOf({ ...snapshot, commit: next }));
 
     const second = await handler.execute();
 
@@ -437,19 +439,19 @@ describe('ReadAgentsHandler', () => {
       const { handler, fake } = one();
       const commits = ['1', '2', '3', '4', '5'].map((digit) => digit.repeat(40));
       for (const commit of commits.slice(0, 4)) {
-        fake.snapshot.mockResolvedValueOnce(at(commit));
+        fake.current.mockResolvedValueOnce(currentOf(at(commit)));
         await handler.execute();
       }
-      fake.snapshot.mockResolvedValueOnce(at(commits[0]!));
+      fake.current.mockResolvedValueOnce(currentOf(at(commits[0]!)));
       await handler.execute();
-      fake.snapshot.mockResolvedValueOnce(at(commits[4]!));
+      fake.current.mockResolvedValueOnce(currentOf(at(commits[4]!)));
       await handler.execute();
       expect(fake.listTree).toHaveBeenCalledTimes(5);
 
-      fake.snapshot.mockResolvedValueOnce(at(commits[0]!));
+      fake.current.mockResolvedValueOnce(currentOf(at(commits[0]!)));
       await handler.execute();
       expect(fake.listTree).toHaveBeenCalledTimes(5);
-      fake.snapshot.mockResolvedValueOnce(at(commits[1]!));
+      fake.current.mockResolvedValueOnce(currentOf(at(commits[1]!)));
       await handler.execute();
       expect(fake.listTree).toHaveBeenCalledTimes(6);
     });

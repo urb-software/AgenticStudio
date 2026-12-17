@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  PROJECT_KINDS,
-  type ProjectKinds,
-  RUN_PREVIEW_SOURCES,
-  type RunPreviewSources,
+  PROJECT_DIRECTORY,
+  type ProjectDirectory,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import { PreviewSettings } from '../../../domain/entities/preview-settings.js';
 import {
@@ -41,8 +41,8 @@ export type SavePreviewSettingsResult = PreviewView & {
 @Injectable()
 export class SavePreviewSettingsHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
-    @Inject(RUN_PREVIEW_SOURCES) private readonly sources: RunPreviewSources,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_DOMAIN_SETTINGS) private readonly domain: PreviewDomainSettings,
     private readonly judge: PreviewComposeJudge,
@@ -52,7 +52,7 @@ export class SavePreviewSettingsHandler {
   async execute(input: SavePreviewSettingsInput): Promise<SavePreviewSettingsResult> {
     const { projectId } = input;
     if ((await this.kinds.kindOf(projectId)) === 'definitions') throw new DefinitionsProjectError();
-    const source = await this.sources.status(projectId);
+    const source = await this.sources.previewSourceStatus(projectId);
     if (source.status === 'project_not_found') throw new ProjectNotFoundError();
     const composeFile = this.judge.composeFile(input.composeFile);
     if (source.status !== 'ready') throw new PreviewRepositoryNotReadyError(source.status);

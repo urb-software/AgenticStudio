@@ -4,7 +4,7 @@ import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__
 import { InMemoryRunDiffRepository } from '../../../../domain/repositories/__tests__/in-memory-run-diff-repository.js';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
 import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-store.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
 import {
   phaseAgent,
@@ -99,7 +99,7 @@ describe('the claims of a Follow-up that carries the open findings', () => {
 
   beforeEach(() => {
     runs = new InMemoryRunRepository();
-    const kinds = new FakeProjectKinds();
+    const kinds = new FakeProjectDirectory();
     kinds.definitionsId = null;
     handler = new ClaimRunHandler(
       kinds,

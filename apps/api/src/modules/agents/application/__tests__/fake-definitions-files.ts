@@ -4,14 +4,34 @@ import type {
   DefinitionsBlobRead,
   DefinitionsBlobsResult,
   DefinitionsFileRead,
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
-  DefinitionsSnapshot,
+  DefinitionsRepositoryState,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
   DefinitionsUnavailable,
   RepositoryState,
 } from '../../../projects/contracts/index.js';
+
+/** What a test scripts of the definitions Repository: its state and the commit it holds. */
+export interface RepositorySnapshot {
+  state: RepositoryState;
+  commit: string | null;
+}
+
+/** The answer of `current()` for a scripted snapshot; `null` is no connected Repository. */
+export function currentOf(snapshot: RepositorySnapshot | null): DefinitionsRepositoryState | null {
+  if (!snapshot) return null;
+  return {
+    projectId: '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e',
+    repository: {
+      state: snapshot.state,
+      integrationBranch: 'dev',
+      headSha: snapshot.commit,
+      lastFetchedAt: null,
+    },
+  };
+}
 
 export const BASE_COMMIT = 'a'.repeat(40);
 export const NEXT_COMMIT = 'b'.repeat(40);
@@ -35,8 +55,8 @@ const bytesOf = (file: FakeCommitFile): Buffer | null =>
 const isExecutable = (file: FakeCommitFile | undefined): boolean =>
   typeof file === 'object' && !Buffer.isBuffer(file) && 'executable' in file;
 
-/** A scripted {@link DefinitionsFiles}: commits built from plain files, no Git. */
-export class FakeDefinitionsFiles implements DefinitionsFiles {
+/** A scripted {@link DefinitionsRepositoryReads}: commits built from plain files, no Git. */
+export class FakeDefinitionsFiles implements DefinitionsRepositoryReads {
   state: RepositoryState = 'ready';
   /** The commit the Repository holds now; null for a Repository with none. */
   head: string | null = BASE_COMMIT;
@@ -56,8 +76,10 @@ export class FakeDefinitionsFiles implements DefinitionsFiles {
     this.commits.set(sha, new Map(Object.entries(files)));
   }
 
-  snapshot(): Promise<DefinitionsSnapshot | null> {
-    return Promise.resolve(this.connected ? { state: this.state, commit: this.head } : null);
+  current(): Promise<DefinitionsRepositoryState | null> {
+    return Promise.resolve(
+      currentOf(this.connected ? { state: this.state, commit: this.head } : null),
+    );
   }
 
   listTree(commit: string): Promise<DefinitionsTreeResult> {
