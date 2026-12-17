@@ -22,6 +22,7 @@ export const AGGREGATE_RULES = [
   'api-handler-input-plain-data',
   'api-handler-result-own-types',
   'api-handler-single-execute',
+  'api-contract-methods-own-handlers',
   'api-repository-refers-to-one-entity',
   'api-entities-do-not-import-entities',
 ];
@@ -37,6 +38,16 @@ export const CHILD_ENTITIES: Record<string, string[]> = {
   ],
 };
 
+/**
+ * Contract adapters that map two methods to one handler called in two modes (a different `include`
+ * or `atCommit` in its input). Pinned here: merging them changes another module's public contract,
+ * which is a decision of its own; a new entry is a modelling decision too.
+ */
+export const ONE_HANDLER_TWO_MODES: string[] = [
+  'src/modules/agents/entry-points/contracts/agent-resolutions.ts',
+  'src/modules/agents/entry-points/contracts/agent-skills.ts',
+];
+
 const HANDLER_FILE = /^src\/modules\/([^/]+)\/application\/features\/[^/]+\/handler\.ts$/;
 const REPOSITORY_FILE = /^src\/modules\/([^/]+)\/domain\/repositories\/[^/]+\.ts$/;
 const ENTRY_POINT_FILE = /^src\/modules\/([^/]+)\/entry-points\//;
@@ -46,6 +57,8 @@ const VALUE_OBJECT_FILE = /^src\/modules\/([^/]+)\/domain\/value-objects\//;
 /** An id type, the one thing an entity file may take from another entity file. */
 const ID_TYPE_NAME = /Id$/;
 const HANDLER_SUFFIX = /Handler$/;
+const CONTRACT_ADAPTER_FILE =
+  /^src\/modules\/([^/]+)\/entry-points\/contracts\/(?!.*__tests__\/)[^/]+\.ts$/;
 
 export function aggregateViolations(baseDir: string): Violation[] {
   return listDirectories(baseDir, 'src/modules').flatMap((module) => {
@@ -70,6 +83,10 @@ export function aggregateViolations(baseDir: string): Violation[] {
       ...files
         .filter((path) => HANDLER_FILE.test(path))
         .flatMap((path) => handlerSingleExecuteViolations(baseDir, path)),
+      ...contractHandlerViolations(
+        baseDir,
+        files.filter((path) => CONTRACT_ADAPTER_FILE.test(path)),
+      ),
       ...files
         .filter((path) => REPOSITORY_FILE.test(path))
         .flatMap((path) => repositoryViolations(baseDir, path)),
@@ -208,6 +225,68 @@ function handlerResultContractViolations(
       from: path,
       to: `${resultName} refers to ${reference.text} from the module's contracts/`,
     }));
+}
+
+/**
+ * Each handler is called from one method of a module's contract adapters (rule 8a): two methods
+ * that call the same handler answer one question twice. The handler is the class of the injected
+ * field a method calls `.execute` on; a method that calls it twice is one method.
+ */
+function contractHandlerViolations(baseDir: string, adapters: string[]): Violation[] {
+  const callers = new Map<string, { path: string; method: string }[]>();
+  for (const path of adapters.filter((file) => !ONE_HANDLER_TWO_MODES.includes(file))) {
+    const source = parse(baseDir, path);
+    for (const declaration of source.statements.filter(ts.isClassDeclaration)) {
+      const fieldTypes = fieldClassNames(declaration);
+      for (const member of declaration.members.filter(ts.isMethodDeclaration)) {
+        const method = `${declaration.name?.text ?? 'class'}.${member.name.getText()}`;
+        const called = new Set<string>();
+        const visit = (node: ts.Node): void => {
+          if (
+            ts.isCallExpression(node) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.expression.name.text === 'execute' &&
+            ts.isPropertyAccessExpression(node.expression.expression) &&
+            node.expression.expression.expression.kind === ts.SyntaxKind.ThisKeyword
+          ) {
+            const handler = fieldTypes.get(node.expression.expression.name.text);
+            if (handler) called.add(handler);
+          }
+          node.forEachChild(visit);
+        };
+        member.body?.forEachChild(visit);
+        for (const handler of called) {
+          callers.set(handler, [...(callers.get(handler) ?? []), { path, method }]);
+        }
+      }
+    }
+  }
+  return [...callers.entries()]
+    .filter(([, methods]) => methods.length > 1)
+    .map(([handler, methods]) => ({
+      rule: 'api-contract-methods-own-handlers',
+      from: methods[0]!.path,
+      to: `${handler} is called by ${methods.map((entry) => entry.method).join(' and ')}`,
+    }));
+}
+
+/** The class a field of `declaration` is typed as, by field name: constructor properties and fields. */
+function fieldClassNames(declaration: ts.ClassDeclaration): Map<string, string> {
+  const fields = new Map<string, string>();
+  const add = (name: ts.Node, type: ts.TypeNode | undefined): void => {
+    if (type && ts.isTypeReferenceNode(type)) fields.set(name.getText(), type.typeName.getText());
+  };
+  for (const member of declaration.members) {
+    if (ts.isPropertyDeclaration(member)) add(member.name, member.type);
+    if (ts.isConstructorDeclaration(member)) {
+      for (const parameter of member.parameters) {
+        if (ts.getCombinedModifierFlags(parameter) & ts.ModifierFlags.AccessibilityModifier) {
+          add(parameter.name, parameter.type);
+        }
+      }
+    }
+  }
+  return fields;
 }
 
 /**
