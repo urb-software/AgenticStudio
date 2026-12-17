@@ -236,11 +236,8 @@ function handlerResultContractViolations(
 }
 
 /**
- * Each handler is called from one method of a module's contract adapters (rule 8a): two methods
- * that call the same handler answer one question twice. A method calls a handler when it, or a
- * same-class method it calls through `this`, runs `.execute` on an injected field, directly, through
- * an alias (`const h = this.x`) or through destructuring (`const { x } = this`). Public methods,
- * getters and arrow-function members count; private and protected members are helpers.
+ * Two methods of a module's contract adapters may not call one handler (rule 8a); a call is
+ * `.execute` on an injected field, through an alias, destructuring or a same-class helper.
  */
 function contractHandlerViolations(baseDir: string, adapters: string[]): Violation[] {
   const callers = new Map<string, { path: string; method: string }[]>();
