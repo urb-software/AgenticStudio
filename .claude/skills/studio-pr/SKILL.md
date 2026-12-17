@@ -206,4 +206,6 @@ Destructive migrations, changes to secrets, auth, provider enablement or archite
 
 ### Review notes
 
+When the PR changes a module's `contracts/index.ts`, say which existing contract of that module you checked and why it was not extended (Backend §3, rule 8a).
+
 Everything the operator and the independent reviewer need that isn't evidence: residual risks, decisions that still need approval, skipped checks with reasons, contract versions and migrations, and where to look first. Keep it short; link to the Issue and docs instead of repeating them.

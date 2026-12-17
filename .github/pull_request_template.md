@@ -35,6 +35,7 @@ Refs #
 - [ ] No secrets or unauthorized permissions have been introduced.
 - [ ] Applicable architecture rules and public contracts have been checked.
 - [ ] New shared backend logic, a new repository method or a new aggregate root is justified in the review notes, and the matching pinned record in `tests/architecture/api/pinned/` (`application-collaborators.json`, `repository-methods.json`, `aggregate-roots.json`) is updated with its reason (or not applicable).
+- [ ] If a module's `contracts/index.ts` changed: the PR body says which existing contract was checked and why it was not extended (Backend §3, rule 8a), or not applicable.
 - [ ] Failed and skipped checks are reported transparently.
 - [ ] The PR targets `dev` (or an approved exception is documented).
 
