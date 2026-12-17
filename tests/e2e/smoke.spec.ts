@@ -550,6 +550,10 @@ test(RUN_TEST, async ({ page }, testInfo) => {
     process.env.E2E_API_PLATFORM !== 'linux',
     'Repository features and the agent worker run on Linux only; CI runs this test on Linux.',
   );
+  test.skip(
+    testInfo.project.name !== 'desktop',
+    'The long Run journey runs at desktop width only; the Run page tests cover the phone layout.',
+  );
   test.setTimeout(240_000);
   const base = process.env.E2E_FIXTURE_REPO_BASE;
   if (!base) throw new Error('E2E_FIXTURE_REPO_BASE is not set; run `pnpm e2e:smoke` on Linux');

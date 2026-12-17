@@ -1,6 +1,7 @@
 // PR CI policy for `.github/workflows/ci.yml` (Epic #8 decision 6, Issue #15).
 //
-//   node scripts/ci/ci-policy.mjs classify < changed-files.txt   # prints `code=true|false`
+//   EVENT_NAME=pull_request node scripts/ci/ci-policy.mjs classify < changed-files.txt
+//     # prints `code=true|false` and `deploy_server=true|false`
 //   NEEDS='<toJSON(needs)>' node scripts/ci/ci-policy.mjs required # exits 1 unless the PR may pass
 //
 // Unit tests: `node --test "scripts/ci/*.test.mjs"`.
@@ -12,6 +13,22 @@ import { pathToFileURL } from 'node:url';
  * `.github/**`, config, tooling, script or test file, runs every code job.
  */
 const DOCS_ONLY = [/^docs\//, /^[^/]+\.md$/, /^\.claude\/skills\//];
+
+/**
+ * Paths `deploy:server` tests: the server setup and its checks (`deploy/`), the production images
+ * and Compose files, the environment controller, the agent worker's shell scripts it checks, the
+ * dependency lockfile and the CI workflow and policy themselves.
+ */
+const DEPLOY_SERVER_PATHS = [
+  /^deploy\//,
+  /(^|\/)([^/]*\.)?Dockerfile[^/]*$/,
+  /(^|\/)(docker-)?compose[^/]*\.ya?ml$/,
+  /^apps\/environment-controller\//,
+  /^apps\/agent-worker\/scripts\//,
+  /^pnpm-lock\.yaml$/,
+  /^\.github\/workflows\//,
+  /^scripts\/ci\/ci-policy\.mjs$/,
+];
 
 /** Jobs skipped for a docs-only change and required to succeed for any other change. */
 export const CODE_JOBS = [
@@ -43,6 +60,20 @@ export function classifyChanges(files) {
 }
 
 /**
+ * Whether `deploy:server` must run: always outside a pull request (a push to `dev`), and for a pull
+ * request when it changes a path the job tests (or reports no changed file: fail safe).
+ * @param {string} event the GitHub event name
+ * @param {string[]} files repository-relative paths changed by the PR
+ * @returns {{ required: boolean, files: string[] }} `files` are the changed paths that require it
+ */
+export function deployServerRequired(event, files) {
+  if (event !== 'pull_request') return { required: true, files: [] };
+  const changed = files.map((file) => file.trim()).filter(Boolean);
+  const matching = changed.filter((file) => DEPLOY_SERVER_PATHS.some((p) => p.test(file)));
+  return { required: changed.length === 0 || matching.length > 0, files: matching };
+}
+
+/**
  * Decides `ci:required` from the GitHub Actions `needs` context.
  * @param {Record<string, { result?: string, outputs?: Record<string, string> }>} needs
  * @returns {{ ok: boolean, problems: string[] }}
@@ -56,10 +87,20 @@ export function evaluateRequired(needs) {
   if (code !== 'true' && code !== 'false') {
     return { ok: false, problems: ['changes: no `code` classification output'] };
   }
-  const expected = code === 'true' ? 'success' : 'skipped';
+  const deployServer = changes.outputs?.deploy_server;
+  if (code === 'true' && deployServer !== 'true' && deployServer !== 'false') {
+    return { ok: false, problems: ['changes: no `deploy_server` decision output'] };
+  }
   const problems = CODE_JOBS.flatMap((job) => {
     const result = needs[job]?.result ?? 'missing';
-    return result === expected ? [] : [`${job}: ${result} (expected ${expected})`];
+    // deploy:server may be skipped only when the policy said so; everything else must succeed.
+    const allowed =
+      code === 'false'
+        ? ['skipped']
+        : job === 'deploy-server' && deployServer === 'false'
+          ? ['success', 'skipped']
+          : ['success'];
+    return allowed.includes(result) ? [] : [`${job}: ${result} (expected ${allowed.join(' or ')})`];
   });
   const unknown = Object.keys(needs).filter((job) => job !== 'changes' && !CODE_JOBS.includes(job));
   problems.push(...unknown.map((job) => `${job}: not in the CI policy (add it to CODE_JOBS)`));
@@ -68,13 +109,27 @@ export function evaluateRequired(needs) {
 
 function main([command]) {
   if (command === 'classify') {
-    const { docsOnly, codeFiles } = classifyChanges(readFileSync(0, 'utf8').split('\n'));
+    const event = process.env.EVENT_NAME ?? '';
+    if (event !== 'pull_request') {
+      console.error(`Event ${event || '(none)'}: every job runs, including deploy:server.`);
+      console.log('code=true\ndeploy_server=true');
+      return 0;
+    }
+    const files = readFileSync(0, 'utf8').split('\n');
+    const { docsOnly, codeFiles } = classifyChanges(files);
+    const deploy = deployServerRequired(event, files);
+    const list = (names) => names.slice(0, 20).join('\n  ') || '(no changed files reported)';
     console.error(
       docsOnly
         ? 'Docs-only change: code jobs are skipped.'
-        : `Code jobs run. Files outside the docs-only paths (first 20):\n  ${codeFiles.slice(0, 20).join('\n  ') || '(no changed files reported)'}`,
+        : `Code jobs run. Files outside the docs-only paths (first 20):\n  ${list(codeFiles)}`,
     );
-    console.log(`code=${!docsOnly}`);
+    console.error(
+      deploy.required
+        ? `deploy:server runs. Files it tests (first 20):\n  ${list(deploy.files)}`
+        : 'deploy:server is skipped: no changed file is one it tests.',
+    );
+    console.log(`code=${!docsOnly}\ndeploy_server=${deploy.required}`);
     return 0;
   }
   if (command === 'required') {

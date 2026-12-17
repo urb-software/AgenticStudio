@@ -6,7 +6,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { CODE_JOBS, classifyChanges, evaluateRequired } from './ci-policy.mjs';
+import {
+  CODE_JOBS,
+  classifyChanges,
+  deployServerRequired,
+  evaluateRequired,
+} from './ci-policy.mjs';
 
 describe('classifyChanges', () => {
   const docsOnly = (files) => classifyChanges(files).docsOnly;
@@ -88,7 +93,10 @@ describe('ci-policy.mjs classify (CLI used by the workflow)', () => {
       input,
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'ignore'],
-    }).trim();
+      env: { ...process.env, EVENT_NAME: 'pull_request' },
+    })
+      .trim()
+      .split('\n')[0];
 
   it('prints code=false for a docs-only file list', () => {
     assert.equal(classify('docs/a.md\nREADME.md\n'), 'code=false');
@@ -125,7 +133,10 @@ describe('evaluateRequired', () => {
   });
 
   const needs = (code, codeJobResult, overrides = {}) => ({
-    changes: { result: 'success', outputs: { code: String(code) } },
+    changes: {
+      result: 'success',
+      outputs: { code: String(code), deploy_server: String(codeJobResult === 'success') },
+    },
     ...Object.fromEntries(CODE_JOBS.map((job) => [job, { result: codeJobResult, outputs: {} }])),
     ...overrides,
   });
@@ -186,6 +197,177 @@ describe('evaluateRequired', () => {
     const verdict = evaluateRequired(all);
     assert.equal(verdict.ok, false);
     assert.match(verdict.problems.join('\n'), /test-contracts/);
+  });
+
+  describe('deploy-server (required only for the paths it tests)', () => {
+    const withDeploy = (deployServer, result, code = true) =>
+      needs(code, code ? 'success' : 'skipped', {
+        changes: {
+          result: 'success',
+          outputs: {
+            code: String(code),
+            ...(deployServer === undefined ? {} : { deploy_server: deployServer }),
+          },
+        },
+        'deploy-server': { result, outputs: {} },
+      });
+
+    it('passes when the policy required deploy:server and it succeeded', () => {
+      assert.equal(evaluateRequired(withDeploy('true', 'success')).ok, true);
+    });
+
+    it('passes when the policy said it may be skipped and it was skipped', () => {
+      assert.equal(evaluateRequired(withDeploy('false', 'skipped')).ok, true);
+    });
+
+    it('passes when the policy said it may be skipped and it ran and succeeded', () => {
+      assert.equal(evaluateRequired(withDeploy('false', 'success')).ok, true);
+    });
+
+    it('fails when deploy:server was skipped although the policy required it', () => {
+      const verdict = evaluateRequired(withDeploy('true', 'skipped'));
+      assert.equal(verdict.ok, false);
+      assert.match(verdict.problems.join('\n'), /deploy-server: skipped \(expected success\)/);
+    });
+
+    for (const required of ['true', 'false']) {
+      for (const result of ['failure', 'cancelled']) {
+        it(`fails when deploy:server is ${result} (policy required: ${required})`, () => {
+          const verdict = evaluateRequired(withDeploy(required, result));
+          assert.equal(verdict.ok, false);
+          assert.match(verdict.problems.join('\n'), /deploy-server/);
+        });
+      }
+    }
+
+    it('fails when the changes job reported no deploy:server decision for a code change', () => {
+      for (const decision of [undefined, '', 'maybe']) {
+        assert.equal(evaluateRequired(withDeploy(decision, 'skipped')).ok, false, String(decision));
+      }
+    });
+
+    it('fails when deploy:server is missing from needs', () => {
+      const all = withDeploy('false', 'skipped');
+      delete all['deploy-server'];
+      assert.equal(evaluateRequired(all).ok, false);
+    });
+
+    it('still expects it skipped for a docs-only change', () => {
+      assert.equal(evaluateRequired(withDeploy(undefined, 'skipped', false)).ok, true);
+      assert.equal(evaluateRequired(withDeploy(undefined, 'success', false)).ok, false);
+    });
+  });
+});
+
+describe('deployServerRequired', () => {
+  const required = (files, event = 'pull_request') => deployServerRequired(event, files).required;
+
+  for (const file of [
+    'deploy/setup.sh',
+    'deploy/tests/vm-tests.sh',
+    'apps/api/Dockerfile',
+    'apps/web/Dockerfile',
+    'Dockerfile',
+    'deploy/images/api.Dockerfile',
+    'compose.yaml',
+    'deploy/compose.server.yaml',
+    'docker-compose.yml',
+    'compose.override.yml',
+    'apps/environment-controller/src/main.ts',
+    'apps/environment-controller/package.json',
+    'apps/agent-worker/scripts/smoke-guardrails.sh',
+    'apps/agent-worker/scripts/smoke-claude.mjs',
+    'pnpm-lock.yaml',
+    '.github/workflows/ci.yml',
+    '.github/workflows/other.yml',
+    'scripts/ci/ci-policy.mjs',
+  ]) {
+    it(`requires it for a change to ${file}`, () => {
+      assert.equal(required([file]), true);
+    });
+  }
+
+  it('requires it when one touched file among many is on the list', () => {
+    assert.equal(required(['apps/web/src/app/page.tsx', 'deploy/setup.sh', 'README.md']), true);
+  });
+
+  for (const file of [
+    'apps/api/src/main.ts',
+    'apps/web/src/app/page.tsx',
+    'apps/agent-worker/src/main.ts',
+    'packages/database/prisma/schema.prisma',
+    'tests/e2e/smoke.spec.ts',
+    'package.json',
+    'docs/engineering/quality.md',
+    'scripts/ci/ci-policy.test.mjs',
+    'scripts/structure-report.mjs',
+    '.github/pull_request_template.md',
+    'apps/web/src/features/deploy/index.ts',
+  ]) {
+    it(`does not require it for a change to ${file}`, () => {
+      assert.equal(required([file]), false);
+    });
+  }
+
+  it('does not require it for a docs-only change', () => {
+    assert.equal(required(['docs/deployment.md', 'README.md', '.claude/skills/x/SKILL.md']), false);
+  });
+
+  it('always requires it on a push to dev, whatever changed', () => {
+    assert.equal(required(['docs/engineering/quality.md'], 'push'), true);
+    assert.equal(required([], 'push'), true);
+  });
+
+  it('requires it for any event that is not a pull request', () => {
+    for (const event of ['workflow_dispatch', 'schedule', ''])
+      assert.equal(required([], event), true);
+  });
+
+  it('requires it when a pull request reports no changed file (fail safe)', () => {
+    assert.equal(required([]), true);
+  });
+
+  it('names the files that require it', () => {
+    const { files } = deployServerRequired('pull_request', ['apps/api/src/a.ts', 'deploy/x.sh']);
+    assert.deepEqual(files, ['deploy/x.sh']);
+  });
+});
+
+describe('ci-policy.mjs classify with an event (CLI used by the workflow)', () => {
+  const run = (event, input) =>
+    execFileSync(
+      process.execPath,
+      [fileURLToPath(new URL('./ci-policy.mjs', import.meta.url)), 'classify'],
+      {
+        input,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...process.env, EVENT_NAME: event },
+      },
+    )
+      .trim()
+      .split('\n');
+
+  it('prints both outputs for a server-free pull request', () => {
+    assert.deepEqual(run('pull_request', 'apps/web/src/app/page.tsx\n'), [
+      'code=true',
+      'deploy_server=false',
+    ]);
+  });
+
+  it('prints deploy_server=true when the workflow changes', () => {
+    assert.deepEqual(run('pull_request', '.github/workflows/ci.yml\n'), [
+      'code=true',
+      'deploy_server=true',
+    ]);
+  });
+
+  it('prints deploy_server=false for a docs-only pull request', () => {
+    assert.deepEqual(run('pull_request', 'docs/a.md\n'), ['code=false', 'deploy_server=false']);
+  });
+
+  it('runs everything on a push, ignoring the file list', () => {
+    assert.deepEqual(run('push', 'docs/a.md\n'), ['code=true', 'deploy_server=true']);
   });
 });
 
@@ -258,7 +440,12 @@ describe('.github/workflows/ci.yml stays in sync with the policy (#28 drift gap)
     for (const id of CODE_JOBS) {
       assert.ok(jobs[id], `${id} is missing from ci.yml`);
       assert.deepEqual(jobs[id].needs, ['changes'], id);
-      assert.equal(jobs[id].if, "needs.changes.outputs.code == 'true'", id);
+      const gate = "needs.changes.outputs.code == 'true'";
+      assert.equal(
+        jobs[id].if,
+        id === 'deploy-server' ? `${gate} && needs.changes.outputs.deploy_server == 'true'` : gate,
+        id,
+      );
     }
   });
 

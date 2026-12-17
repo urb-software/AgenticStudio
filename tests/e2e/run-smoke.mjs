@@ -36,8 +36,8 @@
 //    are Linux only: on other platforms the Git steps skip with a reason, and the smoke
 //    checks the "unsupported platform" answer instead.
 // 5. Runs Playwright (tests/e2e/playwright.config.ts). On Linux it then fails unless the
-//    repository test and the Run test really ran and passed in every Playwright project (a
-//    guard against a silent skip in CI). Always stops the servers and containers and removes the temp
+//    repository test and the Run test really ran and passed in every Playwright project, the
+//    Run test at desktop width only (a guard against a silent skip in CI). Always stops the servers and containers and removes the temp
 //    directories.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -78,6 +78,8 @@ const LINUX_TESTS = [
   'operator starts runs and follows them to their result',
   'a Run started from an Issue: the chooser, the Task and the link on the Run page, in both themes',
 ];
+/** Smoke tests that run at desktop width only; they are skipped in the other projects. */
+const DESKTOP_ONLY_TESTS = ['operator starts runs and follows them to their result'];
 /** Fixture Repositories per Playwright project: the repository test's, the Run test's and the Issues test's. */
 const FIXTURE_PREFIXES = ['', 'run-', 'issues-'];
 
@@ -293,7 +295,8 @@ async function createFixtureRepositories(root) {
 
 /**
  * Linux guard: each Linux-only test must have run (not skipped) and passed in every
- * Playwright project, so CI cannot pass with the Git or Run steps silently skipped.
+ * Playwright project, and a desktop-only test in the desktop project, so CI cannot pass with the
+ * Git or Run steps silently skipped.
  */
 async function assertLinuxTestsRan(reportPath) {
   const report = JSON.parse(await readFile(reportPath, 'utf8'));
@@ -312,14 +315,19 @@ function assertTestRan(report, title) {
     for (const child of suite.suites ?? []) visit(child);
   };
   for (const suite of report.suites ?? []) visit(suite);
-  const expected = PLAYWRIGHT_PROJECTS.map((name) => `${name}:passed`).sort();
-  if (JSON.stringify(outcomes.sort()) !== JSON.stringify(expected)) {
+  const projects = DESKTOP_ONLY_TESTS.includes(title) ? ['desktop'] : PLAYWRIGHT_PROJECTS;
+  // A desktop-only test is skipped in the other projects; that is not checked, only desktop is.
+  const checked = outcomes.filter((outcome) => projects.includes(outcome.split(':')[0]));
+  const expected = projects.map((name) => `${name}:passed`).sort();
+  if (JSON.stringify(checked.sort()) !== JSON.stringify(expected)) {
     throw new Error(
-      `the smoke test "${title}" must pass in ${PLAYWRIGHT_PROJECTS.join(' and ')} on Linux; ` +
+      `the smoke test "${title}" must pass in ${projects.join(' and ')} on Linux; ` +
         `got ${outcomes.length > 0 ? outcomes.join(', ') : 'no run'}`,
     );
   }
-  console.log(`[e2e] guard: "${title}" passed in ${outcomes.length} projects`);
+  console.log(
+    `[e2e] guard: "${title}" passed in ${checked.length} project(s): ${projects.join(', ')}`,
+  );
 }
 
 async function cleanup() {
