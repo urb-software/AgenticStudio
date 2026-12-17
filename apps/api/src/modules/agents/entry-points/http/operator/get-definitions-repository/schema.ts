@@ -31,7 +31,7 @@ export const definitionsRepositoryResponseSchema = z
       })
       .nullable(),
   })
-  .meta({ id: 'DefinitionsRepositoryReads' });
+  .meta({ id: 'DefinitionsRepository' });
 
 export class DefinitionsRepositoryResponseDto extends createZodDto(
   definitionsRepositoryResponseSchema,
