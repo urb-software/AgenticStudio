@@ -23,16 +23,33 @@ export class ProjectRunPreviewSources implements RunPreviewSources {
     private readonly namesHandler: GetProjectNamesHandler,
   ) {}
 
-  status(projectId: string): Promise<PreviewSourceStatus> {
-    return this.statusHandler.execute({ projectId });
+  async status(projectId: string): Promise<PreviewSourceStatus> {
+    const result = await this.statusHandler.execute({ projectId });
+    if (result.status !== 'ready') return { status: result.status };
+    return { status: 'ready', commit: result.commit, fetchedAt: result.fetchedAt };
   }
 
-  readIntegrationFile(projectId: string, path: string): Promise<IntegrationFileResult> {
-    return this.readHandler.execute({ projectId, path });
+  async readIntegrationFile(projectId: string, path: string): Promise<IntegrationFileResult> {
+    const result = await this.readHandler.execute({ projectId, path });
+    if (result.status === 'found') {
+      return { status: 'found', text: result.text, commit: result.commit };
+    }
+    return { status: result.status };
   }
 
-  openArchive(projectId: string, commit: string, maxBytes: number): Promise<PreviewArchiveResult> {
-    return this.archiveHandler.execute({ projectId, commit, maxBytes });
+  async openArchive(
+    projectId: string,
+    commit: string,
+    maxBytes: number,
+  ): Promise<PreviewArchiveResult> {
+    const result = await this.archiveHandler.execute({ projectId, commit, maxBytes });
+    if (result.status !== 'ready') return { status: result.status };
+    return {
+      status: 'ready',
+      sizeBytes: result.sizeBytes,
+      chunks: result.chunks,
+      close: () => result.close(),
+    };
   }
 
   projectNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {

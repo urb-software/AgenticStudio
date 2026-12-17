@@ -20,6 +20,7 @@ export const AGGREGATE_RULES = [
   'api-entry-points-no-entity-classes',
   'api-handlers-return-plain-data',
   'api-handler-input-plain-data',
+  'api-handler-result-own-types',
   'api-handler-single-execute',
   'api-repository-refers-to-one-entity',
   'api-entities-do-not-import-entities',
@@ -63,6 +64,9 @@ export function aggregateViolations(baseDir: string): Violation[] {
       ...files
         .filter((path) => HANDLER_FILE.test(path))
         .flatMap((path) => handlerInputViolations(baseDir, path, domainClasses)),
+      ...files
+        .filter((path) => HANDLER_FILE.test(path))
+        .flatMap((path) => handlerResultContractViolations(baseDir, path, module)),
       ...files
         .filter((path) => HANDLER_FILE.test(path))
         .flatMap((path) => handlerSingleExecuteViolations(baseDir, path)),
@@ -160,6 +164,49 @@ function handlerInputViolations(
       rule: 'api-handler-input-plain-data',
       from: path,
       to: `${inputName} refers to the domain class ${reference.text}`,
+    }));
+}
+
+/**
+ * A handler declares its own result type (rule 10): it is not, aliases or refers to a type from
+ * its own module's `contracts/`, directly or inside a type the file declares. The check is
+ * syntactic: a type declared in another file is not followed.
+ */
+function handlerResultContractViolations(
+  baseDir: string,
+  path: string,
+  module: string,
+): Violation[] {
+  const source = parse(baseDir, path);
+  const imported = importedNames(source);
+  const handler = source.statements
+    .filter(ts.isClassDeclaration)
+    .find((declaration) => declaration.name && HANDLER_SUFFIX.test(declaration.name.text));
+  const execute = handler?.members.find(
+    (member): member is ts.MethodDeclaration =>
+      ts.isMethodDeclaration(member) && member.name.getText() === 'execute' && !!member.type,
+  );
+  if (!handler?.name || !execute?.type) return [];
+  const resultName = `${handler.name.text.replace(HANDLER_SUFFIX, '')}Result`;
+  const declared = source.statements.find(
+    (statement): statement is ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
+      (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
+      statement.name.text === resultName,
+  );
+  const references = typeReferencesDeep(execute.type, source);
+  if (declared && ts.isTypeAliasDeclaration(declared)) {
+    references.push(...typeReferencesDeep(declared.type, source));
+  }
+  const contracts = `src/modules/${module}/contracts/`;
+  return references
+    .filter((reference) => referenceTarget(reference, path, imported)?.startsWith(contracts))
+    .filter(
+      (reference, index, all) => all.findIndex((other) => other.text === reference.text) === index,
+    )
+    .map((reference) => ({
+      rule: 'api-handler-result-own-types',
+      from: path,
+      to: `${resultName} refers to ${reference.text} from the module's contracts/`,
     }));
 }
 

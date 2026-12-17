@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { DefinitionsFileRead, DefinitionsFilesResult } from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -24,7 +23,20 @@ export interface ReadDefinitionsFilesInput {
   maxBytes: number;
 }
 
-export type ReadDefinitionsFilesResult = DefinitionsFilesResult;
+/**
+ * `missing`: no regular file at the path. `too_large`: over the `maxBytes` of the read. `size` is
+ * the file's size in bytes (0 for `missing`). `binary`: a NUL byte, or bytes that are not UTF-8.
+ */
+export type ReadDefinitionsFile =
+  | { path: string; status: 'found'; text: string; size: number; binary: boolean }
+  | { path: string; status: 'too_large'; size: number }
+  | { path: string; status: 'missing'; size: 0 };
+
+export type ReadDefinitionsFilesResult =
+  | { status: 'read'; files: ReadDefinitionsFile[] }
+  | {
+      status: 'repository_not_ready' | 'unsupported_platform' | 'commit_missing' | 'failed';
+    };
 
 /**
  * Reads files of the definitions Project's Clone at a commit, from Git's object store: no
@@ -53,7 +65,7 @@ export class ReadDefinitionsFilesHandler {
       );
       return {
         status: 'read',
-        files: reads.map(({ path, outcome, size, binary }): DefinitionsFileRead => {
+        files: reads.map(({ path, outcome, size, binary }): ReadDefinitionsFile => {
           if (outcome.status === 'found')
             return { path, status: 'found', text: outcome.text, size, binary };
           if (outcome.status === 'too_large') return { path, status: 'too_large', size };

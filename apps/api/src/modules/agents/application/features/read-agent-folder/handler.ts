@@ -3,18 +3,34 @@ import {
   AGENTS_DIRECTORY,
   findAgentFolders,
   MAX_FILE_BYTES,
+  type Problem,
   validateAgentFolder,
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import { DEFINITIONS_FILES, type DefinitionsFiles } from '../../../../projects/contracts/index.js';
-import type { AgentFolderRead } from '../../../contracts/index.js';
 
 export interface ReadAgentFolderInput {
   name: string;
   commit: string;
 }
 
-export type ReadAgentFolderResult = AgentFolderRead;
+/** One file of the folder as stored in Git, relative to the folder with `/` separators. */
+export interface ReadAgentFolderFile {
+  path: string;
+  executable: boolean;
+  content: Uint8Array;
+}
+
+/**
+ * `found`: the folder's files except `AGENT.md`. `invalid`: it fails the shared validation.
+ * `unavailable`: gone at that commit. `unreadable`: not readable now (`read_failed`: a retry may
+ * work; `tree_cut`: the listing was cut, so the folder may be partial).
+ */
+export type ReadAgentFolderResult =
+  | { status: 'found'; files: ReadAgentFolderFile[] }
+  | { status: 'invalid'; problems: Problem[] }
+  | { status: 'unavailable' }
+  | { status: 'unreadable'; reason: 'read_failed' | 'tree_cut' };
 
 const UNAVAILABLE: ReadAgentFolderResult = { status: 'unavailable' };
 
@@ -88,7 +104,7 @@ export class ReadAgentFolderHandler {
     );
     if (blobs.status !== 'read') return unreadable(blobs.status);
     if (blobs.files.length !== paths.length) return UNAVAILABLE;
-    const files: { path: string; executable: boolean; content: Uint8Array }[] = [];
+    const files: ReadAgentFolderFile[] = [];
     for (const [index, path] of paths.entries()) {
       const blob = blobs.files[index];
       if (blob?.status !== 'found') return UNAVAILABLE;

@@ -7,7 +7,9 @@ import { GetRepositoryRemoteHandler } from '../../application/features/get-repos
 export class ProjectProjectRepositoryRemotes implements ProjectRepositoryRemotes {
   constructor(private readonly handler: GetRepositoryRemoteHandler) {}
 
-  forProject(projectId: string): Promise<ProjectRepositoryRemote> {
-    return this.handler.execute({ projectId });
+  async forProject(projectId: string): Promise<ProjectRepositoryRemote> {
+    const result = await this.handler.execute({ projectId });
+    if (result.status === 'found') return { status: 'found', remoteUrl: result.remoteUrl };
+    return { status: result.status };
   }
 }

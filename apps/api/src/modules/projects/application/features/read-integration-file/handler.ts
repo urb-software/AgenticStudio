@@ -1,8 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  INTEGRATION_FILE_MAX_BYTES,
-  type IntegrationFileResult,
-} from '../../../contracts/index.js';
 import { InvalidEnvironmentFilePathError } from '../../../domain/errors/environment-file-errors.js';
 import {
   PROJECT_REPOSITORY,
@@ -28,7 +24,21 @@ export interface ReadIntegrationFileInput {
   path: string;
 }
 
-export type ReadIntegrationFileResult = IntegrationFileResult;
+/**
+ * `found`: the regular file's text and the commit it was read at. `missing`: the path is not in
+ * the tree, or is no regular file. `too_large`: the file is over the largest one read.
+ */
+export type ReadIntegrationFileResult =
+  | { status: 'found'; text: string; commit: string }
+  | {
+      status:
+        | 'missing'
+        | 'too_large'
+        | 'project_not_found'
+        | 'repository_not_ready'
+        | 'unsupported_platform'
+        | 'failed';
+    };
 
 /**
  * Reads a file at the commit the Clone holds for a `ready` Repository, never from a working tree.
@@ -64,7 +74,7 @@ export class ReadIntegrationFileHandler {
         projectId,
         commit,
         path.value,
-        INTEGRATION_FILE_MAX_BYTES,
+        EnvironmentFilePath.INTEGRATION_FILE_MAX_BYTES,
       );
       return read.status === 'found' ? { status: 'found', text: read.text, commit } : read;
     } catch (error) {

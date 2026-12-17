@@ -1,9 +1,4 @@
-import { AGENTS_DIRECTORY } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  DEFINITIONS_TREE_MAX_ENTRIES,
-  type DefinitionsTreeResult,
-} from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -12,6 +7,7 @@ import {
   REPOSITORY_CONNECTION_REPOSITORY,
   type RepositoryConnectionRepository,
 } from '../../../domain/repositories/repository-connection-repository.js';
+import { DefinitionsTreeScope } from '../../../domain/value-objects/definitions-tree-scope.js';
 import {
   GitCloneMissingError,
   GitCommitMissingError,
@@ -30,7 +26,22 @@ export interface ListDefinitionsTreeInput {
   directory?: 'agents' | 'skills' | 'workflows';
 }
 
-export type ListDefinitionsTreeResult = DefinitionsTreeResult;
+/**
+ * One tracked item of the tree that was listed; `size` is 0 for anything that is not a regular
+ * file. `executable` is Git's mode `100755`; absent means false.
+ */
+export interface ListedDefinitionsTreeEntry {
+  path: string;
+  kind: 'file' | 'symlink' | 'submodule' | 'other';
+  size: number;
+  executable?: boolean;
+}
+
+export type ListDefinitionsTreeResult =
+  | { status: 'listed'; entries: ListedDefinitionsTreeEntry[]; truncated: boolean }
+  | {
+      status: 'repository_not_ready' | 'unsupported_platform' | 'commit_missing' | 'failed';
+    };
 
 /**
  * Lists what is tracked under `agents/` (or another folder, or all of it) of the definitions Project's Clone at a commit, from Git's
@@ -54,8 +65,8 @@ export class ListDefinitionsTreeHandler {
       const tree = await this.git.listTreeAtCommit(
         project.id,
         input.commit,
-        input.whole ? '' : (input.directory ?? AGENTS_DIRECTORY),
-        DEFINITIONS_TREE_MAX_ENTRIES,
+        DefinitionsTreeScope.of(input).path,
+        DefinitionsTreeScope.MAX_ENTRIES,
       );
       return { status: 'listed', entries: tree.entries, truncated: tree.truncated };
     } catch (error) {

@@ -1,8 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  DefinitionsPublishInput,
-  DefinitionsPublishResult,
-} from '../../../contracts/index.js';
 import { NoTrustedHostKeyError } from '../../../domain/errors/repository-connection-errors.js';
 import {
   PROJECT_REPOSITORY,
@@ -26,8 +22,33 @@ import {
   type RepositoryGit,
 } from '../../ports/repository-git.js';
 
-export type PublishDefinitionsInput = DefinitionsPublishInput;
-export type PublishDefinitionsResult = DefinitionsPublishResult;
+/** One file of a publish: its new bytes, or `null` to delete it. `executable` is Git's mode `100755`. */
+export interface PublishDefinitionsChange {
+  path: string;
+  content: Uint8Array | null;
+  executable: boolean;
+}
+
+export interface PublishDefinitionsInput {
+  /** The commit the changes were made against; it must be the commit the Clone holds. */
+  baseCommit: string;
+  changes: readonly PublishDefinitionsChange[];
+  message: string;
+  /** Author and committer. */
+  identity: { name: string; email: string };
+}
+
+export type PublishDefinitionsResult =
+  | { status: 'published'; commit: string }
+  | {
+      status:
+        | 'repository_moved'
+        | 'write_refused'
+        | 'nothing_to_publish'
+        | 'repository_not_ready'
+        | 'unsupported_platform'
+        | 'failed';
+    };
 
 /**
  * Commits and pushes the changes to the definitions Project's Integration branch: a `ready`

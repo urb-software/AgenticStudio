@@ -10,7 +10,7 @@ describe('the contracts adapters of projects', () => {
     const execute = vi.fn().mockResolvedValue(answer);
     const adapter = new ProjectRunStartPoints({ execute } as unknown as GetRunStartPointHandler);
 
-    await expect(adapter.forProject('p-1')).resolves.toBe(answer);
+    await expect(adapter.forProject('p-1')).resolves.toEqual(answer);
     expect(execute).toHaveBeenCalledWith({ projectId: 'p-1' });
   });
 

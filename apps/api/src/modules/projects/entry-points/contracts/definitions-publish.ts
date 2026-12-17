@@ -14,7 +14,18 @@ import { PublishDefinitionsHandler } from '../../application/features/publish-de
 export class ProjectDefinitionsPublish implements DefinitionsPublish {
   constructor(private readonly handler: PublishDefinitionsHandler) {}
 
-  publish(input: DefinitionsPublishInput): Promise<DefinitionsPublishResult> {
-    return this.handler.execute(input);
+  async publish(input: DefinitionsPublishInput): Promise<DefinitionsPublishResult> {
+    const result = await this.handler.execute({
+      baseCommit: input.baseCommit,
+      changes: input.changes.map(({ path, content, executable }) => ({
+        path,
+        content,
+        executable,
+      })),
+      message: input.message,
+      identity: { name: input.identity.name, email: input.identity.email },
+    });
+    if (result.status === 'published') return { status: 'published', commit: result.commit };
+    return { status: result.status };
   }
 }

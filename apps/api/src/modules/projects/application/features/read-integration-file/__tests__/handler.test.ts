@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { INTEGRATION_FILE_MAX_BYTES } from '../../../../contracts/index.js';
+import { EnvironmentFilePath } from '../../../../domain/value-objects/environment-file-path.js';
 import { InMemoryProjectRepository } from '../../../../domain/repositories/__tests__/in-memory-project-repository.js';
 import { InMemoryRepositoryConnectionRepository } from '../../../../domain/repositories/__tests__/in-memory-repository-connection-repository.js';
 import {
@@ -59,7 +59,7 @@ describe('ReadIntegrationFileHandler', () => {
       PROJECT,
       HEAD,
       'deploy/compose.yaml',
-      INTEGRATION_FILE_MAX_BYTES,
+      EnvironmentFilePath.INTEGRATION_FILE_MAX_BYTES,
     );
   });
 

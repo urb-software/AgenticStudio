@@ -436,6 +436,16 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
+    row: 'A handler declares its result type itself, even where a `contracts/` type has the same shape',
+    expected: 'PASS',
+    gate: 'api',
+  },
+  {
+    row: "A handler result type is, aliases or refers to a type from its own module's `contracts/`",
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
     row: 'A handler has one public method, `execute`',
     expected: 'PASS',
     gate: 'api',

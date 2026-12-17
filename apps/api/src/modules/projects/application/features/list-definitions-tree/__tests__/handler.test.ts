@@ -1,6 +1,6 @@
 import { AGENTS_DIRECTORY } from '@agentic-studio/agent-definitions';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFINITIONS_TREE_MAX_ENTRIES } from '../../../../contracts/index.js';
+import { DefinitionsTreeScope } from '../../../../domain/value-objects/definitions-tree-scope.js';
 import { InMemoryProjectRepository } from '../../../../domain/repositories/__tests__/in-memory-project-repository.js';
 import { InMemoryRepositoryConnectionRepository } from '../../../../domain/repositories/__tests__/in-memory-repository-connection-repository.js';
 import {
@@ -59,7 +59,7 @@ describe('ListDefinitionsTreeHandler', () => {
       DEFINITIONS,
       HEAD,
       AGENTS_DIRECTORY,
-      DEFINITIONS_TREE_MAX_ENTRIES,
+      DefinitionsTreeScope.MAX_ENTRIES,
     );
   });
 
@@ -79,7 +79,7 @@ describe('ListDefinitionsTreeHandler', () => {
       DEFINITIONS,
       HEAD,
       '',
-      DEFINITIONS_TREE_MAX_ENTRIES,
+      DefinitionsTreeScope.MAX_ENTRIES,
     );
   });
 
@@ -93,7 +93,7 @@ describe('ListDefinitionsTreeHandler', () => {
       DEFINITIONS,
       HEAD,
       'skills',
-      DEFINITIONS_TREE_MAX_ENTRIES,
+      DefinitionsTreeScope.MAX_ENTRIES,
     );
   });
 
