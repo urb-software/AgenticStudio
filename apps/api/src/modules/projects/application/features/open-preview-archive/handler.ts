@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { PreviewArchiveResult } from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -24,7 +23,18 @@ export interface OpenPreviewArchiveInput {
   maxBytes: number;
 }
 
-export type OpenPreviewArchiveResult = PreviewArchiveResult;
+/** `ready` holds a tar archive in a temporary file until `close`, which may be called more than once. */
+export type OpenPreviewArchiveResult =
+  | {
+      status: 'ready';
+      sizeBytes: number;
+      chunks: AsyncIterable<Uint8Array>;
+      close(): Promise<void>;
+    }
+  | {
+      status:
+        'commit_missing' | 'too_large' | 'repository_not_ready' | 'unsupported_platform' | 'failed';
+    };
 
 /** Archives one commit of a `ready` Repository from the Clone's object store. */
 @Injectable()

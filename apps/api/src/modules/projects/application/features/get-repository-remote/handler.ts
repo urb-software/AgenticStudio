@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ProjectRepositoryRemote } from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -14,7 +13,10 @@ export interface GetRepositoryRemoteInput {
   projectId: string;
 }
 
-export type GetRepositoryRemoteResult = ProjectRepositoryRemote;
+export type GetRepositoryRemoteResult =
+  | { status: 'found'; remoteUrl: string }
+  | { status: 'project_not_found' }
+  | { status: 'no_repository' };
 
 /** The remote as connected, in any state of the Repository: reading it needs no Clone. */
 @Injectable()

@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { DefinitionsBlobIdsResult } from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -23,7 +22,21 @@ export interface ReadDefinitionsBlobIdsInput {
   paths: readonly string[];
 }
 
-export type ReadDefinitionsBlobIdsResult = DefinitionsBlobIdsResult;
+/**
+ * `blob` is Git's object name of the regular file at `path`, and `executable` its mode `100755`;
+ * `null` and `false` when the path names none.
+ */
+export interface ReadDefinitionsBlobId {
+  path: string;
+  blob: string | null;
+  executable: boolean;
+}
+
+export type ReadDefinitionsBlobIdsResult =
+  | { status: 'read'; blobs: ReadDefinitionsBlobId[] }
+  | {
+      status: 'repository_not_ready' | 'unsupported_platform' | 'commit_missing' | 'failed';
+    };
 
 /**
  * The Git object name of each file of the definitions Project's Clone at a commit, from Git's

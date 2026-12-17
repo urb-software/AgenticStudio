@@ -10,6 +10,9 @@ export class EnvironmentFilePath {
   /** Longest path, in characters; the worker protocol's limit is pinned to it by a test. */
   static readonly MAX_LENGTH = MAX_LENGTH;
 
+  /** Largest file read at such a path from the Integration branch, in bytes: Compose validation's own limit. */
+  static readonly INTEGRATION_FILE_MAX_BYTES = 256 * 1024;
+
   private constructor(readonly value: string) {}
 
   /** Throws {@link InvalidEnvironmentFilePathError}; whether the path is tracked needs the Clone. */

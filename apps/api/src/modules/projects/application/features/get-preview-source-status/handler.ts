@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { PreviewSourceStatus } from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -19,7 +18,13 @@ export interface GetPreviewSourceStatusInput {
   projectId: string;
 }
 
-export type GetPreviewSourceStatusResult = PreviewSourceStatus;
+/** `ready` with the Integration branch's commit the Clone holds, or why a Preview cannot read the Repository. */
+export type GetPreviewSourceStatusResult =
+  | { status: 'ready'; commit: string; fetchedAt: Date | null }
+  | {
+      status:
+        'project_not_found' | 'no_repository' | 'repository_not_ready' | 'unsupported_platform';
+    };
 
 /** Whether a Preview can read the Project's Repository: only a `ready` one, on a Linux host. */
 @Injectable()

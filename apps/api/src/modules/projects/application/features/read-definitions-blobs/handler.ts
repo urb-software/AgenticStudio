@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { DefinitionsBlobsResult } from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -24,7 +23,16 @@ export interface ReadDefinitionsBlobsInput {
   maxBytes: number;
 }
 
-export type ReadDefinitionsBlobsResult = DefinitionsBlobsResult;
+/** The stored bytes of a regular file; `missing` when the path names none, `too_large` over the read's `maxBytes`. */
+export type ReadDefinitionsBlob =
+  | { path: string; status: 'found'; bytes: Uint8Array }
+  | { path: string; status: 'missing' | 'too_large' };
+
+export type ReadDefinitionsBlobsResult =
+  | { status: 'read'; files: ReadDefinitionsBlob[] }
+  | {
+      status: 'repository_not_ready' | 'unsupported_platform' | 'commit_missing' | 'failed';
+    };
 
 /**
  * Reads the stored bytes of files of the definitions Project's Clone at a commit, from Git's

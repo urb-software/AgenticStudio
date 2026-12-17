@@ -10,7 +10,14 @@ import { GetRunStartPointHandler } from '../../application/features/get-run-star
 export class ProjectRunStartPoints implements RunStartPoints {
   constructor(private readonly handler: GetRunStartPointHandler) {}
 
-  forProject(projectId: string): Promise<RunStartPoint> {
-    return this.handler.execute({ projectId });
+  async forProject(projectId: string): Promise<RunStartPoint> {
+    const result = await this.handler.execute({ projectId });
+    if (result.status !== 'ready') return { status: result.status };
+    return {
+      status: 'ready',
+      startCommit: result.startCommit,
+      remoteUrl: result.remoteUrl,
+      integrationBranch: result.integrationBranch,
+    };
   }
 }

@@ -20,6 +20,7 @@ export const AGGREGATE_RULES = [
   'api-entry-points-no-entity-classes',
   'api-handlers-return-plain-data',
   'api-handler-input-plain-data',
+  'api-handler-result-own-types',
   'api-handler-single-execute',
   'api-repository-refers-to-one-entity',
   'api-entities-do-not-import-entities',
@@ -63,6 +64,9 @@ export function aggregateViolations(baseDir: string): Violation[] {
       ...files
         .filter((path) => HANDLER_FILE.test(path))
         .flatMap((path) => handlerInputViolations(baseDir, path, domainClasses)),
+      ...files
+        .filter((path) => HANDLER_FILE.test(path))
+        .flatMap((path) => handlerResultContractViolations(baseDir, path, module)),
       ...files
         .filter((path) => HANDLER_FILE.test(path))
         .flatMap((path) => handlerSingleExecuteViolations(baseDir, path)),
@@ -164,6 +168,49 @@ function handlerInputViolations(
 }
 
 /**
+ * A handler declares its own result type (rule 10): it is not, aliases or refers to a type from
+ * its own module's `contracts/`, directly or inside a type the file declares. The check is
+ * syntactic: a type declared in another file is not followed.
+ */
+function handlerResultContractViolations(
+  baseDir: string,
+  path: string,
+  module: string,
+): Violation[] {
+  const source = parse(baseDir, path);
+  const imported = importedNames(source);
+  const handler = source.statements
+    .filter(ts.isClassDeclaration)
+    .find((declaration) => declaration.name && HANDLER_SUFFIX.test(declaration.name.text));
+  const execute = handler?.members.find(
+    (member): member is ts.MethodDeclaration =>
+      ts.isMethodDeclaration(member) && member.name.getText() === 'execute' && !!member.type,
+  );
+  if (!handler?.name || !execute?.type) return [];
+  const resultName = `${handler.name.text.replace(HANDLER_SUFFIX, '')}Result`;
+  const declared = source.statements.find(
+    (statement): statement is ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
+      (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&
+      statement.name.text === resultName,
+  );
+  const references = typeReferencesDeep(execute.type, source);
+  if (declared && ts.isTypeAliasDeclaration(declared)) {
+    references.push(...typeReferencesDeep(declared.type, source));
+  }
+  const contracts = `src/modules/${module}/contracts/`;
+  return references
+    .filter((reference) => referenceTarget(reference, path, imported)?.startsWith(contracts))
+    .filter(
+      (reference, index, all) => all.findIndex((other) => other.text === reference.text) === index,
+    )
+    .map((reference) => ({
+      rule: 'api-handler-result-own-types',
+      from: path,
+      to: `${resultName} refers to ${reference.text} from the module's contracts/`,
+    }));
+}
+
+/**
  * An entry point takes no class from `domain/entities/` (rule 10: an entity class never leaves
  * the application layer); types and errors are allowed. A namespace import of an entity file
  * that exports a class is refused too, since its members cannot be checked.
@@ -205,13 +252,30 @@ function entityNameParts(name: ts.EntityName): { text: string; root: string; lea
   return { text, root: parts[0]!, leaf: parts[parts.length - 1]! };
 }
 
-/** The types a type node refers to, through unions, arrays, type arguments and function types. */
+/**
+ * The types a type node refers to, through unions, arrays, type arguments and function types,
+ * the `extends` of an interface it reaches, and `typeof` queries.
+ */
 function typeReferences(node: ts.TypeNode, local?: Map<string, ts.Node>): TypeReference[] {
   const found: TypeReference[] = [];
   const seen = new Set<string>();
   const visit = (current: ts.Node): void => {
     if (ts.isTypeReferenceNode(current)) {
       const reference = entityNameParts(current.typeName);
+      found.push(reference);
+      const declared = reference.text === reference.root ? local?.get(reference.text) : undefined;
+      if (declared && !seen.has(reference.text)) {
+        seen.add(reference.text);
+        visit(declared);
+      }
+    } else if (ts.isTypeQueryNode(current)) {
+      found.push(entityNameParts(current.exprName));
+    } else if (
+      ts.isExpressionWithTypeArguments(current) &&
+      ts.isHeritageClause(current.parent) &&
+      ts.isInterfaceDeclaration(current.parent.parent)
+    ) {
+      const reference = entityNameParts(current.expression as ts.EntityName);
       found.push(reference);
       const declared = reference.text === reference.root ? local?.get(reference.text) : undefined;
       if (declared && !seen.has(reference.text)) {

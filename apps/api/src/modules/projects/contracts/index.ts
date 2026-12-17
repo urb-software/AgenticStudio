@@ -279,9 +279,6 @@ export interface RepositoryDisconnectSteps {
 
 export const DEFINITIONS_FILES = Symbol('DEFINITIONS_FILES');
 
-/** Most entries `listTree` returns; a larger tree is cut and reported as `truncated`. */
-export const DEFINITIONS_TREE_MAX_ENTRIES = 20_000;
-
 /** The definitions Repository as `agents` reads files from it: its state and the commit it holds. */
 export interface DefinitionsSnapshot {
   state: RepositoryState;
@@ -357,7 +354,7 @@ export interface DefinitionsFiles {
 
   /**
    * Everything tracked under `agents/` at `commit`, under `skills/` or `workflows/` with `directory`, or with
-   * `whole` the whole tree, at most {@link DEFINITIONS_TREE_MAX_ENTRIES}.
+   * `whole` the whole tree; a tree past the bound `projects` sets is cut and reported as `truncated`.
    */
   listTree(
     commit: string,

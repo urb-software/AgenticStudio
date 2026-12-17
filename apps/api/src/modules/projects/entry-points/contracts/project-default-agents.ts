@@ -7,7 +7,14 @@ import { GetProjectDefaultAgentHandler } from '../../application/features/get-pr
 export class ProjectProjectDefaultAgents implements ProjectDefaultAgents {
   constructor(private readonly handler: GetProjectDefaultAgentHandler) {}
 
-  forProject(projectId: string): Promise<ProjectDefaultAgent> {
-    return this.handler.execute({ projectId });
+  async forProject(projectId: string): Promise<ProjectDefaultAgent> {
+    const result = await this.handler.execute({ projectId });
+    if (result.status === 'project_not_found') return { status: 'project_not_found' };
+    return {
+      status: 'found',
+      kind: result.kind,
+      agent: result.agent,
+      workflow: result.workflow,
+    };
   }
 }

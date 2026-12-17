@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { RunStartPoint } from '../../../contracts/index.js';
 import {
   PROJECT_REPOSITORY,
   type ProjectRepository,
@@ -14,7 +13,11 @@ export interface GetRunStartPointInput {
   projectId: string;
 }
 
-export type GetRunStartPointResult = RunStartPoint;
+export type GetRunStartPointResult =
+  | { status: 'ready'; startCommit: string; remoteUrl: string; integrationBranch: string }
+  | { status: 'project_not_found' }
+  | { status: 'no_repository' }
+  | { status: 'repository_not_ready' };
 
 /**
  * Only a `ready` Repository qualifies: while it is fetching, its commit is about to change.

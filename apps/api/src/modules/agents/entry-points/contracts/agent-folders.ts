@@ -7,7 +7,20 @@ import type { AgentFolderRead, AgentFolders } from '../../contracts/index.js';
 export class ReadAgentFolderAgentFolders implements AgentFolders {
   constructor(private readonly handler: ReadAgentFolderHandler) {}
 
-  folderAt(name: string, commit: string): Promise<AgentFolderRead> {
-    return this.handler.execute({ name, commit });
+  async folderAt(name: string, commit: string): Promise<AgentFolderRead> {
+    const read = await this.handler.execute({ name, commit });
+    switch (read.status) {
+      case 'found':
+        return {
+          status: 'found',
+          files: read.files.map(({ path, executable, content }) => ({ path, executable, content })),
+        };
+      case 'invalid':
+        return { status: 'invalid', problems: read.problems };
+      case 'unavailable':
+        return { status: 'unavailable' };
+      case 'unreadable':
+        return { status: 'unreadable', reason: read.reason };
+    }
   }
 }

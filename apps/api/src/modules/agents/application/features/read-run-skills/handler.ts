@@ -9,17 +9,29 @@ import {
   type DefinitionsFiles,
   type DefinitionsUnavailable,
 } from '../../../../projects/contracts/index.js';
-import type { AgentFolderFile, RunSkillsFailure } from '../../../contracts/index.js';
 import { type SkillView, SkillsReader } from '../../skills-reader.js';
 
-const UNAVAILABLE: RunSkillsFailure = { status: 'unavailable' };
-const UNREADABLE: RunSkillsFailure = { status: 'unreadable' };
+/** Why the Run's skills cannot be handed out; `problems` name a skill, a code and a path only. */
+export type ReadRunSkillsFailure =
+  | { status: 'invalid'; problems: { skill: string; code: string; path: string }[] }
+  | { status: 'unavailable' }
+  | { status: 'unreadable' };
+
+/** One file of a skill as stored in Git, relative to the skill's folder. */
+export interface ReadRunSkillsFile {
+  path: string;
+  executable: boolean;
+  content: Uint8Array;
+}
+
+const UNAVAILABLE: ReadRunSkillsFailure = { status: 'unavailable' };
+const UNREADABLE: ReadRunSkillsFailure = { status: 'unreadable' };
 
 /**
  * Only a commit or Clone that is really gone is `unavailable`; a Git failure or a platform that
  * cannot read says nothing about the commit, so it is `unreadable` and can be tried again.
  */
-function unavailable(status: DefinitionsUnavailable): RunSkillsFailure {
+function unavailable(status: DefinitionsUnavailable): ReadRunSkillsFailure {
   return status === 'commit_missing' || status === 'repository_not_ready'
     ? UNAVAILABLE
     : UNREADABLE;
@@ -41,12 +53,12 @@ export interface ReadRunSkillsInput {
 export type ReadRunSkillsResult =
   | {
       status: 'found';
-      skills: { name: string; description: string; files: AgentFolderFile[] }[];
+      skills: { name: string; description: string; files: ReadRunSkillsFile[] }[];
       omitted: string[];
     }
-  | RunSkillsFailure;
+  | ReadRunSkillsFailure;
 
-type Judged = { status: 'found'; views: SkillView[] } | RunSkillsFailure;
+type Judged = { status: 'found'; views: SkillView[] } | ReadRunSkillsFailure;
 
 /**
  * The skills a Run recorded, read at the commit it recorded and judged by the shared validation:
@@ -97,7 +109,7 @@ export class ReadRunSkillsHandler {
     );
     const listedPaths = new Set(tree.entries.map((item) => item.path));
 
-    const skills: { name: string; description: string; files: AgentFolderFile[] }[] = [];
+    const skills: { name: string; description: string; files: ReadRunSkillsFile[] }[] = [];
     for (const view of taken) {
       const prefix = `${SKILLS_DIRECTORY}/${view.name}/`;
       const paths = view.files.map((item) => item.path).sort();
@@ -112,7 +124,7 @@ export class ReadRunSkillsHandler {
       );
       if (blobs.status !== 'read') return unavailable(blobs.status);
       if (blobs.files.length !== paths.length) return UNAVAILABLE;
-      const files: AgentFolderFile[] = [];
+      const files: ReadRunSkillsFile[] = [];
       for (const [index, path] of paths.entries()) {
         const blob = blobs.files[index];
         if (blob?.status !== 'found') return UNAVAILABLE;
