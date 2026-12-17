@@ -180,6 +180,10 @@ _Avoid_: Preview (a different concept: see [Preview](#environments)), PR diff
 The token on Studio's side that a Merge or a Close without merging uses on the Git host: a fine-grained token of the operator's Git host account, limited to the managed Repositories, with write access to pull requests and contents. It is never given to the agent side. While it is unset, merging and closing are switched off.
 _Avoid_: Merge token (for the concept), operator token, Agent account
 
+**API token**:
+A credential the operator creates in Studio and hands to their own agents and scripts, so that a tool other than the browser can read Studio on the operator's behalf. It is a narrowed loan of the operator's authority: it has a scope (`read` only), a reach (listed Projects or all Projects), a required expiry and a last-used time, and it can be revoked at once. It is not the worker token (which only the agent worker presents), the Merge credential (Studio's own token on the Git host) or the Preview password (which protects Previews at the reverse proxy). Planned (Epic #428), not built yet.
+_Avoid_: Access token, personal token, PAT
+
 **Working copy**:
 A Run's own clone of the Repository, on its Run branch. It is not the Project's Clone.
 _Avoid_: Worktree, workspace, checkout

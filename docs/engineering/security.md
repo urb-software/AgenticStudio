@@ -303,6 +303,19 @@ A prompt saying "ask for approval" is not an access control. The backend/runtime
 - API and worker permissions are narrowly scoped; never trust a client-supplied role, path, tool name, branch, or container target.
 - Sensitive operations record actor/run, project, action, decision, result and correlation identifier, without leaking credentials.
 
+### API tokens (planned)
+
+Planned in Epic #428, not built yet. An API token is a fourth kind of caller beside the operator session, the worker token and the controller token: a narrowed loan of the operator's authority for the operator's own agents and scripts. There are no other users or roles; an action is recorded as "operator, via token X".
+
+- **Trust boundary and route class.** Tokens are handled in shared platform auth code. A token route class sits beside the session, worker and controller classes. It denies by default and each endpoint opts in. A request with a token skips the browser Origin check (no cookie authenticates it); the operator session still works on the same endpoints. An API token is never accepted on a worker or controller route, and the worker and controller tokens are never accepted on a token route. The route-token test covers API tokens on every route.
+- **Format and storage.** `sat_` followed by 32 random bytes, sent as `Authorization: Bearer`. Studio stores only the SHA-256 hash and the first 8 characters, for display. The value is shown once, when the token is created.
+- **Management.** Tokens are created, listed and revoked only in the operator's session, on a Tokens screen in settings; never through a token. At most 20 tokens are active.
+- **Expiry and revocation.** Expiry is required: 7, 30 or 90 days, or a custom date up to 1 year; the default is 30. A token that never expires and an extension do not exist. Revocation takes effect at once, because every request checks the database. "Revoke all tokens" revokes every token. The env switch `STUDIO_API_TOKENS_ENABLED` is off by default; while it is off, no token is accepted. Changing the login password does not revoke tokens.
+- **Scope and reach.** `read` is the only scope: Projects, Runs, Run logs, Preview status, and the agent, workflow and skill lists. A token reaches listed Projects or all Projects (including ones created later). A Project outside the reach answers 404, and lists show only Projects in reach. Agents, workflows and skills are a global catalogue, readable by any token with `read`. The `run` scope (start and cancel Runs) is a later Issue, after the provider-terms re-check: both compliance records say Runs start only on the operator's action, and a change in how Runs start triggers revalidation. `merge` is deferred and `configure` is out until there is a real need.
+- **Never through a token.** Merge approval and merge, secrets and Deploy keys, Environment files, Preview passwords, creating, changing or revoking tokens, publishing agent, skill or workflow definitions, deleting Projects.
+- **Rate limit.** 120 requests per minute per token, then 429.
+- **Audit.** A table, not a log file. It records the token, action, Project, result, time and IP of denied requests and of token lifecycle events (created, revoked, revoke-all). Plain reads only update the token's last-used time and go to the normal app log. A daily job deletes rows older than 90 days.
+
 ## 9. Security verification — negative tests
 
 Enforced controls must **reject** the following, evidenced by automated tests as each capability is implemented:
