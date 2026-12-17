@@ -89,4 +89,4 @@ Rule 8a is added to [Backend](../backend.md) §3, with a link from §6: before a
 
 Why: no rule stopped a new contract from repeating one the module already had. In `projects` this led to 13 interfaces for 6 concepts: overlapping reads of the definitions Repository, a remote lookup that repeated the Run start point, and a method added to an unrelated interface because the caller already had it injected. Some contracts were named after their first consumer (`RUN_*`) instead of what they provide.
 
-It is enforced in review now ([Quality](../../engineering/quality.md) §5, rule 8). The gate check "no two contract methods of one module call the same handler" lands later, in the ticket that makes the code pass it. No other rule changes, and no behaviour changes.
+It is enforced in review now ([Quality](../../engineering/quality.md) §5, rule 8). The gate check "no two contract methods of one module call the same handler" landed with the merge of the `projects` contracts (Issue #440), which made the code pass it. No other rule changes, and no behaviour changes.

@@ -316,7 +316,8 @@ export type DefinitionsBlobsResult =
 
 /**
  * The definitions Repository as `agents` reads it, from Git's object store only: no checkout and
- * no working-tree change. The caller judges what it reads.
+ * no working-tree change. The caller judges what it reads. It is not named `…Repository`: the
+ * gate keeps that suffix for the aggregate repository contracts.
  */
 export interface DefinitionsRepositoryReads {
   /** The definitions Project and its Repository, or `null` when none is connected. */
