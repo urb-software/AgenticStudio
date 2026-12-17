@@ -15,9 +15,9 @@ import { pathToFileURL } from 'node:url';
 const DOCS_ONLY = [/^docs\//, /^[^/]+\.md$/, /^\.claude\/skills\//];
 
 /**
- * Paths `deploy:server` tests: the server setup and its checks (`deploy/`), the production images
- * and Compose files, the environment controller, the agent worker, the preview hostname rule the
- * Compose test checks, the root manifest and lockfile and the CI workflow, actions and policy.
+ * Paths `deploy:server` tests: `deploy/`, the production images and Compose files, the environment
+ * controller, the agent worker, the preview hostname rule the Compose test checks, the root manifest,
+ * lockfile, workspace file and pnpm settings, and the CI workflow, actions and policy.
  */
 const DEPLOY_SERVER_PATHS = [
   /^deploy\//,
@@ -29,6 +29,8 @@ const DEPLOY_SERVER_PATHS = [
   /^apps\/api\/src\/modules\/environments\/domain\/value-objects\/preview-hostname\.ts$/,
   /^package\.json$/,
   /^pnpm-lock\.yaml$/,
+  /^pnpm-workspace\.yaml$/,
+  /(^|\/)\.npmrc$/,
   /^\.github\/(workflows|actions)\//,
   /^scripts\/ci\/ci-policy\.mjs$/,
 ];
