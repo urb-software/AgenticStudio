@@ -37,8 +37,8 @@
 //    checks the "unsupported platform" answer instead.
 // 5. Runs Playwright (tests/e2e/playwright.config.ts). On Linux it then fails unless the
 //    repository test and the Run test really ran and passed in every Playwright project, the
-//    Run test at desktop width only (a guard against a silent skip in CI). Always stops the servers and containers and removes the temp
-//    directories.
+//    Run test at desktop width only (a guard against a silent skip in CI). Always stops the
+//    servers and containers and removes the temp directories.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

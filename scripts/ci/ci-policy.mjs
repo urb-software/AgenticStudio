@@ -16,17 +16,20 @@ const DOCS_ONLY = [/^docs\//, /^[^/]+\.md$/, /^\.claude\/skills\//];
 
 /**
  * Paths `deploy:server` tests: the server setup and its checks (`deploy/`), the production images
- * and Compose files, the environment controller, the agent worker's shell scripts it checks, the
- * dependency lockfile and the CI workflow and policy themselves.
+ * and Compose files, the environment controller, the agent worker, the preview hostname rule the
+ * Compose test checks, the root manifest and lockfile and the CI workflow, actions and policy.
  */
 const DEPLOY_SERVER_PATHS = [
   /^deploy\//,
   /(^|\/)([^/]*\.)?Dockerfile[^/]*$/,
   /(^|\/)(docker-)?compose[^/]*\.ya?ml$/,
   /^apps\/environment-controller\//,
-  /^apps\/agent-worker\/scripts\//,
+  /^apps\/agent-worker\//,
+  /(^|\/)\.dockerignore$/,
+  /^apps\/api\/src\/modules\/environments\/domain\/value-objects\/preview-hostname\.ts$/,
+  /^package\.json$/,
   /^pnpm-lock\.yaml$/,
-  /^\.github\/workflows\//,
+  /^\.github\/(workflows|actions)\//,
   /^scripts\/ci\/ci-policy\.mjs$/,
 ];
 

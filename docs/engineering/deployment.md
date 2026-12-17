@@ -230,7 +230,7 @@ Backups are kept **off the server** (ADR 0002), so that a compromised or wiped s
 
 ## 8. What CI covers
 
-The CI job `deploy:server` (`.github/workflows/ci.yml`) runs on every code change:
+The CI job `deploy:server` (`.github/workflows/ci.yml`) runs on every push to `dev` and, on a pull request, when a changed file is one it tests (the path list is in `scripts/ci/ci-policy.mjs`; [Quality](quality.md) §7):
 
 - `shellcheck` on both scripts, the tests and the smoke helper `apps/agent-worker/scripts/smoke-guardrails.sh`.
 - [`deploy/tests/compose-server.test.mjs`](../../deploy/tests/compose-server.test.mjs) (`docker compose config` only): only the reverse proxy publishes host ports (80 and 443, IPv4), the API trusts the proxy's address only (whatever `.env` says), the `migrate` service runs before the API with the database URL only, every Studio container runs as uid 10001 with a read-only root filesystem and no capabilities, the web container gets no Studio secret, and the network defaults, the worker port and the Caddyfile's routes agree across files.
