@@ -51,7 +51,7 @@ export class ProjectDefinitionsFiles implements DefinitionsFiles {
         path,
         kind,
         size,
-        executable,
+        ...(executable === undefined ? {} : { executable }),
       })),
       truncated: result.truncated,
     };

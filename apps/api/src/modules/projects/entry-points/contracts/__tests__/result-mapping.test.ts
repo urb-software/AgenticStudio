@@ -8,7 +8,13 @@ import type { ReadDefinitionsBlobIdsHandler } from '../../../application/feature
 import type { ReadDefinitionsBlobsHandler } from '../../../application/features/read-definitions-blobs/handler.js';
 import type { ReadDefinitionsFilesHandler } from '../../../application/features/read-definitions-files/handler.js';
 import type { ReadIntegrationFileHandler } from '../../../application/features/read-integration-file/handler.js';
+import type { GetProjectDefaultAgentHandler } from '../../../application/features/get-project-default-agent/handler.js';
+import type { GetRepositoryRemoteHandler } from '../../../application/features/get-repository-remote/handler.js';
+import type { PublishDefinitionsHandler } from '../../../application/features/publish-definitions/handler.js';
 import { ProjectDefinitionsFiles } from '../definitions-files.js';
+import { ProjectDefinitionsPublish } from '../definitions-publish.js';
+import { ProjectProjectDefaultAgents } from '../project-default-agents.js';
+import { ProjectProjectRepositoryRemotes } from '../project-repository-remotes.js';
 import { ProjectRunPreviewSources } from '../run-preview-sources.js';
 
 function handler<T>(answer: unknown): T {
@@ -44,16 +50,25 @@ describe('the definitions files adapter maps each handler result', () => {
     const adapter = definitionsFiles({
       tree: {
         status: 'listed',
-        entries: [{ path: 'agents/a/run.sh', kind: 'file', size: 5, executable: true }],
+        entries: [
+          { path: 'agents/a/run.sh', kind: 'file', size: 5, executable: true },
+          { path: 'agents/a/AGENT.md', kind: 'file', size: 2 },
+        ],
         truncated: true,
       },
     });
 
-    await expect(adapter.listTree('c1')).resolves.toEqual({
+    const result = await adapter.listTree('c1');
+
+    expect(result).toEqual({
       status: 'listed',
-      entries: [{ path: 'agents/a/run.sh', kind: 'file', size: 5, executable: true }],
+      entries: [
+        { path: 'agents/a/run.sh', kind: 'file', size: 5, executable: true },
+        { path: 'agents/a/AGENT.md', kind: 'file', size: 2 },
+      ],
       truncated: true,
     });
+    if (result.status === 'listed') expect('executable' in result.entries[1]!).toBe(false);
   });
 
   it('maps every read file outcome and a failure', async () => {
@@ -119,5 +134,88 @@ describe('the preview sources adapter maps each handler result', () => {
     expect(opened).toMatchObject({ status: 'ready', sizeBytes: 3, chunks });
     if (opened.status === 'ready') await opened.close();
     expect(close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the publish adapter', () => {
+  it('maps the input field by field and the result back', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'published', commit: 'c2' });
+    const adapter = new ProjectDefinitionsPublish({
+      execute,
+    } as unknown as PublishDefinitionsHandler);
+    const content = new Uint8Array([1]);
+
+    await expect(
+      adapter.publish({
+        baseCommit: 'c1',
+        changes: [{ path: 'a', content, executable: true }],
+        message: 'm',
+        identity: { name: 'n', email: 'e' },
+      }),
+    ).resolves.toEqual({ status: 'published', commit: 'c2' });
+    expect(execute).toHaveBeenCalledWith({
+      baseCommit: 'c1',
+      changes: [{ path: 'a', content, executable: true }],
+      message: 'm',
+      identity: { name: 'n', email: 'e' },
+    });
+  });
+
+  it('maps a refusal', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'repository_moved' });
+    const adapter = new ProjectDefinitionsPublish({
+      execute,
+    } as unknown as PublishDefinitionsHandler);
+
+    await expect(
+      adapter.publish({
+        baseCommit: 'c1',
+        changes: [],
+        message: 'm',
+        identity: { name: 'n', email: 'e' },
+      }),
+    ).resolves.toEqual({ status: 'repository_moved' });
+  });
+});
+
+describe('the default agent adapter', () => {
+  it('maps a found Project with its agent and Workflow', async () => {
+    const execute = vi
+      .fn()
+      .mockResolvedValue({ status: 'found', kind: 'code', agent: 'a', workflow: 'w' });
+    const adapter = new ProjectProjectDefaultAgents({
+      execute,
+    } as unknown as GetProjectDefaultAgentHandler);
+
+    await expect(adapter.forProject('p')).resolves.toEqual({
+      status: 'found',
+      kind: 'code',
+      agent: 'a',
+      workflow: 'w',
+    });
+  });
+
+  it('maps an unknown Project', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'project_not_found' });
+    const adapter = new ProjectProjectDefaultAgents({
+      execute,
+    } as unknown as GetProjectDefaultAgentHandler);
+
+    await expect(adapter.forProject('p')).resolves.toEqual({ status: 'project_not_found' });
+  });
+});
+
+describe('the repository remote adapter', () => {
+  it.each([
+    [{ status: 'found', remoteUrl: 'ssh://h/r.git' }],
+    [{ status: 'project_not_found' }],
+    [{ status: 'no_repository' }],
+  ])('maps %j', async (answer) => {
+    const execute = vi.fn().mockResolvedValue(answer);
+    const adapter = new ProjectProjectRepositoryRemotes({
+      execute,
+    } as unknown as GetRepositoryRemoteHandler);
+
+    await expect(adapter.forProject('p')).resolves.toEqual(answer);
   });
 });

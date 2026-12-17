@@ -35,7 +35,7 @@ const ROW_PROTOCOL_FAIL =
 const ROW_SINGLE_EXECUTE_FAIL =
   'A handler has a second public method, or its one public method is not named `execute`' as const;
 const ROW_RESULT_CONTRACT_FAIL =
-  "A handler result type is, aliases or refers to a type from its own module's `contracts/`" as const;
+  "A handler result type is, aliases, extends or refers to a type (or a value, by `typeof`) from its own module's `contracts/`" as const;
 const ROW_INPUT_FAIL =
   'A handler input refers to a class from `domain/`, directly or by extending it' as const;
 
@@ -1424,6 +1424,16 @@ describeGate('api', apiGate, 'apps/api', [
   },
   {
     fixture: 'handler-result-nested-in-own-contract-type',
+    expected: ['api-handler-result-own-types'],
+    qualityRow: ROW_RESULT_CONTRACT_FAIL,
+  },
+  {
+    fixture: 'handler-result-extends-own-contract',
+    expected: ['api-handler-result-own-types'],
+    qualityRow: ROW_RESULT_CONTRACT_FAIL,
+  },
+  {
+    fixture: 'handler-result-queries-own-contract-value',
     expected: ['api-handler-result-own-types'],
     qualityRow: ROW_RESULT_CONTRACT_FAIL,
   },

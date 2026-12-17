@@ -252,13 +252,30 @@ function entityNameParts(name: ts.EntityName): { text: string; root: string; lea
   return { text, root: parts[0]!, leaf: parts[parts.length - 1]! };
 }
 
-/** The types a type node refers to, through unions, arrays, type arguments and function types. */
+/**
+ * The types a type node refers to, through unions, arrays, type arguments and function types,
+ * the `extends` of an interface it reaches, and `typeof` queries.
+ */
 function typeReferences(node: ts.TypeNode, local?: Map<string, ts.Node>): TypeReference[] {
   const found: TypeReference[] = [];
   const seen = new Set<string>();
   const visit = (current: ts.Node): void => {
     if (ts.isTypeReferenceNode(current)) {
       const reference = entityNameParts(current.typeName);
+      found.push(reference);
+      const declared = reference.text === reference.root ? local?.get(reference.text) : undefined;
+      if (declared && !seen.has(reference.text)) {
+        seen.add(reference.text);
+        visit(declared);
+      }
+    } else if (ts.isTypeQueryNode(current)) {
+      found.push(entityNameParts(current.exprName));
+    } else if (
+      ts.isExpressionWithTypeArguments(current) &&
+      ts.isHeritageClause(current.parent) &&
+      ts.isInterfaceDeclaration(current.parent.parent)
+    ) {
+      const reference = entityNameParts(current.expression as ts.EntityName);
       found.push(reference);
       const declared = reference.text === reference.root ? local?.get(reference.text) : undefined;
       if (declared && !seen.has(reference.text)) {

@@ -441,7 +441,7 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
-    row: "A handler result type is, aliases or refers to a type from its own module's `contracts/`",
+    row: "A handler result type is, aliases, extends or refers to a type (or a value, by `typeof`) from its own module's `contracts/`",
     expected: 'FAIL',
     gate: 'api',
   },
