@@ -15,10 +15,6 @@ import { ReadDefinitionsBlobIdsHandler } from '../../application/features/read-d
 import { ReadDefinitionsBlobsHandler } from '../../application/features/read-definitions-blobs/handler.js';
 import { ReadDefinitionsFilesHandler } from '../../application/features/read-definitions-files/handler.js';
 
-/**
- * The driving adapter of {@link DefinitionsRepositoryReads}: it maps each call to its own handler and
- * holds no rule.
- */
 @Injectable()
 export class ProjectDefinitionsRepository implements DefinitionsRepositoryReads {
   constructor(

@@ -6,7 +6,10 @@ import {
   DraftPathNotWritableError,
 } from '../../../../domain/errors/agent-draft-errors.js';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
-import { BASE_COMMIT, FakeDefinitionsFiles } from '../../../__tests__/fake-definitions-files.js';
+import {
+  BASE_COMMIT,
+  FakeDefinitionsRepository,
+} from '../../../__tests__/fake-definitions-repository.js';
 import { AgentDraftBaseReader } from '../../../agent-draft-base.js';
 import { AgentDraftReader } from '../../../agent-draft-reader.js';
 import { DeleteAgentDraftFileHandler } from '../handler.js';
@@ -14,12 +17,12 @@ import { DeleteAgentDraftFileHandler } from '../handler.js';
 const NOW = new Date('2026-11-25T10:00:00.000Z');
 
 describe('DeleteAgentDraftFileHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let handler: DeleteAgentDraftFileHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles({
+    definitions = new FakeDefinitionsRepository({
       'README.md': 'top\n',
       'link.md': { symlink: 'README.md' },
     });

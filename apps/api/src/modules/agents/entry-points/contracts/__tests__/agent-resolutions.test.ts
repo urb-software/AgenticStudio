@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
   DefinitionsBlobsResult,
-  ProjectDirectory,
   DefinitionsRepositoryReads,
   DefinitionsFilesResult,
   DefinitionsTreeEntry,
@@ -14,8 +13,8 @@ import { ReadAgentsAgentResolutions } from '../agent-resolutions.js';
 import {
   currentOf,
   type RepositorySnapshot,
-} from '../../../application/__tests__/fake-definitions-files.js';
-
+} from '../../../application/__tests__/fake-definitions-repository.js';
+import { FakeProjectDirectory } from '../../../application/__tests__/fake-project-directory.js';
 const COMMIT = 'a'.repeat(40);
 
 const entry = (name: string, provider: string, model = ''): string =>
@@ -59,9 +58,8 @@ function resolutions(files: Record<string, string>, snapshot: RepositorySnapshot
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
   } satisfies DefinitionsRepositoryReads;
-  const defaults = {
-    defaultAgentFor: () => Promise.resolve({ status: 'project_not_found' }),
-  } as unknown as ProjectDirectory;
+  const defaults = new FakeProjectDirectory();
+  defaults.defaultAgentFor = () => Promise.resolve({ status: 'project_not_found' });
   return new ReadAgentsAgentResolutions(
     new ReadAgentsHandler(new AgentsReader(fake, new SkillsReader(fake)), defaults),
   );

@@ -3,9 +3,9 @@ import type { AgentDraft } from '../../../../domain/entities/agent-draft.js';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
 import {
   BASE_COMMIT,
-  FakeDefinitionsFiles,
+  FakeDefinitionsRepository,
   NEXT_COMMIT,
-} from '../../../__tests__/fake-definitions-files.js';
+} from '../../../__tests__/fake-definitions-repository.js';
 import { ReadAgentDraftFileHandler } from '../handler.js';
 
 const NOW = new Date('2026-11-25T10:00:00.000Z');
@@ -20,12 +20,12 @@ const facts = {
 };
 
 describe('ReadAgentDraftFileHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let handler: ReadAgentDraftFileHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles(BASE_FILES);
+    definitions = new FakeDefinitionsRepository(BASE_FILES);
     repository = new InMemoryAgentDraftRepository();
     handler = new ReadAgentDraftFileHandler(repository, definitions);
   });

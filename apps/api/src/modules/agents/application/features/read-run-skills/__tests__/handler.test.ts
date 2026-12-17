@@ -8,7 +8,7 @@ import type {
 } from '../../../../../projects/contracts/index.js';
 import { SkillsReader } from '../../../skills-reader.js';
 import { ReadRunSkillsHandler } from '../handler.js';
-import { currentOf } from '../../../__tests__/fake-definitions-files.js';
+import { currentOf } from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 

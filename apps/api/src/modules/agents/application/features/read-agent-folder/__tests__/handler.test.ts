@@ -7,7 +7,7 @@ import type {
   DefinitionsTreeResult,
 } from '../../../../../projects/contracts/index.js';
 import { ReadAgentFolderHandler } from '../handler.js';
-import { currentOf } from '../../../__tests__/fake-definitions-files.js';
+import { currentOf } from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 const ENTRY = '---\nname: reviewer\ndescription: Reviews\nprovider: codex\n---\nDo it.\n';

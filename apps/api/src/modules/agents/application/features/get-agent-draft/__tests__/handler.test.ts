@@ -3,10 +3,10 @@ import { AgentDraft } from '../../../../domain/entities/agent-draft.js';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
 import {
   BASE_COMMIT,
-  FakeDefinitionsFiles,
+  FakeDefinitionsRepository,
   NEXT_COMMIT,
   type FakeCommitFile,
-} from '../../../__tests__/fake-definitions-files.js';
+} from '../../../__tests__/fake-definitions-repository.js';
 import { AgentDraftReader } from '../../../agent-draft-reader.js';
 import { GetAgentDraftHandler } from '../handler.js';
 
@@ -24,12 +24,12 @@ const BASE_FILES: Record<string, FakeCommitFile> = {
 };
 
 describe('GetAgentDraftHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let handler: GetAgentDraftHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles(BASE_FILES);
+    definitions = new FakeDefinitionsRepository(BASE_FILES);
     repository = new InMemoryAgentDraftRepository();
     handler = new GetAgentDraftHandler(repository, new AgentDraftReader(definitions, repository));
   });
@@ -267,7 +267,7 @@ describe('GetAgentDraftHandler', () => {
     };
 
     beforeEach(() => {
-      definitions = new FakeDefinitionsFiles(SKILL_FILES);
+      definitions = new FakeDefinitionsRepository(SKILL_FILES);
       handler = new GetAgentDraftHandler(repository, new AgentDraftReader(definitions, repository));
     });
 
@@ -424,7 +424,7 @@ describe('GetAgentDraftHandler', () => {
       for (let index = 0; index < 501; index += 1) {
         many[`agents/a${index}/AGENT.md`] = agentFile(`a${index}`);
       }
-      definitions = new FakeDefinitionsFiles(many);
+      definitions = new FakeDefinitionsRepository(many);
       handler = new GetAgentDraftHandler(repository, new AgentDraftReader(definitions, repository));
       await put('skills/solo/SKILL.md', skillFile('solo'));
 
@@ -442,7 +442,7 @@ describe('GetAgentDraftHandler', () => {
       for (let index = 0; index < 17; index += 1) {
         many[`agents/b${index}/AGENT.md`] = agentFile(`b${index}`, `description2: ${big}\n`);
       }
-      definitions = new FakeDefinitionsFiles(many);
+      definitions = new FakeDefinitionsRepository(many);
       handler = new GetAgentDraftHandler(repository, new AgentDraftReader(definitions, repository));
       await put('skills/solo/SKILL.md', skillFile('solo'));
 
@@ -593,7 +593,7 @@ describe('GetAgentDraftHandler', () => {
     };
 
     beforeEach(() => {
-      definitions = new FakeDefinitionsFiles(WORKFLOW_FILES);
+      definitions = new FakeDefinitionsRepository(WORKFLOW_FILES);
       handler = new GetAgentDraftHandler(repository, new AgentDraftReader(definitions, repository));
     });
 
@@ -736,7 +736,7 @@ describe('GetAgentDraftHandler', () => {
         'skills/lint/SKILL.md': '---\nname: lint\ndescription: Does lint\n---\nSteps.\n',
         'agents/builder/AGENT.md': agentFile('builder', 'skills:\n  - lint\n'),
       };
-      definitions = new FakeDefinitionsFiles(files);
+      definitions = new FakeDefinitionsRepository(files);
       handler = new GetAgentDraftHandler(repository, new AgentDraftReader(definitions, repository));
 
       await draftWith((draft, facts) => {

@@ -11,9 +11,9 @@ import { DraftFileTooLargeError } from '../../../../domain/value-objects/agent-d
 import { InvalidAgentDraftPathError } from '../../../../domain/value-objects/agent-draft-path.js';
 import {
   BASE_COMMIT,
-  FakeDefinitionsFiles,
+  FakeDefinitionsRepository,
   NEXT_COMMIT,
-} from '../../../__tests__/fake-definitions-files.js';
+} from '../../../__tests__/fake-definitions-repository.js';
 import { AgentDraftBaseReader } from '../../../agent-draft-base.js';
 import { AgentDraftReader } from '../../../agent-draft-reader.js';
 import { SaveAgentDraftFileHandler } from '../handler.js';
@@ -21,12 +21,12 @@ import { SaveAgentDraftFileHandler } from '../handler.js';
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 describe('SaveAgentDraftFileHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let handler: SaveAgentDraftFileHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles({
+    definitions = new FakeDefinitionsRepository({
       'README.md': 'top\n',
       'link.md': { symlink: 'README.md' },
     });

@@ -56,7 +56,7 @@ const isExecutable = (file: FakeCommitFile | undefined): boolean =>
   typeof file === 'object' && !Buffer.isBuffer(file) && 'executable' in file;
 
 /** A scripted {@link DefinitionsRepositoryReads}: commits built from plain files, no Git. */
-export class FakeDefinitionsFiles implements DefinitionsRepositoryReads {
+export class FakeDefinitionsRepository implements DefinitionsRepositoryReads {
   state: RepositoryState = 'ready';
   /** The commit the Repository holds now; null for a Repository with none. */
   head: string | null = BASE_COMMIT;

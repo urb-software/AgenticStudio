@@ -1,5 +1,5 @@
-export const RUN_START_POINTS = Symbol('RUN_START_POINTS');
+export const SHELF_LOOKUP = Symbol('SHELF_LOOKUP');
 
-export interface RunStartPoints {
+export interface ShelfLookup {
   forProject(projectId: string): Promise<string | null>;
 }

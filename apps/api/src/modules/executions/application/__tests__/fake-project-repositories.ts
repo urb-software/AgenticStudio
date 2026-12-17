@@ -1,5 +1,9 @@
 import { vi } from 'vitest';
-import type { ProjectRepositories, RunStartPoint } from '../../../projects/contracts/index.js';
+import type {
+  ProjectRepositories,
+  ProjectRepositoryRemote,
+  RunStartPoint,
+} from '../../../projects/contracts/index.js';
 
 function notScripted(): never {
   throw new Error('Not scripted: no review feature calls it.');
@@ -23,9 +27,14 @@ export class FakeProjectRepositories implements ProjectRepositories {
     return this.platformSupported;
   }
 
-  startPointFor(): Promise<RunStartPoint> {
-    return Promise.resolve(this.point);
-  }
+  remote: ProjectRepositoryRemote = {
+    status: 'found',
+    remoteUrl: 'https://github.com/acme/shop.git',
+  };
+
+  startPointFor: ProjectRepositories['startPointFor'] = () => Promise.resolve(this.point);
+
+  remoteFor: ProjectRepositories['remoteFor'] = () => Promise.resolve(this.remote);
 
   fetchForReview = vi.fn<ProjectRepositories['fetchForReview']>(() =>
     Promise.resolve({
@@ -43,10 +52,9 @@ export class FakeProjectRepositories implements ProjectRepositories {
     }),
   );
 
-  // The methods the merge review never calls.
-  remoteFor = notScripted;
-  previewSourceStatus = notScripted;
-  readIntegrationFile = notScripted;
-  openArchive = notScripted;
-  fetchIntegrationBranch = notScripted;
+  // The methods a test sets when it needs them; the others throw.
+  previewSourceStatus: ProjectRepositories['previewSourceStatus'] = notScripted;
+  readIntegrationFile: ProjectRepositories['readIntegrationFile'] = notScripted;
+  openArchive: ProjectRepositories['openArchive'] = notScripted;
+  fetchIntegrationBranch: ProjectRepositories['fetchIntegrationBranch'] = notScripted;
 }

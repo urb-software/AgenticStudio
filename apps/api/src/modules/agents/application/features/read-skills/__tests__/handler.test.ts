@@ -14,7 +14,10 @@ import {
   MAX_READ_PATHS,
   ReadSkillsHandler,
 } from '../handler.js';
-import { currentOf, type RepositorySnapshot } from '../../../__tests__/fake-definitions-files.js';
+import {
+  currentOf,
+  type RepositorySnapshot,
+} from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 

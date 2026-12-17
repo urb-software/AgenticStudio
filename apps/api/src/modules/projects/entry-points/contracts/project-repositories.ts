@@ -21,10 +21,7 @@ import { MergeDiffHandler } from '../../application/features/merge-diff/handler.
 import { OpenPreviewArchiveHandler } from '../../application/features/open-preview-archive/handler.js';
 import { ReadIntegrationFileHandler } from '../../application/features/read-integration-file/handler.js';
 
-/**
- * The driving adapter of {@link ProjectRepositories}: it maps each call to its own handler and
- * holds no rule. A refused Integration branch fetch is `not_started`.
- */
+/** A refused Integration branch fetch is answered `not_started`. */
 @Injectable()
 export class ProjectProjectRepositories implements ProjectRepositories {
   private readonly logger = new Logger(ProjectProjectRepositories.name);

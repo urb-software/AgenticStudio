@@ -6,7 +6,10 @@ import type {
   DefinitionsFilesResult,
 } from '../../../../../projects/contracts/index.js';
 import { ReadAgentFileHandler } from '../handler.js';
-import { currentOf, type RepositorySnapshot } from '../../../__tests__/fake-definitions-files.js';
+import {
+  currentOf,
+  type RepositorySnapshot,
+} from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);

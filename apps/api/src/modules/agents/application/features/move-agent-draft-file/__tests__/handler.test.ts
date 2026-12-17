@@ -7,7 +7,10 @@ import {
   DraftPathTakenError,
 } from '../../../../domain/errors/agent-draft-errors.js';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
-import { BASE_COMMIT, FakeDefinitionsFiles } from '../../../__tests__/fake-definitions-files.js';
+import {
+  BASE_COMMIT,
+  FakeDefinitionsRepository,
+} from '../../../__tests__/fake-definitions-repository.js';
 import { AgentDraftBaseReader } from '../../../agent-draft-base.js';
 import { AgentDraftReader } from '../../../agent-draft-reader.js';
 import { MoveAgentDraftFileHandler } from '../handler.js';
@@ -15,12 +18,12 @@ import { MoveAgentDraftFileHandler } from '../handler.js';
 const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 
 describe('MoveAgentDraftFileHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let handler: MoveAgentDraftFileHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles({
+    definitions = new FakeDefinitionsRepository({
       'README.md': 'top\n',
       'docs/a.md': 'a\n',
       'blob.bin': Buffer.from([0, 1, 2]),

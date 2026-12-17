@@ -3,11 +3,7 @@ import type { EnvironmentFile } from '@agentic-studio/contracts';
 import type { EnvironmentFiles } from '../../contracts/index.js';
 import { GetRunEnvironmentFileHandler } from '../../application/features/get-run-environment-file/handler.js';
 
-/**
- * The driving adapter for the agent worker's Environment file (a secret): reachable only through
- * `ENVIRONMENT_FILES`, never an operator endpoint. It maps the call to the handler and holds
- * no rule.
- */
+/** A Project's Environment file is a secret: only `ENVIRONMENT_FILES` reaches it, never an operator endpoint. */
 @Injectable()
 export class ProjectEnvironmentFiles implements EnvironmentFiles {
   constructor(private readonly handler: GetRunEnvironmentFileHandler) {}

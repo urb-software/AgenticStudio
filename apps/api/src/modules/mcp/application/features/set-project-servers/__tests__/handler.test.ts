@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectKind, ProjectDirectory } from '../../../../../projects/contracts/index.js';
+import type { ProjectKind } from '../../../../../projects/contracts/index.js';
+import { FakeProjectDirectory } from '../../../__tests__/fake-project-directory.js';
 import {
   McpServersUnknownError,
   ProjectNotFoundError,
@@ -14,11 +15,12 @@ import {
 } from '../../../../domain/repositories/__tests__/mcp-fixtures.js';
 import { SetProjectServersHandler } from '../handler.js';
 
-const kinds = (kind: ProjectKind | null) =>
-  ({
-    kindOf: () => Promise.resolve(kind),
-    definitionsProjectId: () => Promise.resolve(null),
-  }) as unknown as ProjectDirectory;
+const kinds = (kind: ProjectKind | null) => {
+  const directory = new FakeProjectDirectory();
+  directory.kindOf = () => Promise.resolve(kind);
+  directory.definitionsProjectId = () => Promise.resolve(null);
+  return directory;
+};
 
 function handlerOver(kind: ProjectKind | null = 'code') {
   const { bindings } = standardRegistry();

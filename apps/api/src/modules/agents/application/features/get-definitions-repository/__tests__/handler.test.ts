@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  DefinitionsRepositoryReads,
-  DefinitionsRepositoryState,
-} from '../../../../../projects/contracts/index.js';
+import type { DefinitionsRepositoryState } from '../../../../../projects/contracts/index.js';
+import { FakeDefinitionsRepository } from '../../../__tests__/fake-definitions-repository.js';
 import { GetDefinitionsRepositoryHandler } from '../handler.js';
 
 const PROJECT = '4a3c9d2f-5e6b-4c7d-8e8f-9a0b1c2d3e4f';
 
 function answering(current: DefinitionsRepositoryState | null) {
-  const definitions = { current: () => Promise.resolve(current) } as DefinitionsRepositoryReads;
+  const definitions = new FakeDefinitionsRepository();
+  definitions.current = () => Promise.resolve(current);
   return new GetDefinitionsRepositoryHandler(definitions);
 }
 

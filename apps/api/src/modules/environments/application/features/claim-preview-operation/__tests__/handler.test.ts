@@ -6,7 +6,7 @@ import { PreviewComposeFile } from '../../../../domain/value-objects/preview-com
 import { PreviewLimits } from '../../../../domain/value-objects/preview-limits.js';
 import { PreviewPort } from '../../../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../../../domain/value-objects/preview-service.js';
-import { InMemoryRunEnvironmentFiles } from '../../../ports/__tests__/in-memory-run-environment-files.js';
+import { InMemoryEnvironmentFiles } from '../../../ports/__tests__/in-memory-environment-files.js';
 import { FakeControllerPresence } from '../../../ports/__tests__/fake-controller-presence.js';
 import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-store.js';
 import { PREVIEW_ENVIRONMENT_FILE_SECRET_OWNER } from '../../../ports/preview-environment-file-snapshots.js';
@@ -26,14 +26,14 @@ const LIMITS = PreviewLimits.of({
 
 describe('ClaimPreviewOperationHandler', () => {
   let operations: InMemoryPreviewOperationRepository;
-  let environmentFiles: InMemoryRunEnvironmentFiles;
+  let environmentFiles: InMemoryEnvironmentFiles;
   let secrets: InMemorySecretStore;
   let presence: FakeControllerPresence;
   let handler: ClaimPreviewOperationHandler;
 
   beforeEach(() => {
     operations = new InMemoryPreviewOperationRepository();
-    environmentFiles = new InMemoryRunEnvironmentFiles();
+    environmentFiles = new InMemoryEnvironmentFiles();
     secrets = new InMemorySecretStore();
     presence = new FakeControllerPresence(seconds(-1000));
     handler = new ClaimPreviewOperationHandler(

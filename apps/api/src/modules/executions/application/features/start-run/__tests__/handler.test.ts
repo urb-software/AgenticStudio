@@ -7,7 +7,6 @@ import type {
 import type {
   ProjectDefaultAgent,
   RunStartPoint,
-  ProjectRepositories,
 } from '../../../../../projects/contracts/index.js';
 import type {
   WorkflowPlan,
@@ -32,6 +31,7 @@ import { InMemoryProjectLookupRepository } from '../../../../domain/repositories
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import type { WorkerStatusData } from '../../../../domain/value-objects/worker-status-data.js';
 import type { WorkerStatusStore } from '../../../ports/worker-status-store.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
 import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
 import { FIRST_ITEM_NOT_A_PHASE, StartRunHandler } from '../handler.js';
@@ -104,9 +104,8 @@ describe('StartRunHandler', () => {
   let projectDefault: ProjectDefaultAgent;
   kinds.defaultAgentFor = () => Promise.resolve(projectDefault);
 
-  const startPoints = {
-    startPointFor: () => Promise.resolve(startPoint),
-  } as unknown as ProjectRepositories;
+  const startPoints = new FakeProjectRepositories();
+  startPoints.startPointFor = () => Promise.resolve(startPoint);
   const startWith = (request: {
     agent?: string;
     workflow?: string;

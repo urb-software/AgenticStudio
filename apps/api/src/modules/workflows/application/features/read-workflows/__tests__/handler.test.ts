@@ -34,6 +34,22 @@ describe('ReadWorkflowsHandler', () => {
     expect(definitions.listTree).not.toHaveBeenCalled();
   });
 
+  it('answers the same when the definitions Project exists but has no Repository', async () => {
+    const { handler, definitions } = handlerOf({});
+    definitions.current.mockResolvedValueOnce({
+      projectId: '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e',
+      repository: null,
+    });
+
+    await expect(handler.execute()).resolves.toEqual({
+      commit: null,
+      repository: null,
+      truncated: false,
+      workflows: [],
+    });
+    expect(definitions.listTree).not.toHaveBeenCalled();
+  });
+
   it('says why nothing was read while the Repository has no fetched commit', async () => {
     const { handler, definitions } = handlerOf({ snapshot: { state: 'fetching', commit: null } });
 

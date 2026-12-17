@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   DefinitionsBlobsResult,
   ProjectDefaultAgent,
-  ProjectDirectory,
   DefinitionsRepositoryReads,
   DefinitionsFilesResult,
   DefinitionsTreeEntry,
@@ -12,7 +11,11 @@ import type {
 import { AgentsReader } from '../../../agents-reader.js';
 import { MAX_ON_DEMAND_SKILLS, SkillsReader } from '../../../skills-reader.js';
 import { MAX_LISTED_AGENTS, ReadAgentsHandler } from '../handler.js';
-import { currentOf, type RepositorySnapshot } from '../../../__tests__/fake-definitions-files.js';
+import { FakeProjectDirectory } from '../../../__tests__/fake-project-directory.js';
+import {
+  currentOf,
+  type RepositorySnapshot,
+} from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 
@@ -66,10 +69,9 @@ function scripted(script: Scripted) {
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
   } satisfies DefinitionsRepositoryReads;
-  const defaults = {
-    defaultAgentFor: () =>
-      Promise.resolve(script.project ?? { status: 'found', kind: 'code', agent: null }),
-  } as unknown as ProjectDirectory;
+  const defaults = new FakeProjectDirectory();
+  defaults.defaultAgentFor = () =>
+    Promise.resolve(script.project ?? { status: 'found', kind: 'code', agent: null });
   const reader = new AgentsReader(fake, new SkillsReader(fake));
   return { fake, handler: new ReadAgentsHandler(reader, defaults), reader };
 }

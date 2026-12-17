@@ -7,10 +7,6 @@ import { GetProjectKindHandler } from '../../application/features/get-project-ki
 import { GetProjectNamesHandler } from '../../application/features/get-project-names/handler.js';
 import { GetRunMergeMethodHandler } from '../../application/features/get-run-merge-method/handler.js';
 
-/**
- * The driving adapter of {@link ProjectDirectory}: it maps each call to its own handler and holds
- * no rule.
- */
 @Injectable()
 export class ProjectProjectDirectory implements ProjectDirectory {
   constructor(

@@ -5,7 +5,10 @@ import {
 } from '../../../../domain/errors/agent-draft-errors.js';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
 import { InvalidAgentDraftPathError } from '../../../../domain/value-objects/agent-draft-path.js';
-import { BASE_COMMIT, FakeDefinitionsFiles } from '../../../__tests__/fake-definitions-files.js';
+import {
+  BASE_COMMIT,
+  FakeDefinitionsRepository,
+} from '../../../__tests__/fake-definitions-repository.js';
 import { AgentDraftReader } from '../../../agent-draft-reader.js';
 import { RevertAgentDraftFileHandler } from '../handler.js';
 
@@ -19,12 +22,12 @@ const facts = {
 };
 
 describe('RevertAgentDraftFileHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let handler: RevertAgentDraftFileHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles({ 'README.md': 'top\n', 'docs/a.md': 'a\n' });
+    definitions = new FakeDefinitionsRepository({ 'README.md': 'top\n', 'docs/a.md': 'a\n' });
     repository = new InMemoryAgentDraftRepository();
     handler = new RevertAgentDraftFileHandler(
       repository,

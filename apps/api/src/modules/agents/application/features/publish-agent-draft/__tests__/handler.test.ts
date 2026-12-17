@@ -24,10 +24,10 @@ import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__
 import { InvalidPublishMessageError } from '../../../../domain/value-objects/publish-message.js';
 import {
   BASE_COMMIT,
-  FakeDefinitionsFiles,
+  FakeDefinitionsRepository,
   NEXT_COMMIT,
   type FakeCommitFile,
-} from '../../../__tests__/fake-definitions-files.js';
+} from '../../../__tests__/fake-definitions-repository.js';
 import { AgentDraftBaseReader } from '../../../agent-draft-base.js';
 import { AgentDraftReader } from '../../../agent-draft-reader.js';
 import type { PublishLock } from '../../../ports/publish-lock.js';
@@ -74,7 +74,7 @@ class FakeLock implements PublishLock {
 }
 
 describe('PublishAgentDraftHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let lock: FakeLock;
   let publisher: { publish: ReturnType<typeof vi.fn<DefinitionsPublish['publish']>> };
@@ -82,7 +82,7 @@ describe('PublishAgentDraftHandler', () => {
   let handler: PublishAgentDraftHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles(BASE_FILES);
+    definitions = new FakeDefinitionsRepository(BASE_FILES);
     repository = new InMemoryAgentDraftRepository();
     lock = new FakeLock();
     publisher = {

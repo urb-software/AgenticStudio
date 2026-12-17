@@ -5,6 +5,7 @@ import {
   RunProjectNotFoundError,
 } from '../../../../domain/errors/run-errors.js';
 import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
 import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { ListProjectRunsHandler } from '../handler.js';
 
@@ -13,11 +14,13 @@ const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 function setUp(answer: Awaited<ReturnType<ProjectRepositories['startPointFor']>>) {
   const kinds = new FakeProjectDirectory();
   const executions = inMemoryExecutions();
+  const repositories = new FakeProjectRepositories();
   const startPointFor = vi.fn<ProjectRepositories['startPointFor']>(() => Promise.resolve(answer));
+  repositories.startPointFor = startPointFor;
   const handler = new ListProjectRunsHandler(
     kinds,
     executions.runs,
-    { startPointFor } as unknown as ProjectRepositories,
+    repositories,
     executions.preparedFollowUps,
   );
   return { kinds, executions, startPointFor, handler };

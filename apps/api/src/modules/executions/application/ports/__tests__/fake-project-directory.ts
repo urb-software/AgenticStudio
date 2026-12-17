@@ -21,13 +21,11 @@ export class FakeProjectDirectory implements ProjectDirectory {
     return Promise.resolve(this.definitionsId);
   }
 
-  defaultAgentFor(): Promise<ProjectDefaultAgent> {
-    return Promise.resolve(this.defaultAgent);
-  }
+  defaultAgentFor: ProjectDirectory['defaultAgentFor'] = (): Promise<ProjectDefaultAgent> =>
+    Promise.resolve(this.defaultAgent);
 
-  mergeMethodFor(): Promise<MergeMethod> {
-    return Promise.reject(new Error('Not scripted: no Run feature calls it here.'));
-  }
+  mergeMethodFor: ProjectDirectory['mergeMethodFor'] = (): Promise<MergeMethod> =>
+    Promise.reject(new Error('Not scripted: no Run feature calls it here.'));
 
   projectNames(): Promise<ReadonlyMap<string, string>> {
     return Promise.resolve(new Map());

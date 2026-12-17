@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type {
-  ProjectRepositoryRemote,
-  ProjectRepositories,
-} from '../../../../../projects/contracts/index.js';
+import type { ProjectRepositoryRemote } from '../../../../../projects/contracts/index.js';
 import {
   ProjectIssuesNotAvailableError,
   RunProjectNotFoundError,
@@ -10,6 +7,7 @@ import {
 import { ProjectLookup } from '../../../../domain/entities/project-lookup.js';
 import { InMemoryProjectLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-project-lookup-repository.js';
 import type { WorkerStatusData } from '../../../../domain/value-objects/worker-status-data.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
 import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import type { WorkerStatusStore } from '../../../ports/worker-status-store.js';
 import { ReadProjectIssuesHandler } from '../handler.js';
@@ -58,7 +56,8 @@ describe('ReadProjectIssuesHandler', () => {
   let remote: ProjectRepositoryRemote;
   let kinds: FakeProjectDirectory;
   let allowFileRemotes: boolean;
-  const remotes = { remoteFor: () => Promise.resolve(remote) } as unknown as ProjectRepositories;
+  const remotes = new FakeProjectRepositories();
+  remotes.remoteFor = () => Promise.resolve(remote);
 
   const handler = () =>
     new ReadProjectIssuesHandler(
