@@ -1,26 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { RunStartPoints } from '../../../../../projects/contracts/index.js';
+import type { ProjectRepositories } from '../../../../../projects/contracts/index.js';
 import {
   DefinitionsProjectRunError,
   RunProjectNotFoundError,
 } from '../../../../domain/errors/run-errors.js';
 import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { ListProjectRunsHandler } from '../handler.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 
-function setUp(answer: Awaited<ReturnType<RunStartPoints['forProject']>>) {
-  const kinds = new FakeProjectKinds();
+function setUp(answer: Awaited<ReturnType<ProjectRepositories['startPointFor']>>) {
+  const kinds = new FakeProjectDirectory();
   const executions = inMemoryExecutions();
-  const forProject = vi.fn<RunStartPoints['forProject']>(() => Promise.resolve(answer));
+  const repositories = new FakeProjectRepositories();
+  const startPointFor = vi.fn<ProjectRepositories['startPointFor']>(() => Promise.resolve(answer));
+  repositories.startPointFor = startPointFor;
   const handler = new ListProjectRunsHandler(
     kinds,
     executions.runs,
-    { forProject },
+    repositories,
     executions.preparedFollowUps,
   );
-  return { kinds, executions, forProject, handler };
+  return { kinds, executions, startPointFor, handler };
 }
 
 describe('ListProjectRunsHandler', () => {
@@ -128,13 +131,13 @@ describe('ListProjectRunsHandler', () => {
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
-    const { kinds, forProject, handler } = setUp({ status: 'no_repository' });
+    const { kinds, startPointFor, handler } = setUp({ status: 'no_repository' });
     kinds.kind = 'definitions';
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectRunError,
     );
-    expect(forProject).not.toHaveBeenCalled();
+    expect(startPointFor).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown project', async () => {

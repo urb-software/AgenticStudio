@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
   DefinitionsBlobsResult,
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
 } from '../../../../../projects/contracts/index.js';
 import { ReadAgentFolderHandler } from '../handler.js';
+import { currentOf } from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 const ENTRY = '---\nname: reviewer\ndescription: Reviews\nprovider: codex\n---\nDo it.\n';
@@ -29,7 +30,7 @@ interface Script {
 function folders(script: Script) {
   const blobs = script.blobs ?? {};
   const fake = {
-    snapshot: vi.fn(() => Promise.resolve(null)),
+    current: vi.fn(() => Promise.resolve(currentOf(null))),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
       Promise.resolve(
         script.tree ?? { status: 'listed', entries: script.entries ?? [], truncated: false },
@@ -66,7 +67,7 @@ function folders(script: Script) {
       ),
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
+  } satisfies DefinitionsRepositoryReads;
   return { fake, handler: new ReadAgentFolderHandler(fake) };
 }
 

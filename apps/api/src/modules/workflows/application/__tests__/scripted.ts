@@ -2,11 +2,12 @@ import { vi } from 'vitest';
 import type { DefinitionAgentStanding } from '../../../agents/contracts/index.js';
 import type { ProviderAvailabilityView } from '../../../executions/contracts/index.js';
 import type {
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
-  DefinitionsSnapshot,
+  DefinitionsRepositoryState,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
+  RepositoryState,
 } from '../../../projects/contracts/index.js';
 import { DefinitionsWorkflowPlans } from '../../entry-points/contracts/workflow-plans.js';
 import { WorkflowDefinitions } from '../workflow-definitions.js';
@@ -40,8 +41,28 @@ export const listed = (...entries: DefinitionsTreeEntry[]): DefinitionsTreeResul
   truncated: false,
 });
 
+/** What a test scripts of the definitions Repository: its state and the commit it holds. */
+interface RepositorySnapshot {
+  state: RepositoryState;
+  commit: string | null;
+}
+
+/** The answer of `current()` for a scripted snapshot; `null` is no connected Repository. */
+export function currentOf(snapshot: RepositorySnapshot | null): DefinitionsRepositoryState | null {
+  if (!snapshot) return null;
+  return {
+    projectId: '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e',
+    repository: {
+      state: snapshot.state,
+      integrationBranch: 'dev',
+      headSha: snapshot.commit,
+      lastFetchedAt: null,
+    },
+  };
+}
+
 export interface Script {
-  snapshot?: DefinitionsSnapshot | null;
+  snapshot?: RepositorySnapshot | null;
   tree?: DefinitionsTreeResult;
   files?: Record<string, string>;
   readFiles?: DefinitionsFilesResult;
@@ -64,11 +85,13 @@ export const OK_AGENTS: Record<string, DefinitionAgentStanding> = {
 export function scripted(script: Script) {
   const files = script.files ?? {};
   const definitions = {
-    snapshot: vi.fn(() =>
+    current: vi.fn(() =>
       Promise.resolve(
-        script.snapshot === undefined
-          ? { state: 'ready' as const, commit: COMMIT }
-          : script.snapshot,
+        currentOf(
+          script.snapshot === undefined
+            ? { state: 'ready' as const, commit: COMMIT }
+            : script.snapshot,
+        ),
       ),
     ),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> => Promise.resolve(script.tree ?? listed())),
@@ -92,7 +115,7 @@ export function scripted(script: Script) {
     ),
     readBlobs: vi.fn(() => Promise.reject(new Error('not used'))),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
+  } satisfies DefinitionsRepositoryReads;
   const standings = {
     at: vi.fn((_commit: string, names: readonly string[]) =>
       Promise.resolve({

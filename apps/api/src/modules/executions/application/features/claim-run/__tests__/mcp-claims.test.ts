@@ -3,7 +3,7 @@ import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__
 import { InMemoryRunDiffRepository } from '../../../../domain/repositories/__tests__/in-memory-run-diff-repository.js';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
 import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-store.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { FakeProjectMcpServers } from '../../../ports/__tests__/fake-project-mcp-servers.js';
 import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
 import {
@@ -43,7 +43,7 @@ describe('the MCP servers a claim carries', () => {
     servers = new FakeProjectMcpServers();
     secrets = new InMemorySecretStore();
     handler = new ClaimRunHandler(
-      new FakeProjectKinds(),
+      new FakeProjectDirectory(),
       runs,
       new InMemoryRunLog(runs),
       { now: () => T0 },

@@ -20,7 +20,7 @@ import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
 import { InMemoryProjectLookupRepository } from '../../../../domain/repositories/__tests__/in-memory-project-lookup-repository.js';
 import { ClaimLookupsHandler } from '../../claim-lookups/handler.js';
 import { LookupNotFoundError, LookupNotHeldError, ReportLookupResultHandler } from '../handler.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 
 const OTHER_WORKER = '7a2d3b5f-0c8e-4d4b-9f32-1e6a7b8c9d0e';
 const T1 = new Date(T0.getTime() + 5_000);
@@ -31,7 +31,7 @@ describe('lookups: claim and result', () => {
   let executions: ReturnType<typeof inMemoryExecutions>;
   let now: Date;
   let claims: ClaimLookupsHandler;
-  const kinds = new FakeProjectKinds();
+  const kinds = new FakeProjectDirectory();
   let results: ReportLookupResultHandler;
   let known = ['hunter2-env-value'];
   const secrets = { forRun: () => Promise.resolve(known) };

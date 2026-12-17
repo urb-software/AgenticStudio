@@ -22,6 +22,7 @@ export const AGGREGATE_RULES = [
   'api-handler-input-plain-data',
   'api-handler-result-own-types',
   'api-handler-single-execute',
+  'api-contract-methods-own-handlers',
   'api-repository-refers-to-one-entity',
   'api-entities-do-not-import-entities',
 ];
@@ -37,6 +38,24 @@ export const CHILD_ENTITIES: Record<string, string[]> = {
   ],
 };
 
+/**
+ * Contract methods that call one handler in two modes (a different `include` or `atCommit` in its
+ * input). Pinned exactly: a pin holds only while those methods, in that file, are the handler's
+ * only callers. Merging them changes another module's public contract, a decision of its own.
+ */
+export const ONE_HANDLER_TWO_MODES: { file: string; handler: string; methods: string[] }[] = [
+  {
+    file: 'src/modules/agents/entry-points/contracts/agent-resolutions.ts',
+    handler: 'ReadAgentsHandler',
+    methods: ['ReadAgentsAgentResolutions.resolveAt', 'ReadAgentsAgentResolutions.resolveForRun'],
+  },
+  {
+    file: 'src/modules/agents/entry-points/contracts/agent-skills.ts',
+    handler: 'ReadRunSkillsHandler',
+    methods: ['ReadRunSkillsAgentSkills.describe', 'ReadRunSkillsAgentSkills.files'],
+  },
+];
+
 const HANDLER_FILE = /^src\/modules\/([^/]+)\/application\/features\/[^/]+\/handler\.ts$/;
 const REPOSITORY_FILE = /^src\/modules\/([^/]+)\/domain\/repositories\/[^/]+\.ts$/;
 const ENTRY_POINT_FILE = /^src\/modules\/([^/]+)\/entry-points\//;
@@ -46,6 +65,8 @@ const VALUE_OBJECT_FILE = /^src\/modules\/([^/]+)\/domain\/value-objects\//;
 /** An id type, the one thing an entity file may take from another entity file. */
 const ID_TYPE_NAME = /Id$/;
 const HANDLER_SUFFIX = /Handler$/;
+const CONTRACT_ADAPTER_FILE =
+  /^src\/modules\/([^/]+)\/entry-points\/contracts\/(?!.*__tests__\/)[^/]+\.ts$/;
 
 export function aggregateViolations(baseDir: string): Violation[] {
   return listDirectories(baseDir, 'src/modules').flatMap((module) => {
@@ -70,6 +91,10 @@ export function aggregateViolations(baseDir: string): Violation[] {
       ...files
         .filter((path) => HANDLER_FILE.test(path))
         .flatMap((path) => handlerSingleExecuteViolations(baseDir, path)),
+      ...contractHandlerViolations(
+        baseDir,
+        files.filter((path) => CONTRACT_ADAPTER_FILE.test(path)),
+      ),
       ...files
         .filter((path) => REPOSITORY_FILE.test(path))
         .flatMap((path) => repositoryViolations(baseDir, path)),
@@ -208,6 +233,136 @@ function handlerResultContractViolations(
       from: path,
       to: `${resultName} refers to ${reference.text} from the module's contracts/`,
     }));
+}
+
+/**
+ * Two methods of a module's contract adapters may not call one handler (rule 8a); a call is
+ * `.execute` on an injected field, through an alias, destructuring or a same-class helper.
+ */
+function contractHandlerViolations(baseDir: string, adapters: string[]): Violation[] {
+  const callers = new Map<string, { path: string; method: string }[]>();
+  for (const path of adapters) {
+    const source = parse(baseDir, path);
+    for (const declaration of source.statements.filter(ts.isClassDeclaration)) {
+      const fieldTypes = fieldClassNames(declaration);
+      const units = new Map<string, { direct: Set<string>; helpers: Set<string>; open: boolean }>();
+      for (const member of declaration.members) {
+        const body = memberBody(member);
+        if (!body || !member.name) continue;
+        const direct = new Set<string>();
+        const helpers = new Set<string>();
+        const aliases = new Map<string, string>();
+        const visit = (node: ts.Node): void => {
+          if (ts.isVariableDeclaration(node) && node.initializer) {
+            const init = node.initializer;
+            if (ts.isIdentifier(node.name) && isThisField(init)) {
+              aliases.set(node.name.text, init.name.text);
+            } else if (
+              ts.isObjectBindingPattern(node.name) &&
+              init.kind === ts.SyntaxKind.ThisKeyword
+            ) {
+              for (const element of node.name.elements) {
+                if (!ts.isIdentifier(element.name)) continue;
+                const field = element.propertyName?.getText() ?? element.name.text;
+                aliases.set(element.name.text, field);
+              }
+            }
+          }
+          if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+            const callee = node.expression;
+            if (callee.name.text === 'execute') {
+              const target = callee.expression;
+              const field = isThisField(target)
+                ? target.name.text
+                : ts.isIdentifier(target)
+                  ? aliases.get(target.text)
+                  : undefined;
+              const handler = field === undefined ? undefined : fieldTypes.get(field);
+              if (handler) direct.add(handler);
+            } else if (callee.expression.kind === ts.SyntaxKind.ThisKeyword) {
+              helpers.add(callee.name.text);
+            }
+          }
+          node.forEachChild(visit);
+        };
+        visit(body);
+        const isPrivate =
+          ts.isPrivateIdentifier(member.name) ||
+          (ts.getCombinedModifierFlags(member as ts.Declaration) &
+            (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) !==
+            0;
+        units.set(member.name.getText(), { direct, helpers, open: !isPrivate });
+      }
+      const reach = (name: string, seen: Set<string>): Set<string> => {
+        const unit = units.get(name);
+        if (!unit || seen.has(name)) return new Set();
+        seen.add(name);
+        const all = new Set(unit.direct);
+        for (const helper of unit.helpers) for (const h of reach(helper, seen)) all.add(h);
+        return all;
+      };
+      for (const [name, unit] of units) {
+        if (!unit.open) continue;
+        const method = `${declaration.name?.text ?? 'class'}.${name}`;
+        for (const handler of reach(name, new Set())) {
+          callers.set(handler, [...(callers.get(handler) ?? []), { path, method }]);
+        }
+      }
+    }
+  }
+  return [...callers.entries()]
+    .filter(([, methods]) => methods.length > 1)
+    .filter(([handler, methods]) => !isPinned(handler, methods))
+    .map(([handler, methods]) => ({
+      rule: 'api-contract-methods-own-handlers',
+      from: methods[0]!.path,
+      to: `${handler} is called by ${methods.map((entry) => entry.method).join(' and ')}`,
+    }));
+}
+
+/** The callers are exactly the methods a pin names, in the pinned file. */
+function isPinned(handler: string, methods: { path: string; method: string }[]): boolean {
+  const names = methods.map((entry) => entry.method).sort();
+  return ONE_HANDLER_TWO_MODES.some(
+    (pin) =>
+      pin.handler === handler &&
+      methods.every((entry) => entry.path === pin.file) &&
+      names.length === pin.methods.length &&
+      names.every((name, index) => name === [...pin.methods].sort()[index]),
+  );
+}
+
+function isThisField(node: ts.Node): node is ts.PropertyAccessExpression {
+  return ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword;
+}
+
+/** The body of a method, getter or arrow-function member; none for any other member. */
+function memberBody(member: ts.ClassElement): ts.Node | undefined {
+  if (ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) return member.body;
+  if (ts.isPropertyDeclaration(member) && member.initializer) {
+    const init = member.initializer;
+    if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return init.body;
+  }
+  return undefined;
+}
+
+/** The class a field of `declaration` is typed as, by field name: parameter properties and fields. */
+function fieldClassNames(declaration: ts.ClassDeclaration): Map<string, string> {
+  const fields = new Map<string, string>();
+  const add = (name: ts.Node, type: ts.TypeNode | undefined): void => {
+    if (type && ts.isTypeReferenceNode(type)) fields.set(name.getText(), type.typeName.getText());
+  };
+  for (const member of declaration.members) {
+    if (ts.isPropertyDeclaration(member)) add(member.name, member.type);
+    if (ts.isConstructorDeclaration(member)) {
+      for (const parameter of member.parameters) {
+        if (ts.isParameterPropertyDeclaration(parameter, member)) {
+          add(parameter.name, parameter.type);
+        }
+      }
+    }
+  }
+  return fields;
 }
 
 /**

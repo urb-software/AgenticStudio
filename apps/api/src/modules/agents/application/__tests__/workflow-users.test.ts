@@ -2,7 +2,11 @@ import { MAX_FILE_BYTES } from '@agentic-studio/agent-definitions';
 import { describe, expect, it } from 'vitest';
 import { AgentsReader, MAX_LISTED_WORKFLOW_FOLDERS } from '../agents-reader.js';
 import { MAX_READ_BYTES, SkillsReader } from '../skills-reader.js';
-import { BASE_COMMIT, FakeDefinitionsFiles, NEXT_COMMIT } from './fake-definitions-files.js';
+import {
+  BASE_COMMIT,
+  FakeDefinitionsRepository,
+  NEXT_COMMIT,
+} from './fake-definitions-repository.js';
 
 const workflow = (name: string, ...agents: string[]) =>
   `---\nname: ${name}\ndescription: Does ${name}\nsequence:\n${agents
@@ -10,7 +14,7 @@ const workflow = (name: string, ...agents: string[]) =>
     .join('\n')}\n---\nNotes.\n`;
 
 function reader(files: Record<string, string>) {
-  const definitions = new FakeDefinitionsFiles(files);
+  const definitions = new FakeDefinitionsRepository(files);
   return { definitions, reader: new AgentsReader(definitions, new SkillsReader(definitions)) };
 }
 

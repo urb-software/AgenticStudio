@@ -10,7 +10,7 @@ import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__
 import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-store.js';
 import type { RunAgentData } from '../../../../domain/value-objects/run-agent.js';
 import { ClaimRunHandler } from '../handler.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 
 const [A, B, C] = [
   '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e',
@@ -21,7 +21,7 @@ const WORKER = '6f1c2a4e-9b7d-4c3a-8e21-0d5f6a7b8c9d';
 const OTHER_WORKER = '7a2d3b5f-0c8e-4d4b-9f32-1e6a7b8c9d0e';
 const T0 = new Date('2026-11-15T12:00:00.000Z');
 
-const kinds = new FakeProjectKinds();
+const kinds = new FakeProjectDirectory();
 
 describe('ClaimRunHandler', () => {
   let runs: InMemoryRunRepository;

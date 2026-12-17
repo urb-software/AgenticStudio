@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkpoint,
   COMMIT,
+  currentOf,
   file,
   listed,
   OK_AGENTS,
@@ -23,6 +24,22 @@ const SHIP = [phase('build', 'work', 'builder'), phase('check', 'review', 'revie
 describe('ReadWorkflowsHandler', () => {
   it('answers no Workflow and no commit when no definitions Repository is connected', async () => {
     const { handler, definitions } = handlerOf({ snapshot: null });
+
+    await expect(handler.execute()).resolves.toEqual({
+      commit: null,
+      repository: null,
+      truncated: false,
+      workflows: [],
+    });
+    expect(definitions.listTree).not.toHaveBeenCalled();
+  });
+
+  it('answers the same when the definitions Project exists but has no Repository', async () => {
+    const { handler, definitions } = handlerOf({});
+    definitions.current.mockResolvedValueOnce({
+      projectId: '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e',
+      repository: null,
+    });
 
     await expect(handler.execute()).resolves.toEqual({
       commit: null,
@@ -228,7 +245,7 @@ describe('ReadWorkflowsHandler', () => {
     await handler.execute();
     expect(definitions.listTree).toHaveBeenCalledTimes(1);
 
-    definitions.snapshot.mockResolvedValue({ state: 'ready', commit: 'b'.repeat(40) });
+    definitions.current.mockResolvedValue(currentOf({ state: 'ready', commit: 'b'.repeat(40) }));
     await handler.execute();
     expect(definitions.listTree).toHaveBeenCalledTimes(2);
   });

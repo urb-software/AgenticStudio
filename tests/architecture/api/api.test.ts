@@ -36,6 +36,8 @@ const ROW_SINGLE_EXECUTE_FAIL =
   'A handler has a second public method, or its one public method is not named `execute`' as const;
 const ROW_RESULT_CONTRACT_FAIL =
   "A handler result type is, aliases, extends or refers to a type (or a value, by `typeof`) from its own module's `contracts/`" as const;
+const ROW_CONTRACT_HANDLER_FAIL =
+  'Two contract methods of one module call the same handler' as const;
 const ROW_INPUT_FAIL =
   'A handler input refers to a class from `domain/`, directly or by extending it' as const;
 
@@ -1461,6 +1463,66 @@ describeGate('api', apiGate, 'apps/api', [
     fixture: 'handler-overloaded-execute',
     expected: [],
     qualityRow: 'A handler has one public method, `execute`',
+  },
+  {
+    fixture: 'contract-methods-call-own-handlers',
+    expected: [],
+    qualityRow: 'Each contract method of a module calls its own handler',
+  },
+  {
+    fixture: 'contract-methods-call-one-handler',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-adapters-call-one-handler',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-methods-through-helper-keep-own-handlers',
+    expected: [],
+    qualityRow: 'Each contract method of a module calls its own handler',
+  },
+  {
+    fixture: 'contract-pinned-two-modes',
+    expected: [],
+    qualityRow: 'Each contract method of a module calls its own handler',
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-alias',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-destructuring',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-private-helper',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-arrow-members',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-readonly-parameter',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-pinned-handler-gains-a-method',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-pinned-handler-gains-another-adapter',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
   },
   {
     fixture: 'reference-module',

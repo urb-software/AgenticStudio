@@ -10,6 +10,7 @@ import { PreviewOperationFailure } from '../../domain/value-objects/preview-oper
 import { PreviewPort } from '../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../domain/value-objects/preview-service.js';
 import { FakeControllerPresence } from '../ports/__tests__/fake-controller-presence.js';
+import { FakeProjectDirectory } from '../ports/__tests__/fake-project-directory.js';
 import type { FakePreviewSources } from '../ports/__tests__/fake-preview-sources.js';
 import type { PreviewOperationSettings } from '../ports/preview-operation-settings.js';
 import type { PreviewLimitsSettings } from '../ports/preview-limits-settings.js';
@@ -63,8 +64,11 @@ export function previewBuildRequests(
   const now = options.now ?? KIT_NOW;
   const kit = previewKit(operations, sources, now);
   kit.presence.seen = now;
+  const projects = new FakeProjectDirectory();
+  projects.names = sources.names;
   const requests = new PreviewBuildRequests(
     sources,
+    projects,
     settings,
     operations,
     options.limits ?? BUILD_LIMITS,

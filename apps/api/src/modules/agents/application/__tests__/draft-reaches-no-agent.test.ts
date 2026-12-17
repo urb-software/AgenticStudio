@@ -12,7 +12,8 @@ import { ReadAgentsHandler } from '../features/read-agents/handler.js';
 import { ReadSkillsHandler } from '../features/read-skills/handler.js';
 import { SkillsReader } from '../skills-reader.js';
 import { SaveAgentDraftFileHandler } from '../features/save-agent-draft-file/handler.js';
-import { BASE_COMMIT, FakeDefinitionsFiles } from './fake-definitions-files.js';
+import { BASE_COMMIT, FakeDefinitionsRepository } from './fake-definitions-repository.js';
+import { FakeProjectDirectory } from './fake-project-directory.js';
 
 const agentFile = (name: string, instructions: string) =>
   `---\nname: ${name}\ndescription: Does the ${name} work\nprovider: codex\n---\n${instructions}\n`;
@@ -24,7 +25,7 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 // after a Draft write.
 describe('a Draft reaches no agent', () => {
   function setup(more: Record<string, string> = {}) {
-    const definitions = new FakeDefinitionsFiles({
+    const definitions = new FakeDefinitionsRepository({
       'agents/reviewer/AGENT.md': agentFile('reviewer', 'Review the change.'),
       'agents/reviewer/notes.txt': 'notes\n',
       ...more,
@@ -34,9 +35,7 @@ describe('a Draft reaches no agent', () => {
     const base = new AgentDraftBaseReader(definitions);
     const list = new ReadAgentsHandler(
       new AgentsReader(definitions, new SkillsReader(definitions)),
-      {
-        forProject: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
-      },
+      new FakeProjectDirectory(),
     );
     return {
       repository,
@@ -119,7 +118,7 @@ describe('a Draft reaches no agent', () => {
   it('leaves the skills list, a skill detail, a resolution for a Run and the hand-over unchanged after a skill write', async () => {
     const skillFile = (name: string) =>
       `---\nname: ${name}\ndescription: Does the ${name} thing\n---\nSteps.\n`;
-    const definitions = new FakeDefinitionsFiles({
+    const definitions = new FakeDefinitionsRepository({
       'agents/reviewer/AGENT.md': agentFile('reviewer', 'Review the change.').replace(
         'provider: codex\n',
         'provider: codex\nskills:\n  - lint\n',
@@ -136,9 +135,7 @@ describe('a Draft reaches no agent', () => {
     const base = new AgentDraftBaseReader(definitions);
     const skills = new SkillsReader(definitions);
     const agents = new AgentsReader(definitions, skills);
-    const list = new ReadAgentsHandler(agents, {
-      forProject: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
-    });
+    const list = new ReadAgentsHandler(agents, new FakeProjectDirectory());
     const skillList = new ReadSkillsHandler(skills, agents);
     const resolutions = new ReadAgentsAgentResolutions(list);
     const folders = new ReadAgentFolderAgentFolders(new ReadAgentFolderHandler(definitions));
@@ -173,9 +170,7 @@ describe('a Draft reaches no agent', () => {
     // Readers built after the writes hold no memo of the first read.
     const freshSkills = new SkillsReader(definitions);
     const freshAgents = new AgentsReader(definitions, freshSkills);
-    const freshList = new ReadAgentsHandler(freshAgents, {
-      forProject: () => Promise.resolve({ status: 'found', kind: 'code', agent: null }),
-    });
+    const freshList = new ReadAgentsHandler(freshAgents, new FakeProjectDirectory());
     await expect(new ReadSkillsHandler(freshSkills, freshAgents).execute()).resolves.toEqual(
       before.skills,
     );

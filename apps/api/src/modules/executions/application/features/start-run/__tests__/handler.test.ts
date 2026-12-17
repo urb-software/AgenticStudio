@@ -7,7 +7,6 @@ import type {
 import type {
   ProjectDefaultAgent,
   RunStartPoint,
-  RunStartPoints,
 } from '../../../../../projects/contracts/index.js';
 import type {
   WorkflowPlan,
@@ -32,7 +31,8 @@ import { InMemoryProjectLookupRepository } from '../../../../domain/repositories
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import type { WorkerStatusData } from '../../../../domain/value-objects/worker-status-data.js';
 import type { WorkerStatusStore } from '../../../ports/worker-status-store.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { SEQUENTIAL_PLANS } from '../../../ports/__tests__/fake-workflow-plans.js';
 import { FIRST_ITEM_NOT_A_PHASE, StartRunHandler } from '../handler.js';
 
@@ -81,7 +81,7 @@ describe('StartRunHandler', () => {
   let startPoint: RunStartPoint;
   let statuses: InMemoryWorkerStatusStore;
   const clock = { now: () => NOW };
-  const kinds = new FakeProjectKinds();
+  const kinds = new FakeProjectDirectory();
   const known: Record<string, AgentResolution> = {};
   const resolved: string[] = [];
   const agents: AgentResolutions = {
@@ -102,9 +102,10 @@ describe('StartRunHandler', () => {
       Promise.resolve(workflows[name] ?? ({ status: 'unknown' } as const)),
   };
   let projectDefault: ProjectDefaultAgent;
-  const defaults = { forProject: () => Promise.resolve(projectDefault) };
+  kinds.defaultAgentFor = () => Promise.resolve(projectDefault);
 
-  const startPoints: RunStartPoints = { forProject: () => Promise.resolve(startPoint) };
+  const startPoints = new FakeProjectRepositories();
+  startPoints.startPointFor = () => Promise.resolve(startPoint);
   const startWith = (request: {
     agent?: string;
     workflow?: string;
@@ -121,7 +122,6 @@ describe('StartRunHandler', () => {
       LEASE,
       LIMITS,
       plans,
-      defaults,
       projectLookups,
     ).execute({
       projectId: PROJECT,

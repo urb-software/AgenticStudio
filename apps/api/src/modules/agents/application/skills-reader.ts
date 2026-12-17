@@ -14,9 +14,9 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_FILES,
+  DEFINITIONS_REPOSITORY,
   type DefinitionsFileRead,
-  type DefinitionsFiles,
+  type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
   type RepositoryState,
 } from '../../projects/contracts/index.js';
@@ -111,10 +111,12 @@ export class SkillsReader {
   private readonly memo = new Map<string, ReadOk>();
   private readonly outcomes = new Map<string, Map<string, Outcome>>();
 
-  constructor(@Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles) {}
+  constructor(
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+  ) {}
 
   async read(input: SkillsReadInput = {}): Promise<SkillsRead> {
-    const snapshot = await this.definitions.snapshot();
+    const snapshot = (await this.definitions.current())?.repository;
     if (!snapshot) return { commit: null, repository: null, truncated: false, skills: [] };
     const stateNote = snapshot.state === 'ready' ? null : STATE_NOTES[snapshot.state];
     const unread = (note: string): SkillsRead => ({
@@ -123,15 +125,15 @@ export class SkillsReader {
       truncated: false,
       skills: [],
     });
-    if (snapshot.commit === null) {
+    if (snapshot.headSha === null) {
       return unread(
         `${stateNote ?? UNAVAILABLE_NOTES.repository_not_ready} No skills are read from it yet.`,
       );
     }
-    const read = await this.readMemoised(snapshot.commit, input.name);
+    const read = await this.readMemoised(snapshot.headSha, input.name);
     if (read.status !== 'read') return unread(UNAVAILABLE_NOTES[read.status]);
     return {
-      commit: snapshot.commit,
+      commit: snapshot.headSha,
       repository: {
         state: snapshot.state,
         note: stateNote ? `${stateNote} These are the skills at the last fetched commit.` : null,

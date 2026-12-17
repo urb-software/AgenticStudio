@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  PROJECT_KINDS,
-  PROJECT_REPOSITORY_REMOTES,
-  type ProjectKinds,
-  type ProjectRepositoryRemotes,
+  PROJECT_DIRECTORY,
+  PROJECT_REPOSITORIES,
+  type ProjectDirectory,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import { ProjectLookup } from '../../../domain/entities/project-lookup.js';
 import {
@@ -55,8 +55,8 @@ const NO_ANSWER = 'The agent worker could not read the Issues. Try again.';
 @Injectable()
 export class ReadProjectIssuesHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
-    @Inject(PROJECT_REPOSITORY_REMOTES) private readonly remotes: ProjectRepositoryRemotes,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_REPOSITORIES) private readonly remotes: ProjectRepositories,
     @Inject(PROJECT_LOOKUP_REPOSITORY) private readonly lookups: ProjectLookupRepository,
     @Inject(WORKER_STATUS_STORE) private readonly statuses: WorkerStatusStore,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -97,7 +97,7 @@ export class ReadProjectIssuesHandler {
     const kind = await this.kinds.kindOf(projectId);
     if (kind === null) throw new RunProjectNotFoundError();
     if (kind === 'definitions') throw new ProjectIssuesNotAvailableError('definitions');
-    const remote = await this.remotes.forProject(projectId);
+    const remote = await this.remotes.remoteFor(projectId);
     if (remote.status === 'project_not_found') throw new RunProjectNotFoundError();
     if (remote.status === 'no_repository')
       throw new ProjectIssuesNotAvailableError('no_repository');

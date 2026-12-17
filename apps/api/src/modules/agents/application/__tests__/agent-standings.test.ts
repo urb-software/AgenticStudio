@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AgentsReader, MAX_LISTED_AGENTS } from '../agents-reader.js';
 import { SkillsReader } from '../skills-reader.js';
-import { BASE_COMMIT, FakeDefinitionsFiles } from './fake-definitions-files.js';
+import { BASE_COMMIT, FakeDefinitionsRepository } from './fake-definitions-repository.js';
 
 const agent = (name: string, provider = 'codex', extra = '') =>
   `---\nname: ${name}\ndescription: Does ${name}\nprovider: ${provider}\n${extra}---\nBody.\n`;
 
 function reader(files: Record<string, string>) {
-  const definitions = new FakeDefinitionsFiles(files);
+  const definitions = new FakeDefinitionsRepository(files);
   return { definitions, reader: new AgentsReader(definitions, new SkillsReader(definitions)) };
 }
 

@@ -8,14 +8,21 @@ import type { ReadDefinitionsBlobIdsHandler } from '../../../application/feature
 import type { ReadDefinitionsBlobsHandler } from '../../../application/features/read-definitions-blobs/handler.js';
 import type { ReadDefinitionsFilesHandler } from '../../../application/features/read-definitions-files/handler.js';
 import type { ReadIntegrationFileHandler } from '../../../application/features/read-integration-file/handler.js';
+import type { FetchForReviewHandler } from '../../../application/features/fetch-for-review/handler.js';
+import type { FetchRepositoryHandler } from '../../../application/features/fetch-repository/handler.js';
+import type { GetDefinitionsProjectIdHandler } from '../../../application/features/get-definitions-project-id/handler.js';
+import type { GetProjectKindHandler } from '../../../application/features/get-project-kind/handler.js';
+import type { GetReviewSupportHandler } from '../../../application/features/get-review-support/handler.js';
+import type { GetRunMergeMethodHandler } from '../../../application/features/get-run-merge-method/handler.js';
+import type { GetRunStartPointHandler } from '../../../application/features/get-run-start-point/handler.js';
+import type { MergeDiffHandler } from '../../../application/features/merge-diff/handler.js';
 import type { GetProjectDefaultAgentHandler } from '../../../application/features/get-project-default-agent/handler.js';
 import type { GetRepositoryRemoteHandler } from '../../../application/features/get-repository-remote/handler.js';
 import type { PublishDefinitionsHandler } from '../../../application/features/publish-definitions/handler.js';
-import { ProjectDefinitionsFiles } from '../definitions-files.js';
+import { ProjectDefinitionsRepository } from '../definitions-repository.js';
 import { ProjectDefinitionsPublish } from '../definitions-publish.js';
-import { ProjectProjectDefaultAgents } from '../project-default-agents.js';
-import { ProjectProjectRepositoryRemotes } from '../project-repository-remotes.js';
-import { ProjectRunPreviewSources } from '../run-preview-sources.js';
+import { ProjectProjectDirectory } from '../project-directory.js';
+import { ProjectProjectRepositories } from '../project-repositories.js';
 
 function handler<T>(answer: unknown): T {
   return { execute: vi.fn().mockResolvedValue(answer) } as unknown as T;
@@ -27,7 +34,7 @@ function definitionsFiles(answers: {
   blobs?: unknown;
   blobIds?: unknown;
 }) {
-  return new ProjectDefinitionsFiles(
+  return new ProjectDefinitionsRepository(
     handler<GetDefinitionsRepositoryStateHandler>(null),
     handler<ListDefinitionsTreeHandler>(answers.tree),
     handler<ReadDefinitionsFilesHandler>(answers.files),
@@ -36,16 +43,36 @@ function definitionsFiles(answers: {
   );
 }
 
-function previewSources(answers: { status?: unknown; read?: unknown; archive?: unknown }) {
-  return new ProjectRunPreviewSources(
+function projectRepositories(answers: {
+  status?: unknown;
+  read?: unknown;
+  archive?: unknown;
+  remote?: unknown;
+}) {
+  return new ProjectProjectRepositories(
+    handler<GetRunStartPointHandler>(null),
+    handler<GetRepositoryRemoteHandler>(answers.remote),
     handler<GetPreviewSourceStatusHandler>(answers.status),
     handler<ReadIntegrationFileHandler>(answers.read),
     handler<OpenPreviewArchiveHandler>(answers.archive),
+    handler<FetchRepositoryHandler>(null),
+    handler<GetReviewSupportHandler>(null),
+    handler<FetchForReviewHandler>(null),
+    handler<MergeDiffHandler>(null),
+  );
+}
+
+function projectDirectory(answers: { defaultAgent?: unknown }) {
+  return new ProjectProjectDirectory(
+    handler<GetProjectKindHandler>(null),
+    handler<GetDefinitionsProjectIdHandler>(null),
+    handler<GetProjectDefaultAgentHandler>(answers.defaultAgent),
+    handler<GetRunMergeMethodHandler>(null),
     handler<GetProjectNamesHandler>(new Map()),
   );
 }
 
-describe('the definitions files adapter maps each handler result', () => {
+describe('the definitions Repository adapter maps each handler result', () => {
   it('maps a listed tree entry by entry', async () => {
     const adapter = definitionsFiles({
       tree: {
@@ -103,31 +130,32 @@ describe('the definitions files adapter maps each handler result', () => {
   });
 });
 
-describe('the preview sources adapter maps each handler result', () => {
+describe('the Project repositories adapter maps each handler result', () => {
   it('maps the status, the integration file and a refused archive', async () => {
     const fetchedAt = new Date();
 
     await expect(
-      previewSources({ status: { status: 'ready', commit: 'c1', fetchedAt } }).status('p'),
+      projectRepositories({
+        status: { status: 'ready', commit: 'c1', fetchedAt },
+      }).previewSourceStatus('p'),
     ).resolves.toEqual({ status: 'ready', commit: 'c1', fetchedAt });
     await expect(
-      previewSources({ status: { status: 'no_repository' } }).status('p'),
+      projectRepositories({ status: { status: 'no_repository' } }).previewSourceStatus('p'),
     ).resolves.toEqual({ status: 'no_repository' });
     await expect(
-      previewSources({ read: { status: 'found', text: 'x', commit: 'c1' } }).readIntegrationFile(
-        'p',
-        'a',
-      ),
+      projectRepositories({
+        read: { status: 'found', text: 'x', commit: 'c1' },
+      }).readIntegrationFile('p', 'a'),
     ).resolves.toEqual({ status: 'found', text: 'x', commit: 'c1' });
     await expect(
-      previewSources({ archive: { status: 'too_large' } }).openArchive('p', 'c1', 1),
+      projectRepositories({ archive: { status: 'too_large' } }).openArchive('p', 'c1', 1),
     ).resolves.toEqual({ status: 'too_large' });
   });
 
   it('closes a ready archive through the handler result', async () => {
     const close = vi.fn().mockResolvedValue(undefined);
     const chunks = (async function* () {})();
-    const opened = await previewSources({
+    const opened = await projectRepositories({
       archive: { status: 'ready', sizeBytes: 3, chunks, close },
     }).openArchive('p', 'c1', 10);
 
@@ -178,16 +206,13 @@ describe('the publish adapter', () => {
   });
 });
 
-describe('the default agent adapter', () => {
+describe('the Project directory adapter', () => {
   it('maps a found Project with its agent and Workflow', async () => {
-    const execute = vi
-      .fn()
-      .mockResolvedValue({ status: 'found', kind: 'code', agent: 'a', workflow: 'w' });
-    const adapter = new ProjectProjectDefaultAgents({
-      execute,
-    } as unknown as GetProjectDefaultAgentHandler);
+    const adapter = projectDirectory({
+      defaultAgent: { status: 'found', kind: 'code', agent: 'a', workflow: 'w' },
+    });
 
-    await expect(adapter.forProject('p')).resolves.toEqual({
+    await expect(adapter.defaultAgentFor('p')).resolves.toEqual({
       status: 'found',
       kind: 'code',
       agent: 'a',
@@ -196,26 +221,18 @@ describe('the default agent adapter', () => {
   });
 
   it('maps an unknown Project', async () => {
-    const execute = vi.fn().mockResolvedValue({ status: 'project_not_found' });
-    const adapter = new ProjectProjectDefaultAgents({
-      execute,
-    } as unknown as GetProjectDefaultAgentHandler);
+    const adapter = projectDirectory({ defaultAgent: { status: 'project_not_found' } });
 
-    await expect(adapter.forProject('p')).resolves.toEqual({ status: 'project_not_found' });
+    await expect(adapter.defaultAgentFor('p')).resolves.toEqual({ status: 'project_not_found' });
   });
 });
 
-describe('the repository remote adapter', () => {
+describe('the repository remote of the Project repositories adapter', () => {
   it.each([
     [{ status: 'found', remoteUrl: 'ssh://h/r.git' }],
     [{ status: 'project_not_found' }],
     [{ status: 'no_repository' }],
   ])('maps %j', async (answer) => {
-    const execute = vi.fn().mockResolvedValue(answer);
-    const adapter = new ProjectProjectRepositoryRemotes({
-      execute,
-    } as unknown as GetRepositoryRemoteHandler);
-
-    await expect(adapter.forProject('p')).resolves.toEqual(answer);
+    await expect(projectRepositories({ remote: answer }).remoteFor('p')).resolves.toEqual(answer);
   });
 });

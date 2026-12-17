@@ -22,6 +22,9 @@
     "projects/application/repository-cleanup.ts": {
       "reason": "Steps 1 to 5 tried: it calls ports (Git, Deploy keys), so it cannot live in the domain (1); it is a sequence of several ports, not one infrastructure capability (2); the operator's Disconnect and the start-up resume differ in trigger and input, so they are not one use case (3); it cannot be a job or event, since the operator's Disconnect answers with the outcome (4); it is too long to repeat: three ordered steps, the record delete and the failure handling (5)."
     },
+    "projects/application/repository-disconnect-step-list.ts": {
+      "reason": "Steps 1 to 5 tried: it holds the steps other modules add at start-up, no rule of the Repository, so it is no behaviour of the entity (1); it calls no infrastructure capability (2); other modules register their steps in it and the cleanup of the operator's Disconnect and of the start-up resume both read it, and handlers never call each other, so no one use case holds it (3); the Disconnect answers with its outcome, so it is no job or event (4); a copy of the list in each of the two callers would lose the steps added to the other (5). It maps no call to a handler, so it is not a driving adapter in entry-points/contracts/."
+    },
     "projects/application/project-view.ts": {
       "reason": "Steps 1 to 5 tried: a result shape is no behaviour of the entity (1); no infrastructure capability is involved (2); create, list and get-project all show the Project, and handlers never call each other, so no one use case holds it (3); it is no job or event (4); copying its fields into each of those features would drift, since a new field must be added to every copy (5). It is a type with a pure mapping from the entity: no rule, no repository or port call."
     },

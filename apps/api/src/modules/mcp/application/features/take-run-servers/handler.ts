@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PROJECT_KINDS, type ProjectKinds } from '../../../../projects/contracts/index.js';
+import { PROJECT_DIRECTORY, type ProjectDirectory } from '../../../../projects/contracts/index.js';
 import { ProjectNotFoundError } from '../../../domain/errors/mcp-server-errors.js';
 import {
   MCP_SERVER_REPOSITORY,
@@ -32,7 +32,7 @@ export type TakeRunServersResult = RunServer[];
 @Injectable()
 export class TakeRunServersHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly projects: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly projects: ProjectDirectory,
     @Inject(PROJECT_MCP_SERVERS_REPOSITORY)
     private readonly bindings: ProjectMcpServersRepository,
     @Inject(MCP_SERVER_REPOSITORY) private readonly servers: McpServerRepository,

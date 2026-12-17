@@ -3,34 +3,28 @@ import { APP_CONFIG, type AppConfig } from '../../platform/config/config.js';
 import { DatabaseModule } from '../../platform/database/database.module.js';
 import { SecretsModule } from '../../platform/secrets/secrets.module.js';
 import {
-  DEFINITIONS_FILES,
   DEFINITIONS_PUBLISH,
-  DEFINITIONS_REPOSITORIES,
-  PROJECT_KINDS,
-  PROJECT_REPOSITORY_REMOTES,
-  RUN_BRANCH_REVIEWS,
-  RUN_ENVIRONMENT_FILES,
-  RUN_INTEGRATION_FETCHES,
-  PROJECT_DEFAULT_AGENTS,
-  RUN_MERGE_METHODS,
+  DEFINITIONS_REPOSITORY,
+  ENVIRONMENT_FILES,
+  PROJECT_DIRECTORY,
+  PROJECT_REPOSITORIES,
   REPOSITORY_DISCONNECT_STEPS,
-  RUN_PREVIEW_SOURCES,
-  RUN_START_POINTS,
 } from './contracts/index.js';
 import { GetDefinitionsRepositoryStateHandler } from './application/features/get-definitions-repository-state/handler.js';
 import { ListDefinitionsTreeHandler } from './application/features/list-definitions-tree/handler.js';
 import { ReadDefinitionsBlobIdsHandler } from './application/features/read-definitions-blob-ids/handler.js';
 import { ReadDefinitionsBlobsHandler } from './application/features/read-definitions-blobs/handler.js';
 import { ReadDefinitionsFilesHandler } from './application/features/read-definitions-files/handler.js';
-import { ProjectDefinitionsFiles } from './entry-points/contracts/definitions-files.js';
+import { ProjectDefinitionsRepository } from './entry-points/contracts/definitions-repository.js';
 import { ProjectDefinitionsPublish } from './entry-points/contracts/definitions-publish.js';
-import { ProjectDefinitionsRepositories } from './entry-points/contracts/definitions-repositories.js';
+import { ProjectEnvironmentFiles } from './entry-points/contracts/environment-files.js';
 import { PublishDefinitionsHandler } from './application/features/publish-definitions/handler.js';
 import { GetDefinitionsProjectIdHandler } from './application/features/get-definitions-project-id/handler.js';
 import { GetProjectKindHandler } from './application/features/get-project-kind/handler.js';
-import { ProjectProjectKinds } from './entry-points/contracts/project-kinds.js';
+import { ProjectProjectDirectory } from './entry-points/contracts/project-directory.js';
+import { ProjectProjectRepositories } from './entry-points/contracts/project-repositories.js';
 import { GetProjectNamesHandler } from './application/features/get-project-names/handler.js';
-import { ProjectRepositoryDisconnectSteps } from './entry-points/contracts/repository-disconnect-steps.js';
+import { RepositoryDisconnectStepList } from './application/repository-disconnect-step-list.js';
 import {
   REPOSITORY_DISCONNECTS_SETTINGS,
   RepositoryDisconnectsScheduler,
@@ -39,8 +33,6 @@ import {
 import { GetPreviewSourceStatusHandler } from './application/features/get-preview-source-status/handler.js';
 import { OpenPreviewArchiveHandler } from './application/features/open-preview-archive/handler.js';
 import { ReadIntegrationFileHandler } from './application/features/read-integration-file/handler.js';
-import { ProjectRunPreviewSources } from './entry-points/contracts/run-preview-sources.js';
-import { ProjectRunIntegrationFetches } from './entry-points/contracts/run-integration-fetches.js';
 import { ENVIRONMENT_FILE_REPOSITORY } from './domain/repositories/environment-file-repository.js';
 import {
   PROJECT_REPOSITORY,
@@ -79,16 +71,10 @@ import { SetEnvironmentFileHandler } from './application/features/set-environmen
 import { SetDefaultAgentEndpoint } from './entry-points/http/operator/set-default-agent/endpoint.js';
 import { SetDefaultAgentHandler } from './application/features/set-default-agent/handler.js';
 import { GetProjectDefaultAgentHandler } from './application/features/get-project-default-agent/handler.js';
-import { ProjectProjectDefaultAgents } from './entry-points/contracts/project-default-agents.js';
 import { SetMergeMethodEndpoint } from './entry-points/http/operator/set-merge-method/endpoint.js';
 import { SetMergeMethodHandler } from './application/features/set-merge-method/handler.js';
 import { GetRunMergeMethodHandler } from './application/features/get-run-merge-method/handler.js';
 import { SweepOrphanedEnvironmentFilesHandler } from './application/features/sweep-orphaned-environment-files/handler.js';
-import { ProjectRunEnvironmentFiles } from './entry-points/contracts/run-environment-files.js';
-import { ProjectRunMergeMethods } from './entry-points/contracts/run-merge-methods.js';
-import { ProjectRunBranchReviews } from './entry-points/contracts/run-branch-reviews.js';
-import { ProjectRunStartPoints } from './entry-points/contracts/run-start-points.js';
-import { ProjectProjectRepositoryRemotes } from './entry-points/contracts/project-repository-remotes.js';
 import { GetRepositoryRemoteHandler } from './application/features/get-repository-remote/handler.js';
 import { FetchForReviewHandler } from './application/features/fetch-for-review/handler.js';
 import { MergeDiffHandler } from './application/features/merge-diff/handler.js';
@@ -158,7 +144,7 @@ const DISCONNECT_RETRY_MS = 30_000;
 /**
  * `projects` business module: projects, their Repository (Git adapter, background jobs),
  * Environment file and merge method. Other modules reach it through the symbols that its
- * `contracts/` exports, such as `PROJECT_KINDS` and `RUN_START_POINTS`.
+ * `contracts/` exports, such as `PROJECT_DIRECTORY` and `PROJECT_REPOSITORIES`.
  */
 @Module({})
 export class ProjectsModule {
@@ -263,7 +249,7 @@ export class ProjectsModule {
         GetRepositoryHandler,
         ConnectRepositoryHandler,
         FetchRepositoryHandler,
-        { provide: REPOSITORY_DISCONNECT_STEPS, useClass: ProjectRepositoryDisconnectSteps },
+        { provide: REPOSITORY_DISCONNECT_STEPS, useClass: RepositoryDisconnectStepList },
         RepositoryCleanup,
         DisconnectRepositoryHandler,
         ResumeDisconnectsHandler,
@@ -277,26 +263,20 @@ export class ProjectsModule {
         RepositoryDisconnectsScheduler,
         VerifyRepositoryHandler,
         GetRunStartPointHandler,
-        { provide: RUN_START_POINTS, useClass: ProjectRunStartPoints },
         GetRepositoryRemoteHandler,
-        { provide: PROJECT_REPOSITORY_REMOTES, useClass: ProjectProjectRepositoryRemotes },
         GetEnvironmentFileHandler,
         SetEnvironmentFileHandler,
         RemoveEnvironmentFileHandler,
         SweepOrphanedEnvironmentFilesHandler,
         GetRunEnvironmentFileHandler,
-        { provide: RUN_ENVIRONMENT_FILES, useClass: ProjectRunEnvironmentFiles },
+        { provide: ENVIRONMENT_FILES, useClass: ProjectEnvironmentFiles },
         FetchForReviewHandler,
         MergeDiffHandler,
         GetReviewSupportHandler,
-        { provide: RUN_BRANCH_REVIEWS, useClass: ProjectRunBranchReviews },
-        { provide: RUN_INTEGRATION_FETCHES, useClass: ProjectRunIntegrationFetches },
         SetMergeMethodHandler,
         GetRunMergeMethodHandler,
-        { provide: RUN_MERGE_METHODS, useClass: ProjectRunMergeMethods },
         SetDefaultAgentHandler,
         GetProjectDefaultAgentHandler,
-        { provide: PROJECT_DEFAULT_AGENTS, useClass: ProjectProjectDefaultAgents },
         GetPreviewSourceStatusHandler,
         ReadIntegrationFileHandler,
         OpenPreviewArchiveHandler,
@@ -304,30 +284,22 @@ export class ProjectsModule {
         GetProjectKindHandler,
         GetDefinitionsProjectIdHandler,
         GetDefinitionsRepositoryStateHandler,
-        { provide: DEFINITIONS_REPOSITORIES, useClass: ProjectDefinitionsRepositories },
+        { provide: DEFINITIONS_REPOSITORY, useClass: ProjectDefinitionsRepository },
         ListDefinitionsTreeHandler,
         ReadDefinitionsFilesHandler,
         ReadDefinitionsBlobsHandler,
         ReadDefinitionsBlobIdsHandler,
-        { provide: DEFINITIONS_FILES, useClass: ProjectDefinitionsFiles },
         PublishDefinitionsHandler,
         { provide: DEFINITIONS_PUBLISH, useClass: ProjectDefinitionsPublish },
-        { provide: PROJECT_KINDS, useClass: ProjectProjectKinds },
-        { provide: RUN_PREVIEW_SOURCES, useClass: ProjectRunPreviewSources },
+        { provide: PROJECT_DIRECTORY, useClass: ProjectProjectDirectory },
+        { provide: PROJECT_REPOSITORIES, useClass: ProjectProjectRepositories },
       ],
       exports: [
-        PROJECT_KINDS,
-        DEFINITIONS_REPOSITORIES,
-        DEFINITIONS_FILES,
+        PROJECT_DIRECTORY,
+        PROJECT_REPOSITORIES,
+        DEFINITIONS_REPOSITORY,
         DEFINITIONS_PUBLISH,
-        RUN_START_POINTS,
-        PROJECT_REPOSITORY_REMOTES,
-        RUN_ENVIRONMENT_FILES,
-        RUN_BRANCH_REVIEWS,
-        RUN_INTEGRATION_FETCHES,
-        RUN_MERGE_METHODS,
-        PROJECT_DEFAULT_AGENTS,
-        RUN_PREVIEW_SOURCES,
+        ENVIRONMENT_FILES,
         REPOSITORY_DISCONNECT_STEPS,
       ],
     };

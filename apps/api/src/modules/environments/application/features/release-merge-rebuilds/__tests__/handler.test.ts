@@ -220,8 +220,8 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   describe('an unexpected error on one row', () => {
     const failFor = (projectId: string) => {
-      const status = sources.status.getMockImplementation()!;
-      sources.status.mockImplementation((id) =>
+      const status = sources.previewSourceStatus.getMockImplementation()!;
+      sources.previewSourceStatus.mockImplementation((id) =>
         id === projectId ? Promise.reject(new Error('git is down')) : status(id),
       );
     };

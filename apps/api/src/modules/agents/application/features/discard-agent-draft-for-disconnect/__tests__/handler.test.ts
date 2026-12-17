@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ProjectKind, ProjectKinds } from '../../../../../projects/contracts/index.js';
 import { DraftChangedConcurrentlyError } from '../../../../domain/errors/agent-draft-errors.js';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
-import { BASE_COMMIT } from '../../../__tests__/fake-definitions-files.js';
+import { BASE_COMMIT } from '../../../__tests__/fake-definitions-repository.js';
+import { FakeProjectDirectory } from '../../../__tests__/fake-project-directory.js';
 import { DiscardAgentDraftForDisconnectHandler } from '../handler.js';
 
 const DEFINITIONS = '4a3c9d2f-5e6b-4c7d-8e8f-9a0b1c2d3e4f';
@@ -14,13 +14,7 @@ describe('DiscardAgentDraftForDisconnectHandler', () => {
 
   beforeEach(async () => {
     repository = new InMemoryAgentDraftRepository();
-    const kinds: ProjectKinds = {
-      kindOf: (id) =>
-        Promise.resolve<ProjectKind | null>(
-          id === DEFINITIONS ? 'definitions' : id === CODE ? 'code' : null,
-        ),
-      definitionsProjectId: () => Promise.resolve(DEFINITIONS),
-    };
+    const kinds = FakeProjectDirectory.of({ [DEFINITIONS]: 'definitions', [CODE]: 'code' });
     handler = new DiscardAgentDraftForDisconnectHandler(kinds, repository);
     const draft = await repository.find();
     draft.put({

@@ -12,11 +12,9 @@ import { InMemoryMergeApprovalRepository } from '../../../../domain/repositories
 import { InMemoryRunMergeReviewRepository } from '../../../../domain/repositories/__tests__/in-memory-run-merge-review-repository.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { LogRedaction } from '../../../../domain/value-objects/log-redaction.js';
-import type {
-  IntegrationFetchResult,
-  RunIntegrationFetches,
-  RunMergeMethods,
-} from '../../../../../projects/contracts/index.js';
+import type { IntegrationFetchResult } from '../../../../../projects/contracts/index.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import type { MergeMethod } from '../../../../domain/value-objects/merge-method.js';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
 import { InMemoryMergeHost, MERGED_COMMIT } from '../../../ports/__tests__/in-memory-merge-host.js';
@@ -61,19 +59,17 @@ describe('MergeRunHandler', () => {
   let previews: FakeMergedRunPreviews;
   let handler: MergeRunHandler;
 
-  const fetches: RunIntegrationFetches = {
-    fetchIntegrationBranch: (projectId): Promise<IntegrationFetchResult> => {
-      fetched.push(projectId);
-      if (fetchAnswer === 'throws') return Promise.reject(new Error('queue down'));
-      return Promise.resolve({ status: fetchAnswer });
-    },
+  const fetches = new FakeProjectRepositories();
+  fetches.fetchIntegrationBranch = (projectId): Promise<IntegrationFetchResult> => {
+    fetched.push(projectId);
+    if (fetchAnswer === 'throws') return Promise.reject(new Error('queue down'));
+    return Promise.resolve({ status: fetchAnswer });
   };
 
-  const mergeMethods: RunMergeMethods = {
-    mergeMethodFor: (projectId) => {
-      methodReads.push(projectId);
-      return Promise.resolve(mergeMethod);
-    },
+  const mergeMethods = new FakeProjectDirectory();
+  mergeMethods.mergeMethodFor = (projectId) => {
+    methodReads.push(projectId);
+    return Promise.resolve(mergeMethod);
   };
 
   beforeEach(async () => {

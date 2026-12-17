@@ -1,16 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryAgentDraftRepository } from '../../../../domain/repositories/__tests__/in-memory-agent-draft-repository.js';
-import { BASE_COMMIT, FakeDefinitionsFiles } from '../../../__tests__/fake-definitions-files.js';
+import {
+  BASE_COMMIT,
+  FakeDefinitionsRepository,
+} from '../../../__tests__/fake-definitions-repository.js';
 import { AgentDraftReader } from '../../../agent-draft-reader.js';
 import { DiscardAgentDraftHandler } from '../handler.js';
 
 describe('DiscardAgentDraftHandler', () => {
-  let definitions: FakeDefinitionsFiles;
+  let definitions: FakeDefinitionsRepository;
   let repository: InMemoryAgentDraftRepository;
   let handler: DiscardAgentDraftHandler;
 
   beforeEach(() => {
-    definitions = new FakeDefinitionsFiles({ 'README.md': 'top\n' });
+    definitions = new FakeDefinitionsRepository({ 'README.md': 'top\n' });
     repository = new InMemoryAgentDraftRepository();
     handler = new DiscardAgentDraftHandler(
       repository,

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PROJECT_KINDS, type ProjectKinds } from '../../../../projects/contracts/index.js';
+import { PROJECT_DIRECTORY, type ProjectDirectory } from '../../../../projects/contracts/index.js';
 import { LookupHandOutRule } from '../../../domain/value-objects/lookup-hand-out-rule.js';
 import type { ClaimedLookup } from '../../../domain/repositories/run-lookup-repository.js';
 import {
@@ -31,7 +31,7 @@ export interface ClaimLookupsResult {
 @Injectable()
 export class ClaimLookupsHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
     @Inject(RUN_LOOKUP_REPOSITORY) private readonly lookups: RunLookupRepository,
     @Inject(PROJECT_LOOKUP_REPOSITORY) private readonly projectLookups: ProjectLookupRepository,
     @Inject(CLOCK) private readonly clock: Clock,

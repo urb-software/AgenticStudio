@@ -4,7 +4,7 @@ import { deliveredRun, T0 } from '../../../../domain/repositories/__tests__/deli
 import { InMemoryRunMergeReviewRepository } from '../../../../domain/repositories/__tests__/in-memory-run-merge-review-repository.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
 import { REDACTED } from '../../../../domain/value-objects/log-redaction.js';
-import { FakeRunBranchReviews } from '../../../__tests__/fake-run-branch-reviews.js';
+import { FakeProjectRepositories } from '../../../__tests__/fake-project-repositories.js';
 import { PrepareMergeReviewHandler } from '../handler.js';
 
 const LIMITS = {
@@ -19,7 +19,7 @@ const DONE = new Date(T0.getTime() + 120_000);
 describe('PrepareMergeReviewHandler', () => {
   let runs: InMemoryRunRepository;
   let reviews: InMemoryRunMergeReviewRepository;
-  let branchReviews: FakeRunBranchReviews;
+  let branchReviews: FakeProjectRepositories;
   let known: string[];
   let handler: PrepareMergeReviewHandler;
   let runId: string;
@@ -30,7 +30,7 @@ describe('PrepareMergeReviewHandler', () => {
   beforeEach(async () => {
     runs = new InMemoryRunRepository();
     reviews = new InMemoryRunMergeReviewRepository();
-    branchReviews = new FakeRunBranchReviews();
+    branchReviews = new FakeProjectRepositories();
     known = [];
     handler = new PrepareMergeReviewHandler(
       runs,

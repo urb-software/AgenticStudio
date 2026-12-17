@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  PROJECT_KINDS,
-  type ProjectKinds,
-  RUN_PREVIEW_SOURCES,
-  type RunPreviewSources,
+  PROJECT_DIRECTORY,
+  type ProjectDirectory,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import {
   DefinitionsProjectError,
@@ -30,8 +30,8 @@ export interface RemovePreviewSettingsInput {
 @Injectable()
 export class RemovePreviewSettingsHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
-    @Inject(RUN_PREVIEW_SOURCES) private readonly sources: RunPreviewSources,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
   ) {}
@@ -39,7 +39,7 @@ export class RemovePreviewSettingsHandler {
   async execute(input: RemovePreviewSettingsInput): Promise<void> {
     const { projectId } = input;
     if ((await this.kinds.kindOf(projectId)) === 'definitions') throw new DefinitionsProjectError();
-    if ((await this.sources.status(projectId)).status === 'project_not_found') {
+    if ((await this.sources.previewSourceStatus(projectId)).status === 'project_not_found') {
       throw new ProjectNotFoundError();
     }
     const settings = await this.settings.find(projectId);

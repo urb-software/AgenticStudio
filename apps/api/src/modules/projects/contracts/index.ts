@@ -1,11 +1,38 @@
 import type { EnvironmentFile, MergeMethod } from '@agentic-studio/contracts';
 
-export const PROJECT_KINDS = Symbol('PROJECT_KINDS');
+export const PROJECT_DIRECTORY = Symbol('PROJECT_DIRECTORY');
 
 /**
  * `code` for an ordinary Project; `definitions` for the Repository that holds agent definitions.
  */
 export type ProjectKind = 'code' | 'definitions';
+
+/** The agent or Workflow a Project names as its default, by name only; `project_not_found` for an unknown id. */
+export type ProjectDefaultAgent =
+  | { status: 'found'; kind: ProjectKind; agent: string | null; workflow?: string | null }
+  | { status: 'project_not_found' };
+
+/**
+ * What `projects` knows of a Project by its id: its kind, the definitions Project, the agent or
+ * Workflow it names as default and the way its Runs are merged. An id that is not a UUID names no
+ * Project.
+ */
+export interface ProjectDirectory {
+  /** The kind of the project with this id, or `null` when none has it (also for a non-UUID). */
+  kindOf(projectId: string): Promise<ProjectKind | null>;
+
+  /** The id of the definitions Project, or `null` when none exists. */
+  definitionsProjectId(): Promise<string | null>;
+
+  /** The Project's stored default agent as named, whether or not that agent is usable. */
+  defaultAgentFor(projectId: string): Promise<ProjectDefaultAgent>;
+
+  /** The Project's current merge method, which `executions` reads when an operator approves a merge. Throws when the project does not exist. */
+  mergeMethodFor(projectId: string): Promise<MergeMethod>;
+
+  /** The names of the projects with these ids; an unknown id has no entry. */
+  projectNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+}
 
 /** The states of a Repository connection, as `projects` reports them. */
 export const REPOSITORY_STATES = [
@@ -19,35 +46,7 @@ export const REPOSITORY_STATES = [
 ] as const;
 export type RepositoryState = (typeof REPOSITORY_STATES)[number];
 
-export interface ProjectKinds {
-  /** The kind of the project with this id, or `null` when none has it (also for a non-UUID). */
-  kindOf(projectId: string): Promise<ProjectKind | null>;
-
-  /** The id of the definitions Project, or `null` when none exists. */
-  definitionsProjectId(): Promise<string | null>;
-}
-
-export const DEFINITIONS_REPOSITORIES = Symbol('DEFINITIONS_REPOSITORIES');
-
-/** The definitions Repository as `agents` reads it: no secret reference and no host key. */
-export interface DefinitionsRepositoryState {
-  projectId: string;
-  /** `null` while the Project has no Repository connected yet. */
-  repository: {
-    state: RepositoryState;
-    integrationBranch: string;
-    /** The Integration branch's commit the Clone holds; `null` without a usable Clone. */
-    headSha: string | null;
-    lastFetchedAt: Date | null;
-  } | null;
-}
-
-export interface DefinitionsRepositories {
-  /** The definitions Project and its Repository, or `null` when none is connected. */
-  current(): Promise<DefinitionsRepositoryState | null>;
-}
-
-export const RUN_START_POINTS = Symbol('RUN_START_POINTS');
+export const PROJECT_REPOSITORIES = Symbol('PROJECT_REPOSITORIES');
 
 /**
  * Where a Run of a project would start: the integration branch's current commit when the
@@ -59,48 +58,11 @@ export type RunStartPoint =
   | { status: 'no_repository' }
   | { status: 'repository_not_ready' };
 
-export interface RunStartPoints {
-  /** The start point of a Run of this project; an id that is not a UUID names no project. */
-  forProject(projectId: string): Promise<RunStartPoint>;
-}
-
-export const PROJECT_REPOSITORY_REMOTES = Symbol('PROJECT_REPOSITORY_REMOTES');
-
 /** The remote URL of a Project's Repository (never a credential), or why there is none. */
 export type ProjectRepositoryRemote =
   | { status: 'found'; remoteUrl: string }
   | { status: 'project_not_found' }
   | { status: 'no_repository' };
-
-export interface ProjectRepositoryRemotes {
-  /** Whatever state the Repository is in; an id that is not a UUID names no project. */
-  forProject(projectId: string): Promise<ProjectRepositoryRemote>;
-}
-
-export const PROJECT_DEFAULT_AGENTS = Symbol('PROJECT_DEFAULT_AGENTS');
-
-/** The agent or Workflow a Project names as its default, by name only; `project_not_found` for an unknown id. */
-export type ProjectDefaultAgent =
-  | { status: 'found'; kind: ProjectKind; agent: string | null; workflow?: string | null }
-  | { status: 'project_not_found' };
-
-export interface ProjectDefaultAgents {
-  /** The Project's stored default agent as named, whether or not that agent is usable. */
-  forProject(projectId: string): Promise<ProjectDefaultAgent>;
-}
-
-export const RUN_ENVIRONMENT_FILES = Symbol('RUN_ENVIRONMENT_FILES');
-
-/**
- * A project's Environment file for the agent worker that claims a Run: path and content (a
- * secret), never for an operator response or a log. The shape is the worker protocol's.
- */
-export interface RunEnvironmentFiles {
-  /** The project's current Environment file, or `null` when none is set. */
-  forProject(projectId: string): Promise<EnvironmentFile | null>;
-}
-
-export const RUN_BRANCH_REVIEWS = Symbol('RUN_BRANCH_REVIEWS');
 
 /**
  * Why a review could not fetch: `repository_not_ready` (no Repository, or not `ready`),
@@ -136,55 +98,10 @@ export type MergeDiffResult =
   | { status: 'repository_not_ready' | 'unsupported_platform' | 'failed'; detail?: string };
 
 /**
- * What the Integration branch would gain from a Run's branch, computed on Studio's side from
- * the Project's Clone with the Project's own credentials (a Deploy key, or none for HTTPS).
- */
-export interface RunBranchReviews {
-  /** Whether reviews can run on this host (Linux only). */
-  supported(): boolean;
-
-  /**
-   * Fetches the Integration branch and the Run's own `agent/…-r<run id>` branch in one fetch.
-   * The Run branch is never checked out. A `runBranch` that is not the Run's own is `failed`.
-   */
-  fetchForReview(
-    projectId: string,
-    runId: string,
-    runBranch: string,
-  ): Promise<RunBranchFetchResult>;
-
-  /** The merge result's changes against `integrationCommit`, under `limits`; ends the Run's review refs. */
-  mergeDiff(
-    projectId: string,
-    runId: string,
-    runCommit: string,
-    integrationCommit: string,
-    limits: MergeDiffLimits,
-  ): Promise<MergeDiffResult>;
-}
-
-export const RUN_INTEGRATION_FETCHES = Symbol('RUN_INTEGRATION_FETCHES');
-
-/**
  * `started`: the Repository fetches the Integration branch into the Clone (its record, not this
  * answer, tells how that ended). `not_started`: no fetch could be scheduled.
  */
 export type IntegrationFetchResult = { status: 'started' } | { status: 'not_started' };
-
-export interface RunIntegrationFetches {
-  /** Never throws for a project that cannot fetch (unknown, no Repository, busy, not Linux). */
-  fetchIntegrationBranch(projectId: string): Promise<IntegrationFetchResult>;
-}
-
-export const RUN_MERGE_METHODS = Symbol('RUN_MERGE_METHODS');
-
-/** How a Project's Runs are merged: the setting `executions` reads when an operator approves a merge. */
-export interface RunMergeMethods {
-  /** The Project's current merge method. Throws when the project does not exist. */
-  mergeMethodFor(projectId: string): Promise<MergeMethod>;
-}
-
-export const RUN_PREVIEW_SOURCES = Symbol('RUN_PREVIEW_SOURCES');
 
 /** Longest file `readIntegrationFile` returns, in bytes: the Compose validation's own limit. */
 export const INTEGRATION_FILE_MAX_BYTES = 256 * 1024;
@@ -238,9 +155,23 @@ export type PreviewArchiveResult =
         'commit_missing' | 'too_large' | 'repository_not_ready' | 'unsupported_platform' | 'failed';
     };
 
-/** What `environments` reads of a Project's Repository to set up a Preview. */
-export interface RunPreviewSources {
-  status(projectId: string): Promise<PreviewSourceStatus>;
+/**
+ * A Project's Repository and its Clone as other modules read them: where a Run starts, the remote,
+ * whether a Preview can be read, the files and archive of the Integration branch, its fetch and
+ * the review of a Run's branch. No method answers with a credential or a host key.
+ */
+export interface ProjectRepositories {
+  /**
+   * The start point of a Run of this project; only a `ready` Repository with a commit qualifies.
+   * An id that is not a UUID names no project.
+   */
+  startPointFor(projectId: string): Promise<RunStartPoint>;
+
+  /** The remote in whatever state the Repository is in; an id that is not a UUID names no project. */
+  remoteFor(projectId: string): Promise<ProjectRepositoryRemote>;
+
+  /** Whether the Repository can be read for a Preview, with the platform check. */
+  previewSourceStatus(projectId: string): Promise<PreviewSourceStatus>;
 
   /**
    * One file of the Integration branch at the commit the Clone holds, read from Git's object
@@ -255,8 +186,41 @@ export interface RunPreviewSources {
    */
   openArchive(projectId: string, commit: string, maxBytes: number): Promise<PreviewArchiveResult>;
 
-  /** The names of the projects with these ids; an unknown id has no entry. */
-  projectNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** Never throws for a project that cannot fetch (unknown, no Repository, busy, not Linux). */
+  fetchIntegrationBranch(projectId: string): Promise<IntegrationFetchResult>;
+
+  /** Whether reviews can run on this host (Linux only). */
+  reviewSupported(): boolean;
+
+  /**
+   * Fetches the Integration branch and the Run's own `agent/…-r<run id>` branch in one fetch.
+   * The Run branch is never checked out. A `runBranch` that is not the Run's own is `failed`.
+   */
+  fetchForReview(
+    projectId: string,
+    runId: string,
+    runBranch: string,
+  ): Promise<RunBranchFetchResult>;
+
+  /** The merge result's changes against `integrationCommit`, under `limits`; ends the Run's review refs. */
+  mergeDiff(
+    projectId: string,
+    runId: string,
+    runCommit: string,
+    integrationCommit: string,
+    limits: MergeDiffLimits,
+  ): Promise<MergeDiffResult>;
+}
+
+export const ENVIRONMENT_FILES = Symbol('ENVIRONMENT_FILES');
+
+/**
+ * A project's Environment file for the agent worker that claims a Run: path and content (a
+ * secret), never for an operator response or a log. The shape is the worker protocol's.
+ */
+export interface EnvironmentFiles {
+  /** The project's current Environment file, or `null` when none is set. */
+  forProject(projectId: string): Promise<EnvironmentFile | null>;
 }
 
 export const REPOSITORY_DISCONNECT_STEPS = Symbol('REPOSITORY_DISCONNECT_STEPS');
@@ -277,13 +241,19 @@ export interface RepositoryDisconnectSteps {
   list(): readonly RepositoryDisconnectStep[];
 }
 
-export const DEFINITIONS_FILES = Symbol('DEFINITIONS_FILES');
+export const DEFINITIONS_REPOSITORY = Symbol('DEFINITIONS_REPOSITORY');
 
-/** The definitions Repository as `agents` reads files from it: its state and the commit it holds. */
-export interface DefinitionsSnapshot {
-  state: RepositoryState;
-  /** The Integration branch's commit the Clone holds; `null` without a usable Clone. */
-  commit: string | null;
+/** The definitions Repository as `agents` reads it: no secret reference and no host key. */
+export interface DefinitionsRepositoryState {
+  projectId: string;
+  /** `null` while the Project has no Repository connected yet. */
+  repository: {
+    state: RepositoryState;
+    integrationBranch: string;
+    /** The Integration branch's commit the Clone holds; `null` without a usable Clone. */
+    headSha: string | null;
+    lastFetchedAt: Date | null;
+  } | null;
 }
 
 /**
@@ -345,12 +315,13 @@ export type DefinitionsBlobsResult =
   { status: 'read'; files: DefinitionsBlobRead[] } | { status: DefinitionsUnavailable };
 
 /**
- * Reads the definitions Repository's Clone at a commit, from Git's object store only: no checkout
- * and no working-tree change. The caller judges what it reads.
+ * The definitions Repository as `agents` reads it, from Git's object store only: no checkout and
+ * no working-tree change. The caller judges what it reads. It is not named `…Repository`: the
+ * gate keeps that suffix for the aggregate repository contracts.
  */
-export interface DefinitionsFiles {
-  /** The definitions Project's Repository state and last fetched commit, or `null` when none is connected. */
-  snapshot(): Promise<DefinitionsSnapshot | null>;
+export interface DefinitionsRepositoryReads {
+  /** The definitions Project and its Repository, or `null` when none is connected. */
+  current(): Promise<DefinitionsRepositoryState | null>;
 
   /**
    * Everything tracked under `agents/` at `commit`, under `skills/` or `workflows/` with `directory`, or with

@@ -18,14 +18,14 @@ import {
 } from '../../../ports/__tests__/fake-preview-sources.js';
 import { previewKit } from '../../../__tests__/preview-test-kit.js';
 import { SavePreviewSettingsHandler } from '../handler.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 const INPUT = { projectId: PROJECT, composeFile: 'compose.yaml', service: 'web', port: 80 };
 
 describe('SavePreviewSettingsHandler', () => {
   let sources: FakePreviewSources;
-  const kinds = new FakeProjectKinds();
+  const kinds = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let domain: { domain: string | null };
   let handler: SavePreviewSettingsHandler;
@@ -223,7 +223,7 @@ describe('SavePreviewSettingsHandler', () => {
     kinds.kind = 'definitions';
 
     await expect(handler.execute(INPUT)).rejects.toBeInstanceOf(DefinitionsProjectError);
-    expect(sources.status).not.toHaveBeenCalled();
+    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
     expect(await settings.find(PROJECT)).toBeNull();
   });
 });

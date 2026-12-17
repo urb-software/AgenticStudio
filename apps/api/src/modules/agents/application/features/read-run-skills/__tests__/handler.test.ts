@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
   DefinitionsBlobsResult,
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
 } from '../../../../../projects/contracts/index.js';
 import { SkillsReader } from '../../../skills-reader.js';
 import { ReadRunSkillsHandler } from '../handler.js';
+import { currentOf } from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 
@@ -35,7 +36,7 @@ function build(script: Script) {
   const texts = script.texts ?? {};
   const bytes = script.bytes ?? {};
   const fake = {
-    snapshot: vi.fn(() => Promise.resolve({ state: 'ready' as const, commit: COMMIT })),
+    current: vi.fn(() => Promise.resolve(currentOf({ state: 'ready' as const, commit: COMMIT }))),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
       Promise.resolve(
         script.tree ?? {
@@ -76,7 +77,7 @@ function build(script: Script) {
       ),
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
+  } satisfies DefinitionsRepositoryReads;
   return { fake, handler: new ReadRunSkillsHandler(new SkillsReader(fake), fake) };
 }
 

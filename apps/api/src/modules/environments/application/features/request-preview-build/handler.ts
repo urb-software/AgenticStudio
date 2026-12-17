@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PROJECT_KINDS, type ProjectKinds } from '../../../../projects/contracts/index.js';
+import { PROJECT_DIRECTORY, type ProjectDirectory } from '../../../../projects/contracts/index.js';
 import { DefinitionsProjectError } from '../../../domain/errors/preview-settings-errors.js';
 import { type PreviewBuildView, previewBuildView } from '../../preview-view.js';
 import { PreviewBuildRequests } from '../../preview-build-requests.js';
@@ -21,7 +21,7 @@ export interface RequestPreviewBuildResult {
 @Injectable()
 export class RequestPreviewBuildHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
     private readonly builds: PreviewBuildRequests,
   ) {}
 

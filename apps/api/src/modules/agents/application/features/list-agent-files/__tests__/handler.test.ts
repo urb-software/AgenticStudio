@@ -1,21 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
-  DefinitionsFiles,
-  DefinitionsSnapshot,
+  DefinitionsRepositoryReads,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
 } from '../../../../../projects/contracts/index.js';
 import { AGENT_FILES_MAX_ENTRIES, ListAgentFilesHandler } from '../handler.js';
+import {
+  currentOf,
+  type RepositorySnapshot,
+} from '../../../__tests__/fake-definitions-repository.js';
 
 const COMMIT = 'a'.repeat(40);
 
-function scripted(script: { snapshot?: DefinitionsSnapshot | null; tree?: DefinitionsTreeResult }) {
+function scripted(script: { snapshot?: RepositorySnapshot | null; tree?: DefinitionsTreeResult }) {
   const fake = {
-    snapshot: vi.fn(() =>
+    current: vi.fn(() =>
       Promise.resolve(
-        script.snapshot === undefined
-          ? { state: 'ready' as const, commit: COMMIT }
-          : script.snapshot,
+        currentOf(
+          script.snapshot === undefined
+            ? { state: 'ready' as const, commit: COMMIT }
+            : script.snapshot,
+        ),
       ),
     ),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
@@ -24,7 +29,7 @@ function scripted(script: { snapshot?: DefinitionsSnapshot | null; tree?: Defini
     readFiles: vi.fn(() => Promise.reject(new Error('not used'))),
     readBlobs: vi.fn(() => Promise.reject(new Error('not used'))),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
+  } satisfies DefinitionsRepositoryReads;
   return { fake, handler: new ListAgentFilesHandler(fake) };
 }
 
@@ -165,6 +170,22 @@ describe('ListAgentFilesHandler', () => {
 
   it('answers an empty tree and no repository when none is connected', async () => {
     const { handler, fake } = scripted({ snapshot: null });
+
+    await expect(handler.execute()).resolves.toEqual({
+      commit: null,
+      repository: null,
+      truncated: false,
+      entries: [],
+    });
+    expect(fake.listTree).not.toHaveBeenCalled();
+  });
+
+  it('answers the same when the definitions Project exists but has no Repository', async () => {
+    const { handler, fake } = scripted({});
+    fake.current.mockResolvedValueOnce({
+      projectId: '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e',
+      repository: null,
+    });
 
     await expect(handler.execute()).resolves.toEqual({
       commit: null,

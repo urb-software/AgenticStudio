@@ -14,7 +14,7 @@ import {
 } from '../../../../domain/errors/preview-settings-errors.js';
 import { InMemoryPreviewOperationRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-operation-repository.js';
 import { InMemoryPreviewSettingsRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-settings-repository.js';
-import { FakeProjectKinds } from '../../../ports/__tests__/fake-project-kinds.js';
+import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
 import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
 import { RemovePreviewSettingsHandler } from '../handler.js';
 
@@ -22,7 +22,7 @@ const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 
 describe('RemovePreviewSettingsHandler', () => {
   let sources: FakePreviewSources;
-  const kinds = new FakeProjectKinds();
+  const kinds = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
   let handler: RemovePreviewSettingsHandler;
@@ -149,6 +149,6 @@ describe('RemovePreviewSettingsHandler', () => {
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.status).not.toHaveBeenCalled();
+    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
   });
 });

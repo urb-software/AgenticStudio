@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
   DefinitionsBlobsResult,
-  ProjectDefaultAgents,
-  DefinitionsFiles,
+  DefinitionsRepositoryReads,
   DefinitionsFilesResult,
-  DefinitionsSnapshot,
   DefinitionsTreeEntry,
   DefinitionsTreeResult,
 } from '../../../../projects/contracts/index.js';
@@ -12,7 +10,11 @@ import { ReadAgentsHandler } from '../../../application/features/read-agents/han
 import { AgentsReader } from '../../../application/agents-reader.js';
 import { SkillsReader } from '../../../application/skills-reader.js';
 import { ReadAgentsAgentResolutions } from '../agent-resolutions.js';
-
+import {
+  currentOf,
+  type RepositorySnapshot,
+} from '../../../application/__tests__/fake-definitions-repository.js';
+import { FakeProjectDirectory } from '../../../application/__tests__/fake-project-directory.js';
 const COMMIT = 'a'.repeat(40);
 
 const entry = (name: string, provider: string, model = ''): string =>
@@ -25,9 +27,9 @@ const file = (path: string): DefinitionsTreeEntry => ({
   executable: false,
 });
 
-function resolutions(files: Record<string, string>, snapshot: DefinitionsSnapshot | null) {
+function resolutions(files: Record<string, string>, snapshot: RepositorySnapshot | null) {
   const fake = {
-    snapshot: vi.fn(() => Promise.resolve(snapshot)),
+    current: vi.fn(() => Promise.resolve(currentOf(snapshot))),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
       Promise.resolve({
         status: 'listed',
@@ -55,10 +57,9 @@ function resolutions(files: Record<string, string>, snapshot: DefinitionsSnapsho
       Promise.resolve({ status: 'read', files: [] }),
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
-  } satisfies DefinitionsFiles;
-  const defaults: ProjectDefaultAgents = {
-    forProject: () => Promise.resolve({ status: 'project_not_found' }),
-  };
+  } satisfies DefinitionsRepositoryReads;
+  const defaults = new FakeProjectDirectory();
+  defaults.defaultAgentFor = () => Promise.resolve({ status: 'project_not_found' });
   return new ReadAgentsAgentResolutions(
     new ReadAgentsHandler(new AgentsReader(fake, new SkillsReader(fake)), defaults),
   );

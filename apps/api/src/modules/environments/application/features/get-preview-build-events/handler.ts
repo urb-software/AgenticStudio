@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  RUN_PREVIEW_SOURCES,
-  type RunPreviewSources,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import { PreviewBuildNotFoundError } from '../../../domain/errors/preview-operation-errors.js';
 import { ProjectNotFoundError } from '../../../domain/errors/preview-settings-errors.js';
@@ -43,14 +43,14 @@ export interface GetPreviewBuildEventsResult {
 @Injectable()
 export class GetPreviewBuildEventsHandler {
   constructor(
-    @Inject(RUN_PREVIEW_SOURCES) private readonly sources: RunPreviewSources,
+    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(PREVIEW_OPERATION_LOG) private readonly log: PreviewOperationLog,
   ) {}
 
   async execute(input: GetPreviewBuildEventsInput): Promise<GetPreviewBuildEventsResult> {
     const { projectId, buildId, after, limit } = input;
-    if ((await this.sources.status(projectId)).status === 'project_not_found') {
+    if ((await this.sources.previewSourceStatus(projectId)).status === 'project_not_found') {
       throw new ProjectNotFoundError();
     }
     const build = await this.operations.find(buildId);

@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { redactSecrets } from '../../../../../platform/http/redact.js';
 import {
-  RUN_PREVIEW_SOURCES,
-  type RunPreviewSources,
+  PROJECT_REPOSITORIES,
+  type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
 import type { PreviewMergeRebuild } from '../../../domain/entities/preview-merge-rebuild.js';
 import { PreviewSettingsMissingError } from '../../../domain/errors/preview-operation-errors.js';
@@ -62,7 +62,7 @@ export class ReleaseMergeRebuildsHandler {
   constructor(
     @Inject(PREVIEW_MERGE_REBUILD_REPOSITORY)
     private readonly rebuilds: PreviewMergeRebuildRepository,
-    @Inject(RUN_PREVIEW_SOURCES) private readonly sources: RunPreviewSources,
+    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -131,7 +131,7 @@ export class ReleaseMergeRebuildsHandler {
   }
 
   private async sourceOf(projectId: string): Promise<MergeRebuildRuleSource> {
-    const source = await this.sources.status(projectId);
+    const source = await this.sources.previewSourceStatus(projectId);
     return source.status === 'ready'
       ? { ready: true, commit: source.commit, fetchedAt: source.fetchedAt }
       : { ready: false };

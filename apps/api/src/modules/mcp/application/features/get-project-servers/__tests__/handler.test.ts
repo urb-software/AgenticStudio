@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectKind, ProjectKinds } from '../../../../../projects/contracts/index.js';
+import type { ProjectKind } from '../../../../../projects/contracts/index.js';
+import { FakeProjectDirectory } from '../../../__tests__/fake-project-directory.js';
 import { ProjectNotFoundError } from '../../../../domain/errors/mcp-server-errors.js';
 import {
   DOCS_ID,
@@ -10,10 +11,12 @@ import {
 } from '../../../../domain/repositories/__tests__/mcp-fixtures.js';
 import { GetProjectServersHandler } from '../handler.js';
 
-const kinds = (kind: ProjectKind | null): ProjectKinds => ({
-  kindOf: () => Promise.resolve(kind),
-  definitionsProjectId: () => Promise.resolve(null),
-});
+const kinds = (kind: ProjectKind | null) => {
+  const directory = new FakeProjectDirectory();
+  directory.kindOf = () => Promise.resolve(kind);
+  directory.definitionsProjectId = () => Promise.resolve(null);
+  return directory;
+};
 
 describe('GetProjectServersHandler', () => {
   it('lists the servers switched on for the project by name, and none for another project', async () => {

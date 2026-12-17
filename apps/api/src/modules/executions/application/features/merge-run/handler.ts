@@ -20,10 +20,10 @@ import { MergeHostRule } from '../../../domain/value-objects/merge-host-rule.js'
 import { MergeStudioRule } from '../../../domain/value-objects/merge-studio-rule.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import {
-  RUN_INTEGRATION_FETCHES,
-  RUN_MERGE_METHODS,
-  type RunIntegrationFetches,
-  type RunMergeMethods,
+  PROJECT_REPOSITORIES,
+  PROJECT_DIRECTORY,
+  type ProjectRepositories,
+  type ProjectDirectory,
 } from '../../../../projects/contracts/index.js';
 import {
   MERGED_RUN_PREVIEWS,
@@ -63,8 +63,8 @@ export class MergeRunHandler {
     @Inject(MERGE_HOST) private readonly host: MergeHost,
     @Inject(MERGE_SETTINGS) private readonly settings: MergeSettings,
     @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(RUN_INTEGRATION_FETCHES) private readonly integrationFetches: RunIntegrationFetches,
-    @Inject(RUN_MERGE_METHODS) private readonly mergeMethods: RunMergeMethods,
+    @Inject(PROJECT_REPOSITORIES) private readonly integrationFetches: ProjectRepositories,
+    @Inject(PROJECT_DIRECTORY) private readonly mergeMethods: ProjectDirectory,
     @Inject(MERGED_RUN_PREVIEWS) private readonly previews: MergedRunPreviews,
   ) {}
 

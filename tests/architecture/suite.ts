@@ -446,6 +446,16 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
+    row: 'Each contract method of a module calls its own handler',
+    expected: 'PASS',
+    gate: 'api',
+  },
+  {
+    row: 'Two contract methods of one module call the same handler',
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
     row: 'A handler has one public method, `execute`',
     expected: 'PASS',
     gate: 'api',

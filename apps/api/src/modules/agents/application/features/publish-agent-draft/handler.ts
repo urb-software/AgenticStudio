@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_FILES,
+  DEFINITIONS_REPOSITORY,
   DEFINITIONS_PUBLISH,
-  type DefinitionsFiles,
+  type DefinitionsRepositoryReads,
   type DefinitionsPublish,
   type DefinitionsPublishChange,
 } from '../../../../projects/contracts/index.js';
@@ -65,7 +65,7 @@ export class PublishAgentDraftHandler {
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
     private readonly base: AgentDraftBaseReader,
     private readonly reader: AgentDraftReader,
-    @Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles,
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
     @Inject(DEFINITIONS_PUBLISH) private readonly publisher: DefinitionsPublish,
     @Inject(PUBLISH_LOCK) private readonly lock: PublishLock,
     @Inject(DEFINITIONS_COMMIT_IDENTITY) private readonly identity: CommitIdentitySource,

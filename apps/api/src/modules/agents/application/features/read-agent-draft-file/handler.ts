@@ -1,6 +1,9 @@
 import { MAX_FILE_BYTES } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
-import { DEFINITIONS_FILES, type DefinitionsFiles } from '../../../../projects/contracts/index.js';
+import {
+  DEFINITIONS_REPOSITORY,
+  type DefinitionsRepositoryReads,
+} from '../../../../projects/contracts/index.js';
 import {
   AGENT_DRAFT_REPOSITORY,
   type AgentDraftRepository,
@@ -45,7 +48,7 @@ function contentOf(bytes: Uint8Array): AgentDraftFileContent {
 export class ReadAgentDraftFileHandler {
   constructor(
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
-    @Inject(DEFINITIONS_FILES) private readonly definitions: DefinitionsFiles,
+    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
   ) {}
 
   async execute(input: ReadAgentDraftFileInput): Promise<ReadAgentDraftFileResult> {
@@ -63,7 +66,8 @@ export class ReadAgentDraftFileHandler {
       };
     }
 
-    const commit = draft.baseCommit ?? (await this.definitions.snapshot())?.commit ?? null;
+    const commit =
+      draft.baseCommit ?? (await this.definitions.current())?.repository?.headSha ?? null;
     if (commit === null) return { status: 'not_found' };
     const read = await this.definitions.readFiles(commit, [input.path], MAX_FILE_BYTES);
     if (read.status === 'repository_not_ready') return { status: 'not_found' };

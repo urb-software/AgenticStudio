@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { PROJECT_KINDS, type ProjectKinds } from '../../../../projects/contracts/index.js';
+import { PROJECT_DIRECTORY, type ProjectDirectory } from '../../../../projects/contracts/index.js';
 import { DraftChangedConcurrentlyError } from '../../../domain/errors/agent-draft-errors.js';
 import {
   AGENT_DRAFT_REPOSITORY,
@@ -21,7 +21,7 @@ export type DiscardAgentDraftForDisconnectResult = 'done';
 @Injectable()
 export class DiscardAgentDraftForDisconnectHandler {
   constructor(
-    @Inject(PROJECT_KINDS) private readonly kinds: ProjectKinds,
+    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
   ) {}
 
