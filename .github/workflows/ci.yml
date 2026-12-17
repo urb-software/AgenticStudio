@@ -2,7 +2,8 @@
 #
 # - Always triggers (no trigger-level path filter). The `changes` job classifies the PR with the
 #   repo-owned, unit-tested scripts/ci/ci-policy.mjs (Epic #8 decision 6); code jobs are skipped
-#   only for docs-only PRs. Pushes to `dev` always run every job.
+#   only for docs-only PRs, and `deploy:server` only when a changed file is one it tests (the path
+#   list lives in the policy). Pushes to `dev` always run every job.
 # - `ci:required` always runs and is the single check the `protect-dev` ruleset requires.
 # - Security: no `pull_request_target`, no secrets, read-only token, actions pinned by commit SHA.
 # - Code jobs share pnpm/Node.js setup via the local composite action .github/actions/setup (#28),
@@ -33,6 +34,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.classify.outputs.code }}
+      deploy_server: ${{ steps.classify.outputs.deploy_server }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,13 +52,13 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "Push to $GITHUB_REF: every job runs."
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          # Any event but a pull request (a push to dev) runs every job, whatever the file list says.
           # --no-renames lists both sides of a rename, so moving code into docs/ is not docs-only.
-          git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          else
+            : > "$RUNNER_TEMP/changed-files.txt"
+          fi
           node scripts/ci/ci-policy.mjs classify < "$RUNNER_TEMP/changed-files.txt" >> "$GITHUB_OUTPUT"
 
   quality-api:
@@ -329,7 +331,7 @@ jobs:
   deploy-server:
     name: deploy:server
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.deploy_server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -393,7 +395,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Fails unless `changes` succeeded and every code job succeeded (code change) or was skipped
-      # (docs-only change). A failed, cancelled or wrongly skipped job makes this check red.
+      # (docs-only change); deploy:server may also be skipped when the policy said so. A failed,
+      # cancelled or wrongly skipped job makes this check red.
       - name: Evaluate required jobs
         env:
           NEEDS: ${{ toJSON(needs) }}
