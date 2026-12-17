@@ -16,6 +16,87 @@ export type SessionResponseOutput = {
     authenticated: true;
 };
 
+export type CreateApiTokenRequest = {
+    /**
+     * Unique among the active tokens, case aside.
+     */
+    name: string;
+    /**
+     * The Projects the token reaches: "all" (including later ones), or their ids.
+     */
+    projects: 'all' | Array<string>;
+    /**
+     * In the future and at most 365 days from now.
+     */
+    expiresAt: string;
+};
+
+export type CreatedApiTokenOutput = {
+    id: string;
+    name: string;
+    /**
+     * The first 8 characters of the value.
+     */
+    prefix: string;
+    scope: 'read';
+    reach: {
+        kind: 'all';
+    } | {
+        kind: 'listed';
+        /**
+         * The listed Projects that still exist.
+         */
+        projects: Array<{
+            id: string;
+            name: string;
+        }>;
+    };
+    createdAt: string;
+    expiresAt: string;
+    /**
+     * Null: tokens are not accepted yet.
+     */
+    lastUsedAt: string | null;
+    status: 'active' | 'expired';
+    /**
+     * The token value. Shown once; Studio does not keep it.
+     */
+    value: string;
+};
+
+export type ApiTokenOutput = {
+    id: string;
+    name: string;
+    /**
+     * The first 8 characters of the value.
+     */
+    prefix: string;
+    scope: 'read';
+    reach: {
+        kind: 'all';
+    } | {
+        kind: 'listed';
+        /**
+         * The listed Projects that still exist.
+         */
+        projects: Array<{
+            id: string;
+            name: string;
+        }>;
+    };
+    createdAt: string;
+    expiresAt: string;
+    /**
+     * Null: tokens are not accepted yet.
+     */
+    lastUsedAt: string | null;
+    status: 'active' | 'expired';
+};
+
+export type ApiTokenListOutput = {
+    items: Array<ApiTokenOutput>;
+};
+
 export type CreateProjectRequest = {
     name: string;
     /**
@@ -2282,6 +2363,58 @@ export type LogoutResponses = {
 };
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type ListApiTokensData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/api-tokens';
+};
+
+export type ListApiTokensErrors = {
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type ListApiTokensError = ListApiTokensErrors[keyof ListApiTokensErrors];
+
+export type ListApiTokensResponses = {
+    200: ApiTokenListOutput;
+};
+
+export type ListApiTokensResponse = ListApiTokensResponses[keyof ListApiTokensResponses];
+
+export type CreateApiTokenData = {
+    body: CreateApiTokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/api-tokens';
+};
+
+export type CreateApiTokenErrors = {
+    /**
+     * A field is refused (name, projects or expiresAt)
+     */
+    400: ProblemDetails;
+    /**
+     * 20 tokens are active (urn:agentic-studio:problem:api-token-limit), or a field error on name for a taken name
+     */
+    409: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type CreateApiTokenError = CreateApiTokenErrors[keyof CreateApiTokenErrors];
+
+export type CreateApiTokenResponses = {
+    201: CreatedApiTokenOutput;
+};
+
+export type CreateApiTokenResponse = CreateApiTokenResponses[keyof CreateApiTokenResponses];
 
 export type ListProjectsData = {
     body?: never;

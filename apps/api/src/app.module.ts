@@ -11,6 +11,7 @@ import {
 import { McpModule } from './modules/mcp/mcp.module.js';
 import { ProjectsModule, type ProjectsModuleOptions } from './modules/projects/projects.module.js';
 import { WorkflowPlansModule, WorkflowsModule } from './modules/workflows/workflows.module.js';
+import { ApiTokensModule } from './platform/auth/api-tokens/api-tokens.module.js';
 import { AuthModule } from './platform/auth/auth.module.js';
 import type { AppConfig } from './platform/config/config.js';
 import { ConfigModule } from './platform/config/config.module.js';
@@ -60,6 +61,7 @@ export class AppModule {
         HealthModule,
         SecretsModule,
         AuthModule,
+        ApiTokensModule.register(projects),
         projects,
         agents,
         executions,
