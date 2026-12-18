@@ -217,11 +217,11 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
 
       for (const path of [
         '/api/api-tokens',
-        '/api/runs',
-        '/api/agents',
+        '/api/runs/summary',
+        '/api/agents/default',
         '/api/providers',
         `/api/projects/${project}/environment-file`,
-        `/api/projects/${project}/runs`,
+        `/api/projects/${project}/issues`,
       ]) {
         const response = await http().get(path).set(bearer(value));
         expect(response.status, path).toBe(401);
