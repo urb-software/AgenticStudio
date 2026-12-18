@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isReachable, type ReachableProjects } from '../../reachable-projects.js';
+import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
 import { RUN_LOG, type RunLog } from '../../ports/run-log.js';
@@ -34,7 +34,10 @@ export class ListRunEventsHandler {
   async execute(input: ListRunEventsInput): Promise<ListRunEventsResult> {
     const { runId, after, limit, step } = input;
     const projectId = isRunId(runId) ? await this.runs.findProjectId(runId) : null;
-    if (projectId === null || !isReachable(input.reachableProjects, projectId))
+    if (
+      projectId === null ||
+      !(input.reachableProjects === null || input.reachableProjects.includes(projectId))
+    )
       throw new RunNotFoundError();
     // One more than asked tells whether another page follows.
     const events = await this.log.listAfter(runId, after, limit + 1, step);

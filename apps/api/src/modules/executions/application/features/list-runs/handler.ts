@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ReachableProjects } from '../../reachable-projects.js';
+import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { runView, type RunView } from '../../run-view.js';
 import {
   PREPARED_FOLLOW_UP_REPOSITORY,

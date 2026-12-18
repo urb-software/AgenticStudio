@@ -5,7 +5,7 @@ import {
   PROJECT_REPOSITORIES,
   type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
-import { isReachable, type ReachableProjects } from '../../reachable-projects.js';
+import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { runView, type RunView } from '../../run-view.js';
 import {
   DefinitionsProjectRunError,
@@ -42,7 +42,8 @@ export class ListProjectRunsHandler {
   ) {}
 
   async execute(input: ListProjectRunsInput): Promise<ListProjectRunsResult> {
-    if (!isReachable(input.reachableProjects, input.projectId)) throw new RunProjectNotFoundError();
+    if (!(input.reachableProjects === null || input.reachableProjects.includes(input.projectId)))
+      throw new RunProjectNotFoundError();
     if ((await this.kinds.kindOf(input.projectId)) === 'definitions') {
       throw new DefinitionsProjectRunError();
     }

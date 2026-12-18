@@ -3,7 +3,3 @@
  * empty list reaches none.
  */
 export type ReachableProjects = readonly string[] | null;
-
-export function isReachable(reachable: ReachableProjects, projectId: string): boolean {
-  return reachable === null || reachable.includes(projectId);
-}

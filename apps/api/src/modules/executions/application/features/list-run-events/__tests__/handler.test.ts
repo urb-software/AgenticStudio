@@ -1,4 +1,4 @@
-import type { ReachableProjects } from '../../../reachable-projects.js';
+import type { ReachableProjects } from '../../../../domain/value-objects/reachable-projects.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isReachable, type ReachableProjects } from '../../reachable-projects.js';
+import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import { runView, stepUsageView, type RunUsageView, type RunView } from '../../run-view.js';
 import {
@@ -90,7 +90,11 @@ export class GetRunHandler {
   async execute(input: GetRunInput): Promise<GetRunResult> {
     const { runId } = input;
     const run = isRunId(runId) ? await this.runs.findById(runId) : null;
-    if (!run || !isReachable(input.reachableProjects, run.projectId)) throw new RunNotFoundError();
+    if (
+      !run ||
+      !(input.reachableProjects === null || input.reachableProjects.includes(run.projectId))
+    )
+      throw new RunNotFoundError();
     const now = this.clock.now();
     const over =
       this.retention.isLimited(run.retentionFacts()) &&

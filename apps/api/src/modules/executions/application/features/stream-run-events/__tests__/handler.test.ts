@@ -1,4 +1,4 @@
-import type { ReachableProjects } from '../../../reachable-projects.js';
+import type { ReachableProjects } from '../../../../domain/value-objects/reachable-projects.js';
 import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Run } from '../../../../domain/entities/run.js';

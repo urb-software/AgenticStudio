@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isReachable, type ReachableProjects } from '../../reachable-projects.js';
+import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { isFinalRunState } from '../../../domain/value-objects/run-state.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
@@ -41,7 +41,10 @@ export class StreamRunEventsHandler {
   async execute(input: StreamRunEventsInput): Promise<StreamRunEventsResult> {
     const { runId, after, abort } = input;
     const projectId = isRunId(runId) ? await this.runs.findProjectId(runId) : null;
-    if (projectId === null || !isReachable(input.reachableProjects, projectId))
+    if (
+      projectId === null ||
+      !(input.reachableProjects === null || input.reachableProjects.includes(projectId))
+    )
       throw new RunNotFoundError();
     return { stream: this.stream(runId, after, abort) };
   }
