@@ -59,7 +59,17 @@ describe('the API tokens screen', () => {
         within(table)
           .getAllByRole('columnheader')
           .map((cell) => cell.textContent),
-      ).toEqual(['Name', 'Token', 'Scope', 'Reach', 'Created', 'Expires', 'Last used', 'Status']);
+      ).toEqual([
+        'Name',
+        'Token',
+        'Scope',
+        'Reach',
+        'Created',
+        'Expires',
+        'Last used',
+        'Status',
+        'Actions',
+      ]);
       const ci = within(table).getByRole('row', { name: /^CI/ });
       expect(within(ci).getByText('sat_AbCd…')).toBeTruthy();
       expect(within(ci).getByText('read')).toBeTruthy();
@@ -223,5 +233,152 @@ describe('the API tokens screen', () => {
 
       expect(await within(dialog).findByText('At most 20 tokens can be active.')).toBeTruthy();
     });
+  });
+
+  describe('revoking', () => {
+    const table = async () => screen.findByRole('table', { name: 'API tokens' });
+
+    it('offers Revoke on an active token only, and no way back for a revoked one', async () => {
+      fakeApiTokensApi([
+        token('Live'),
+        token('Gone', {
+          status: 'revoked',
+          revokedAt: new Date(Date.now() - 3_600_000).toISOString(),
+        }),
+        token('Old', { status: 'expired', expiresAt: new Date(Date.now() - DAY).toISOString() }),
+      ]);
+      renderScreen();
+      const list = await table();
+
+      expect(
+        within(within(list).getByRole('row', { name: /^Live/ })).getByRole('button', {
+          name: 'Revoke',
+        }),
+      ).toBeTruthy();
+      const gone = within(list).getByRole('row', { name: /^Gone/ });
+      expect(within(gone).queryByRole('button')).toBeNull();
+      expect(
+        within(within(list).getByRole('row', { name: /^Old/ })).queryByRole('button'),
+      ).toBeNull();
+    });
+
+    it('shows a revoked token as revoked, with the time', async () => {
+      const revokedAt = new Date(Date.now() - 3_600_000).toISOString();
+      fakeApiTokensApi([token('Gone', { status: 'revoked', revokedAt })]);
+      renderScreen();
+
+      const row = await screen.findByRole('row', { name: /^Gone/ });
+      expect(within(row).getByText('Revoked')).toBeTruthy();
+      const time = row.querySelector(`time[datetime="${revokedAt}"]`);
+      expect(time?.textContent).toBe('1h ago');
+    });
+
+    it('asks first, names the token, and revokes nothing when cancelled', async () => {
+      const api = fakeApiTokensApi([token('CI')]);
+      renderScreen();
+      const row = await screen.findByRole('row', { name: /^CI/ });
+
+      await userEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/CI/)).toBeTruthy();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(api.revoked()).toEqual([]);
+      expect(within(row).getByText('Active')).toBeTruthy();
+    });
+
+    it('revokes the token after the confirmation and shows it revoked', async () => {
+      const live = token('CI');
+      const api = fakeApiTokensApi([live]);
+      renderScreen();
+      const row = await screen.findByRole('row', { name: /^CI/ });
+      await userEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+      const dialog = await screen.findByRole('alertdialog');
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke token' }));
+
+      await waitFor(() => expect(api.revoked()).toEqual([live.id]));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      const after = await screen.findByRole('row', { name: /^CI/ });
+      expect(await within(after).findByText('Revoked')).toBeTruthy();
+      expect(within(after).queryByRole('button', { name: 'Revoke' })).toBeNull();
+    });
+
+    it('keeps the dialog open with the reason when revoking fails', async () => {
+      const api = fakeApiTokensApi([token('CI')]);
+      api.failRevoke();
+      renderScreen();
+      const row = await screen.findByRole('row', { name: /^CI/ });
+      await userEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+      const dialog = await screen.findByRole('alertdialog');
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke token' }));
+
+      expect(await within(dialog).findByText('boom')).toBeTruthy();
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+    });
+
+    it('offers Revoke all tokens only while a token is active', async () => {
+      fakeApiTokensApi([token('Gone', { status: 'revoked', revokedAt: new Date().toISOString() })]);
+      renderScreen();
+      await table();
+
+      expect(screen.queryByRole('button', { name: 'Revoke all tokens' })).toBeNull();
+    });
+
+    it('names how many active tokens Revoke all will revoke, not counting expired or revoked ones', async () => {
+      const api = fakeApiTokensApi([
+        token('a'),
+        token('bb'),
+        token('Old', { status: 'expired', expiresAt: new Date(Date.now() - DAY).toISOString() }),
+        token('Gone', { status: 'revoked', revokedAt: new Date().toISOString() }),
+      ]);
+      renderScreen();
+      await userEvent.click(await screen.findByRole('button', { name: 'Revoke all tokens' }));
+
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/2 active tokens/)).toBeTruthy();
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke 2 tokens' }));
+
+      await waitFor(() => expect(api.revokeAllCalls()).toBe(1));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Revoke all tokens' })).toBeNull(),
+      );
+      expect(within(await table()).getAllByText('Revoked')).toHaveLength(3);
+    });
+
+    it('says "1 active token" for one, and revokes nothing when cancelled', async () => {
+      const api = fakeApiTokensApi([token('a')]);
+      renderScreen();
+      await userEvent.click(await screen.findByRole('button', { name: 'Revoke all tokens' }));
+
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText(/1 active token\b/)).toBeTruthy();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(api.revokeAllCalls()).toBe(0);
+    });
+  });
+
+  it('shows a refusal at an index of the Projects field next to Projects', async () => {
+    const api = fakeApiTokensApi();
+    api.refuseNextCreate(
+      400,
+      problem(400, 'The request is invalid.', [
+        { path: 'projects.0', message: 'A chosen Project is not valid.' },
+      ]),
+    );
+    renderScreen();
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Create token' }))[0]!);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'CI');
+    await userEvent.click(within(dialog).getByLabelText('Selected Projects'));
+    await userEvent.click(await within(dialog).findByLabelText('Beta'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create token' }));
+
+    expect(await within(dialog).findByText('A chosen Project is not valid.')).toBeTruthy();
   });
 });

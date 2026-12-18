@@ -947,12 +947,9 @@ model ProjectMcpServer {
   @@map("project_mcp_servers")
 }
 
-/// An API token (shared platform auth code, not a business module): a narrowed, expiring loan of
-/// the operator's authority. Only the SHA-256 hash and the first 8 characters of the value are
-/// stored, never the value. There is no foreign key to `projects`: a deleted Project drops out of
-/// a listed token's reach. `revoked_at` and `last_used_at` are for the revocation and last-used
-/// Issues. The migration adds CHECK constraints (`api_tokens_scope_check`, `api_tokens_reach_check`,
-/// `api_tokens_name_check`, `api_tokens_token_hash_check`), which Prisma does not model.
+/// An API token: a narrowed, expiring loan of the operator's authority. Only the SHA-256 hash and
+/// the first 8 characters of the value are stored. No foreign key to `projects`: a deleted Project
+/// drops out of a listed token's reach. CHECK constraints live in the migration.
 model ApiToken {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// 1–100 characters, trimmed; unique among the active tokens (decided in a transaction).

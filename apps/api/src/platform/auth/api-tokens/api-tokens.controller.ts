@@ -1,11 +1,13 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { ApiProblemResponses } from '../../http/problem-details.js';
 import {
   ApiTokenListResponseDto,
+  ApiTokenResponseDto,
   CreateApiTokenRequestDto,
   CreatedApiTokenResponseDto,
+  RevokeAllApiTokensResponseDto,
   type apiTokenResponseSchema,
 } from './api-tokens.schema.js';
 import {
@@ -25,14 +27,12 @@ function toResponse(token: ApiTokenView): z.infer<typeof apiTokenResponseSchema>
     createdAt: token.createdAt.toISOString(),
     expiresAt: token.expiresAt.toISOString(),
     lastUsedAt: token.lastUsedAt?.toISOString() ?? null,
+    revokedAt: token.revokedAt?.toISOString() ?? null,
     status: token.status,
   };
 }
 
-/**
- * Create and list API tokens. Session only: nothing here is marked for another credential, so
- * `SessionGuard` answers 401 to a worker, controller or API token, and to no credential.
- */
+/** API tokens, session only: `SessionGuard` answers 401 to any other credential. */
 @ApiTags('api-tokens')
 @Controller('api-tokens')
 export class ApiTokensController {
@@ -69,5 +69,32 @@ export class ApiTokensController {
   @ZodResponse({ status: 200, type: ApiTokenListResponseDto })
   async list() {
     return { items: (await this.tokens.list()).map(toResponse) };
+  }
+
+  @Post('revoke-all')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'revokeAllApiTokens',
+    description:
+      'Revokes every active token at one time. Expired and revoked tokens are left as they are.',
+  })
+  @ZodResponse({ status: 200, type: RevokeAllApiTokensResponseDto })
+  async revokeAll() {
+    return this.tokens.revokeAll();
+  }
+
+  @Post(':id/revoke')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'revokeApiToken',
+    description:
+      'Revokes the token at once. A token that is already revoked or expired is returned unchanged.',
+  })
+  @ZodResponse({ status: 200, type: ApiTokenResponseDto })
+  @ApiProblemResponses({ 404: 'No token has this id' })
+  async revoke(@Param('id') id: string) {
+    return toResponse(await this.tokens.revoke(id));
   }
 }

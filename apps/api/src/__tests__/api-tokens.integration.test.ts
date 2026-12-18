@@ -12,7 +12,7 @@ import {
   type StudioServices,
 } from './studio-test-app.js';
 
-// API tokens, create and list, over HTTP on the real app (PostgreSQL and Redis via Testcontainers).
+// API tokens, create, list and revoke, over HTTP on the real app (PostgreSQL and Redis via Testcontainers).
 
 const WORKER_TOKEN = randomBytes(32).toString('base64');
 const CONTROLLER_TOKEN = randomBytes(32).toString('base64');
@@ -32,6 +32,13 @@ describe('API tokens (PostgreSQL + Redis via Testcontainers)', () => {
   const create = (body: Record<string, unknown>) =>
     asOperator(http().post('/api/api-tokens')).send(body);
   const list = () => http().get('/api/api-tokens').set('Cookie', cookie);
+  const revoke = (id: string) => asOperator(http().post(`/api/api-tokens/${id}/revoke`));
+  const revokeAll = () => asOperator(http().post('/api/api-tokens/revoke-all'));
+  const makeToken = async (name: string) =>
+    (await create({ name, projects: 'all', expiresAt: inDays(30) })).body.id as string;
+  const statusOf = async (id: string) =>
+    ((await list()).body.items as { id: string; status: string }[]).find((item) => item.id === id)
+      ?.status;
   const makeProject = async (name: string) => {
     const response = await asOperator(http().post('/api/projects')).send({ name });
     expect(response.status).toBe(201);
@@ -183,6 +190,17 @@ describe('API tokens (PostgreSQL + Redis via Testcontainers)', () => {
       expect((await list()).body.items).toEqual([]);
     });
 
+    it('counts a name with spaces around it by its trimmed length', async () => {
+      const response = await create({
+        name: `  ${'a'.repeat(100)}  `,
+        projects: 'all',
+        expiresAt: inDays(30),
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.body.name).toHaveLength(100);
+    });
+
     it('refuses a field it does not know, such as a scope', async () => {
       const response = await create({
         name: 'a',
@@ -247,6 +265,143 @@ describe('API tokens (PostgreSQL + Redis via Testcontainers)', () => {
         create({ name: 'same', projects: 'all', expiresAt: inDays(30) }),
       ]);
       expect(same.map((response) => response.status).sort()).toEqual([201, 409]);
+    });
+  });
+
+  describe('revoking one token', () => {
+    it('marks it revoked with the time, and keeps it in the list', async () => {
+      const id = await makeToken('CI');
+      await makeToken('other');
+
+      const response = await revoke(id);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ id, name: 'CI', status: 'revoked' });
+      expect(Date.parse(response.body.revokedAt)).not.toBeNaN();
+      expect(await statusOf(id)).toBe('revoked');
+      const items = (await list()).body.items as { name: string; status: string }[];
+      expect(items.find((item) => item.name === 'other')?.status).toBe('active');
+    });
+
+    it('is harmless to repeat: it answers 200 and keeps the first time', async () => {
+      const id = await makeToken('CI');
+      const first = await revoke(id);
+
+      const again = await revoke(id);
+
+      expect(again.status).toBe(200);
+      expect(again.body.status).toBe('revoked');
+      expect(again.body.revokedAt).toBe(first.body.revokedAt);
+    });
+
+    it('changes nothing for an expired token', async () => {
+      const id = await makeToken('CI');
+      await db().$executeRaw`UPDATE api_tokens SET expires_at = now() - interval '1 day'`;
+
+      const response = await revoke(id);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ status: 'expired', revokedAt: null });
+      const [row] = await db().$queryRaw<{ revoked_at: Date | null }[]>`
+        SELECT revoked_at FROM api_tokens`;
+      expect(row!.revoked_at).toBeNull();
+    });
+
+    it('answers 404 for an unknown id and for one that is no UUID', async () => {
+      expect((await revoke(UNKNOWN_PROJECT)).status).toBe(404);
+      expect((await revoke('not-a-uuid')).status).toBe(404);
+    });
+
+    it('lets a new token take the name of a revoked one', async () => {
+      const id = await makeToken('CI');
+      await revoke(id);
+
+      const again = await create({ name: 'CI', projects: 'all', expiresAt: inDays(30) });
+
+      expect(again.status).toBe(201);
+      expect(await statusOf(id)).toBe('revoked');
+    });
+
+    it('frees a place in the limit of 20 active tokens', async () => {
+      const ids: string[] = [];
+      for (let n = 0; n < 20; n += 1) ids.push(await makeToken(`t${n}`));
+      await revoke(ids[0]!);
+
+      expect((await create({ name: 'new', projects: 'all', expiresAt: inDays(30) })).status).toBe(
+        201,
+      );
+    });
+  });
+
+  describe('revoking all tokens', () => {
+    it('revokes every active token at one time, leaves expired ones, and counts them', async () => {
+      const first = await makeToken('a');
+      await makeToken('b');
+      const gone = await makeToken('c');
+      const expired = await makeToken('d');
+      await revoke(gone);
+      await db()
+        .$executeRaw`UPDATE api_tokens SET expires_at = now() - interval '1 day' WHERE name = 'd'`;
+      const before = await db().$queryRaw<{ revoked_at: Date }[]>`
+        SELECT revoked_at FROM api_tokens WHERE name = 'c'`;
+
+      const response = await revokeAll();
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ revoked: 2 });
+      const rows = await db().$queryRaw<{ name: string; revoked_at: Date | null }[]>`
+        SELECT name, revoked_at FROM api_tokens ORDER BY name`;
+      const byName = Object.fromEntries(rows.map((row) => [row.name, row.revoked_at]));
+      expect(byName.a).not.toBeNull();
+      expect(byName.a!.getTime()).toBe(byName.b!.getTime());
+      expect(byName.c!.getTime()).toBe(before[0]!.revoked_at.getTime());
+      expect(byName.d).toBeNull();
+      expect(await statusOf(first)).toBe('revoked');
+      expect(await statusOf(expired)).toBe('expired');
+    });
+
+    it('answers 0 when nothing is active, and repeats harmlessly', async () => {
+      await makeToken('a');
+      expect((await revokeAll()).body).toEqual({ revoked: 1 });
+
+      const again = await revokeAll();
+
+      expect(again.status).toBe(200);
+      expect(again.body).toEqual({ revoked: 0 });
+    });
+  });
+
+  describe('who may revoke', () => {
+    it('answers only the operator session, and an API token cannot revoke itself', async () => {
+      const created = await create({ name: 'CI', projects: 'all', expiresAt: inDays(30) });
+      const apiToken = created.body.value as string;
+      const id = created.body.id as string;
+      const credentials: Record<string, Record<string, string>> = {
+        'an API token': { Authorization: `Bearer ${apiToken}` },
+        'the worker token': { Authorization: `Bearer ${WORKER_TOKEN}` },
+        'the controller token': { Authorization: `Bearer ${CONTROLLER_TOKEN}` },
+        'no credential': {},
+      };
+      for (const [label, headers] of Object.entries(credentials)) {
+        for (const path of [`/api/api-tokens/${id}/revoke`, '/api/api-tokens/revoke-all']) {
+          const response = await http()
+            .post(path)
+            .set({ Origin: STUDIO_ORIGIN, ...headers });
+          expect(response.status, `${path} with ${label}`).toBe(401);
+        }
+      }
+      expect(await statusOf(id)).toBe('active');
+    });
+
+    it('refuses both from another origin even with the session', async () => {
+      const id = await makeToken('CI');
+      for (const path of [`/api/api-tokens/${id}/revoke`, '/api/api-tokens/revoke-all']) {
+        const response = await http()
+          .post(path)
+          .set({ Origin: 'https://evil.example.com', Cookie: cookie });
+        expect(response.status, path).toBe(403);
+      }
+      expect(await statusOf(id)).toBe('active');
     });
   });
 

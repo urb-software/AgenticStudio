@@ -1,30 +1,39 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { API_TOKEN_NAME_MAX } from './api-tokens.service.js';
+import {
+  API_TOKEN_NAME_MAX,
+  EXPIRY_RANGE,
+  EXPIRY_REQUIRED,
+  MAX_TOKEN_PROJECTS,
+  NAME_REQUIRED,
+  NAME_TOO_LONG,
+  PROJECT_INVALID,
+  PROJECTS_REQUIRED,
+  PROJECTS_TOO_MANY,
+} from './api-token-limits.js';
 
 /** `POST /api/api-tokens` body; an unknown field is a 400. */
 export const createApiTokenRequestSchema = z
   .strictObject({
     name: z
-      .string({ error: 'Enter a name for the token.' })
-      .min(1, { error: 'Enter a name for the token.' })
-      .max(API_TOKEN_NAME_MAX, { error: `Use at most ${API_TOKEN_NAME_MAX} characters.` })
+      .string({ error: NAME_REQUIRED })
+      .trim()
+      .min(1, { error: NAME_REQUIRED })
+      .max(API_TOKEN_NAME_MAX, { error: NAME_TOO_LONG })
       .describe('Unique among the active tokens, case aside.'),
     projects: z
       .union(
         [
           z.literal('all'),
           z
-            .array(z.uuid({ error: 'A chosen Project is not valid.' }))
-            .min(1, { error: 'Choose at least one Project, or all Projects.' })
-            .max(100, { error: 'Choose at most 100 Projects, or all Projects.' }),
+            .array(z.uuid({ error: PROJECT_INVALID }))
+            .min(1, { error: PROJECTS_REQUIRED })
+            .max(MAX_TOKEN_PROJECTS, { error: PROJECTS_TOO_MANY }),
         ],
-        { error: 'Choose at least one Project, or all Projects.' },
+        { error: PROJECTS_REQUIRED },
       )
       .describe('The Projects the token reaches: "all" (including later ones), or their ids.'),
-    expiresAt: z.iso
-      .datetime({ offset: true, error: 'Choose when the token expires.' })
-      .describe('In the future and at most 365 days from now.'),
+    expiresAt: z.iso.datetime({ offset: true, error: EXPIRY_REQUIRED }).describe(EXPIRY_RANGE),
   })
   .meta({ id: 'CreateApiTokenRequest' });
 
@@ -51,7 +60,13 @@ export const apiTokenResponseSchema = z
     createdAt: z.iso.datetime(),
     expiresAt: z.iso.datetime(),
     lastUsedAt: z.iso.datetime().nullable().describe('Null: tokens are not accepted yet.'),
-    status: z.enum(['active', 'expired']),
+    revokedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe('When the token was revoked; null if it was not.'),
+    status: z
+      .enum(['active', 'expired', 'revoked'])
+      .describe('Revoked wins over expired. Only an active token can be revoked.'),
   })
   .meta({ id: 'ApiToken' });
 
@@ -70,3 +85,10 @@ export const createdApiTokenResponseSchema = apiTokenResponseSchema
   .meta({ id: 'CreatedApiToken' });
 
 export class CreatedApiTokenResponseDto extends createZodDto(createdApiTokenResponseSchema) {}
+
+/** `POST /api/api-tokens/revoke-all` response. */
+export const revokeAllApiTokensResponseSchema = z
+  .object({ revoked: z.number().int().min(0).describe('How many active tokens were revoked.') })
+  .meta({ id: 'RevokeAllApiTokensResult' });
+
+export class RevokeAllApiTokensResponseDto extends createZodDto(revokeAllApiTokensResponseSchema) {}
