@@ -10,6 +10,7 @@ export function generateApiTokenValue(): string {
 
 /** The only form Studio stores of a value: its SHA-256 digest in hex. */
 export function hashApiTokenValue(value: string): string {
+  // The value is 32 random bytes, not a password, so a fast hash is correct.
   return createHash('sha256').update(value).digest('hex');
 }
 
