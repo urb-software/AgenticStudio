@@ -95,7 +95,17 @@ export const zApiTokenHistoryItemOutput = z.object({
     actor: z.string(),
     action: z.string(),
     result: z.enum(['ok', 'denied']),
-    reason: z.string().nullable(),
+    reason: z.enum([
+        'unknown_token',
+        'tokens_disabled',
+        'revoked',
+        'expired',
+        'missing_scope',
+        'route_not_open',
+        'rate_limited',
+        'not_found_or_outside_reach',
+        'too_many_streams'
+    ]).nullable(),
     project: z.object({
         id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         name: z.string().nullable()

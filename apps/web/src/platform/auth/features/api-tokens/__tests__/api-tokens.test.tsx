@@ -467,7 +467,7 @@ describe('the API tokens screen', () => {
         [ci.id]: [
           historyItem({
             action: 'request.denied',
-            reason: 'outside_reach',
+            reason: 'not_found_or_outside_reach',
             project: { id: PROJECT_A, name: 'Alpha' },
             ip: '198.51.100.4',
             occurredAt: new Date(Date.now() - 60_000).toISOString(),
@@ -498,7 +498,7 @@ describe('the API tokens screen', () => {
       const [denied, created] = within(history).getAllByRole('row').slice(1);
       expect(within(denied!).getByText('Request denied')).toBeTruthy();
       expect(within(denied!).getByText('Denied')).toBeTruthy();
-      expect(within(denied!).getByText("Outside the token's reach")).toBeTruthy();
+      expect(within(denied!).getByText("Not found, or outside the token's reach")).toBeTruthy();
       expect(within(denied!).getByText('Alpha')).toBeTruthy();
       expect(within(denied!).getByText('198.51.100.4')).toBeTruthy();
       expect(within(denied!).getByText('1m ago')).toBeTruthy();

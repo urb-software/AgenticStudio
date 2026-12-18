@@ -6,7 +6,6 @@ import {
   type OnApplicationShutdown,
   type OnModuleInit,
 } from '@nestjs/common';
-import { redactSecrets } from '../../../http/redact.js';
 import { type JobQueue, JobAlreadyActiveError, JobQueues } from '../../../queue/job-queue.js';
 import { API_TOKEN_CLOCK, type Clock } from '../api-token-clock.js';
 import {
@@ -101,9 +100,9 @@ export class ApiTokenAuditCleanupJob
       await this.queue?.enqueue(JOB_ID, {});
     } catch (error) {
       if (error instanceof JobAlreadyActiveError) return;
+      const name = error instanceof Error ? error.name : 'unknown error';
       this.logger.error(
-        'Could not queue the API token audit clean-up; it is tried again tomorrow.',
-        redactSecrets(error instanceof Error ? error.message : String(error)),
+        `Could not queue the API token audit clean-up [${name}]; it is tried again tomorrow.`,
       );
     }
   }

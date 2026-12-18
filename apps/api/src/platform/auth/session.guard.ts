@@ -101,14 +101,13 @@ export class SessionGuard implements CanActivate {
     throw new UnauthorizedException(NOT_AUTHENTICATED);
   }
 
-  /** Why the token was refused, recorded for the audit; a failure here never changes the 401. */
-  private async recordRefusal(request: HttpRequest, scope: ApiTokenScope | undefined) {
-    try {
-      const refusal = await this.apiTokens.diagnose(request.headers.authorization, scope);
-      await this.denials.record(refusal, auditOriginOf(request));
-    } catch (error) {
-      this.logger.error('Could not work out why an API token was refused', error);
-    }
+  /** Why the token was refused, recorded for the audit; a failure there never changes the 401. */
+  private recordRefusal(request: HttpRequest, scope: ApiTokenScope | undefined): Promise<void> {
+    const authorization = request.headers.authorization;
+    return this.denials.record(
+      () => this.apiTokens.diagnose(authorization, scope),
+      auditOriginOf(request),
+    );
   }
 
   /** The token's reach and id, or `null`; over the rate limit is a 429, an unreadable counter a 503. */
@@ -140,8 +139,10 @@ export class SessionGuard implements CanActivate {
     }
   }
 
-  private requireToken(expected: KeyObject | null, request: HttpRequest): true {
+  private async requireToken(expected: KeyObject | null, request: HttpRequest): Promise<true> {
     if (verifyBearerToken(expected, request.headers.authorization)) return true;
+    // An API token on a route that takes only its own token is a token denial too.
+    if (claimsApiToken(request.headers.authorization)) await this.recordRefusal(request, undefined);
     throw new UnauthorizedException(NOT_AUTHENTICATED);
   }
 }

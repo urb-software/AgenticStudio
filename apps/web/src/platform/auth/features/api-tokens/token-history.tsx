@@ -18,7 +18,8 @@ const ACTION_LABEL: Record<string, string> = {
   'request.denied': 'Request denied',
 };
 
-const REASON_LABEL: Record<string, string> = {
+/** Keyed by the contract's reason type, so a new reason fails the type check until it has a label. */
+const REASON_LABEL: Record<NonNullable<ApiTokenHistoryItemOutput['reason']>, string> = {
   unknown_token: 'Unknown token',
   tokens_disabled: 'Token access switched off',
   revoked: 'Token revoked',
@@ -26,7 +27,7 @@ const REASON_LABEL: Record<string, string> = {
   missing_scope: 'Scope missing',
   route_not_open: 'Endpoint not open to tokens',
   rate_limited: 'Rate limit reached',
-  outside_reach: "Outside the token's reach",
+  not_found_or_outside_reach: "Not found, or outside the token's reach",
   too_many_streams: 'Too many live streams',
 };
 
@@ -54,9 +55,7 @@ function HistoryRow({ item, now }: { item: ApiTokenHistoryItemOutput; now: numbe
       <td className={CELL}>
         <Badge>{item.result === 'ok' ? 'OK' : 'Denied'}</Badge>
       </td>
-      <td className={CELL}>
-        {item.reason === null ? '' : (REASON_LABEL[item.reason] ?? item.reason)}
-      </td>
+      <td className={CELL}>{item.reason === null ? '' : REASON_LABEL[item.reason]}</td>
       <td className={`${CELL} break-words`}>{projectLabel(item)}</td>
       <td className={`${CELL} font-mono text-code`}>{item.ip}</td>
     </tr>

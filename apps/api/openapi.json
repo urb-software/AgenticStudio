@@ -5816,11 +5816,26 @@
             ]
           },
           "reason": {
-            "description": "Why a request was denied; null otherwise.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unknown_token",
+                  "tokens_disabled",
+                  "revoked",
+                  "expired",
+                  "missing_scope",
+                  "route_not_open",
+                  "rate_limited",
+                  "not_found_or_outside_reach",
+                  "too_many_streams"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a request was denied; null otherwise."
           },
           "project": {
             "anyOf": [

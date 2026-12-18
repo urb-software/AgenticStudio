@@ -5,24 +5,10 @@ import type {
   AuditCursor,
   AuditEntry,
   AuditResult,
+  DenialReason,
   StoredAuditEntry,
 } from './api-token-audit.js';
-
-/** The columns of an audit row, as Prisma writes them. */
-export function toAuditData(entry: AuditEntry) {
-  return {
-    occurredAt: entry.occurredAt,
-    actor: entry.actor,
-    tokenId: entry.tokenId,
-    action: entry.action,
-    projectId: entry.projectId,
-    result: entry.result,
-    reason: entry.reason,
-    ip: entry.ip,
-    correlationId: entry.correlationId,
-    route: entry.route,
-  };
-}
+import { toAuditData } from './audit-row.js';
 
 /** PostgreSQL adapter of {@link ApiTokenAuditStore}: the `api_token_audit` table only. */
 @Injectable()
@@ -49,7 +35,11 @@ export class PrismaApiTokenAuditStore implements ApiTokenAuditStore {
       orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
       take: limit,
     });
-    return rows.map((row) => ({ ...row, result: row.result as AuditResult }));
+    return rows.map((row) => ({
+      ...row,
+      result: row.result as AuditResult,
+      reason: row.reason as DenialReason | null,
+    }));
   }
 
   async deleteOlderThan(cutoff: Date, limit: number): Promise<number> {

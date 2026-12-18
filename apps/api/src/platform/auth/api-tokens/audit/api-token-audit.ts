@@ -21,17 +21,26 @@ export interface AuditOrigin {
   route: string;
 }
 
-/** Why a request with an API token was refused. An open set, so later scopes can add to it. */
-export type DenialReason =
-  | 'unknown_token'
-  | 'tokens_disabled'
-  | 'revoked'
-  | 'expired'
-  | 'missing_scope'
-  | 'route_not_open'
-  | 'rate_limited'
-  | 'outside_reach'
-  | 'too_many_streams';
+/** Why a request with an API token was refused. */
+export const DENIAL_REASONS = [
+  'unknown_token',
+  'tokens_disabled',
+  'revoked',
+  'expired',
+  'missing_scope',
+  'route_not_open',
+  'rate_limited',
+  'not_found_or_outside_reach',
+  'too_many_streams',
+] as const;
+
+export type DenialReason = (typeof DENIAL_REASONS)[number];
+
+/** The actor of every row for now; a later scope adds `operator via token`. */
+export const OPERATOR_ACTOR = 'operator';
+
+/** A UUID in text form, as ids reach the API. */
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AuditResult = 'ok' | 'denied';
 
@@ -46,7 +55,7 @@ export interface AuditEntry extends AuditOrigin {
   action: string;
   projectId: string | null;
   result: AuditResult;
-  reason: string | null;
+  reason: DenialReason | null;
 }
 
 export interface StoredAuditEntry extends AuditEntry {
@@ -68,23 +77,4 @@ export interface ApiTokenAuditStore {
 
   /** Deletes at most `limit` rows with `occurredAt` before `cutoff`; returns how many. */
   deleteOlderThan(cutoff: Date, limit: number): Promise<number>;
-}
-
-/** The row a lifecycle change writes in its own transaction. */
-export function lifecycleEntry(
-  action: string,
-  tokenId: string,
-  origin: AuditOrigin,
-  now: Date,
-): AuditEntry {
-  return {
-    ...origin,
-    occurredAt: now,
-    actor: 'operator',
-    tokenId,
-    action,
-    projectId: null,
-    result: 'ok',
-    reason: null,
-  };
 }

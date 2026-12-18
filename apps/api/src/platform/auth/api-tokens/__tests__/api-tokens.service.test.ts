@@ -398,7 +398,7 @@ describe('the history of a token', () => {
       tokenId: token.id,
       action: 'request.denied',
       result: 'denied' as const,
-      reason: 'outside_reach',
+      reason: 'not_found_or_outside_reach' as const,
       ip: '203.0.113.7',
       correlationId: 'c',
       route: 'GET /api/projects/:id',
@@ -410,12 +410,38 @@ describe('the history of a token', () => {
 
     expect(history.items.map((item) => [item.action, item.reason])).toEqual([
       ['request.denied', 'revoked'],
-      ['request.denied', 'outside_reach'],
+      ['request.denied', 'not_found_or_outside_reach'],
       ['token.created', null],
     ]);
     expect(history.items[1]!.project).toEqual({ id: B, name: 'Beta' });
     expect(history.items[0]!.project).toBeNull();
     expect(history.nextCursor).toBeNull();
+  });
+
+  it("never shows another token's rows in a token's history", async () => {
+    const { store, service } = setup();
+    const a = await service.create({ name: 'A', projects: 'all', expiresAt: inDays(7) });
+    const b = await service.create({ name: 'B', projects: 'all', expiresAt: inDays(7) });
+    await service.revoke(b.token.id);
+    await store.audit.append({
+      occurredAt: at(3),
+      actor: 'operator',
+      tokenId: b.token.id,
+      action: 'request.denied',
+      projectId: null,
+      result: 'denied',
+      reason: 'expired',
+      ip: '203.0.113.7',
+      correlationId: 'only-b',
+      route: 'GET /api/projects',
+    });
+
+    const forA = await service.history(a.token.id);
+    const forB = await service.history(b.token.id);
+
+    expect(forA.items.map((item) => item.tokenId)).toEqual([a.token.id]);
+    expect(forB.items.map((item) => item.tokenId)).toEqual([b.token.id, b.token.id, b.token.id]);
+    expect(forA.items.map((item) => item.correlationId)).not.toContain('only-b');
   });
 
   it('pages with a cursor and never repeats or skips a row', async () => {

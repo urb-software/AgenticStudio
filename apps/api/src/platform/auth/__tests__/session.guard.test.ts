@@ -11,6 +11,9 @@ import { ApiTokenRoute } from '../api-token-route.js';
 import type { HttpRequest } from '../http-types.js';
 import { IS_PUBLIC } from '../public.decorator.js';
 import { Reach } from '../reach.js';
+import { FakeRedis } from '../api-tokens/__tests__/fake-redis.js';
+import { InMemoryAuditStore } from '../api-tokens/__tests__/in-memory-audit-store.js';
+import { ApiTokenDenials as RealDenials } from '../api-tokens/audit/api-token-denials.js';
 import { SessionCookie } from '../session-cookie.js';
 import { SessionGuard } from '../session.guard.js';
 import type { SessionStore } from '../session-store.js';
@@ -35,7 +38,9 @@ function setup(accepts: Reach | null | Error = REACH) {
     return accepts === null ? null : { reach: accepts, tokenId: TOKEN_ID };
   });
   const diagnose = vi.fn(async () => ({ tokenId: TOKEN_ID, reason: 'revoked' as const }));
-  const record = vi.fn(async () => {});
+  const record = vi.fn(async (source: unknown) =>
+    typeof source === 'function' ? await (source as () => Promise<unknown>)() : source,
+  );
   const guard = new SessionGuard(
     new Reflector(),
     cookie,
@@ -191,14 +196,12 @@ describe('SessionGuard decision table for API tokens', () => {
       await guard.canActivate(ctx).catch(() => null);
 
       expect(diagnose).toHaveBeenCalledWith(`Bearer ${API_TOKEN}`, 'read');
-      expect(record).toHaveBeenCalledWith(
-        { tokenId: TOKEN_ID, reason: 'revoked' },
-        {
-          ip: '203.0.113.7',
-          correlationId: (request as { correlationId?: string }).correlationId,
-          route: 'GET /api/projects',
-        },
-      );
+      expect(await record.mock.results[0]!.value).toEqual({ tokenId: TOKEN_ID, reason: 'revoked' });
+      expect(record).toHaveBeenCalledWith(expect.any(Function), {
+        ip: '203.0.113.7',
+        correlationId: (request as { correlationId?: string }).correlationId,
+        route: 'GET /api/projects',
+      });
       expect((request as { correlationId?: string }).correlationId).toMatch(/^[0-9a-f-]{36}$/);
     });
 
@@ -240,13 +243,51 @@ describe('SessionGuard decision table for API tokens', () => {
       for (const { record } of [refused, down, ok]) expect(record).not.toHaveBeenCalled();
     });
 
-    it('keeps the 401 when working out the reason fails', async () => {
-      const { guard, diagnose, record } = setup(null);
-      diagnose.mockRejectedValueOnce(new Error('database down'));
-      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    it('records a sat_ bearer on a worker or controller route as route_not_open, and ignores a public route', async () => {
+      const { guard, diagnose, record } = setup();
+
+      expect(await status(guard, 'worker', bearer(API_TOKEN))).toBe(401);
+      expect(await status(guard, 'controller', bearer(API_TOKEN))).toBe(401);
+      expect(diagnose).toHaveBeenCalledTimes(2);
+      expect(diagnose).toHaveBeenCalledWith(`Bearer ${API_TOKEN}`, undefined);
+      record.mockClear();
+      expect(await status(guard, 'public', bearer(API_TOKEN))).toBe(200);
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('keeps the 401, and logs neither the value nor the hash, when working out the reason fails', async () => {
+      const hash = createHash('sha256').update(API_TOKEN).digest('hex');
+      const store = new InMemoryAuditStore();
+      const denials = new RealDenials(store, new FakeRedis().asRedis(), () => new Date());
+      const guard = new SessionGuard(
+        new Reflector(),
+        cookie,
+        sessions,
+        config,
+        {
+          admit: async () => null,
+          diagnose: async () => {
+            throw new Error(`select where token_hash = '${hash}' for ${API_TOKEN}`);
+          },
+        } as unknown as ApiTokenAuthenticator,
+        denials,
+      );
+      const logged: string[] = [];
+      for (const level of ['error', 'warn', 'log', 'debug', 'verbose'] as const) {
+        vi.spyOn(Logger.prototype, level).mockImplementation((...args: unknown[]) => {
+          logged.push(args.map((arg) => JSON.stringify(arg)).join(' '));
+        });
+      }
 
       expect(await status(guard, 'token', bearer(API_TOKEN))).toBe(401);
-      expect(record).not.toHaveBeenCalled();
+
+      expect(logged.length).toBeGreaterThan(0);
+      for (const line of logged) {
+        expect(line).not.toContain(hash);
+        expect(line).not.toContain(API_TOKEN);
+      }
+      expect(store.rows).toEqual([]);
+      vi.restoreAllMocks();
     });
 
     it('remembers the token on the request of an admitted token, for the 404 and 429 it may meet later', async () => {

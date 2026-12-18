@@ -4,7 +4,7 @@ import { RateLimitUnavailableError } from '../rate-limit-errors.js';
 import { REDIS_CLIENT } from '../redis.js';
 import { API_TOKEN_RATE_LIMIT } from './api-token-limits.js';
 
-// Shared with the audit cap. One round trip: count the request, start the window on the first one, answer the time left.
+// One round trip: count the request, start the window on the first one, answer the time left.
 export const FIXED_WINDOW_HIT = `
 local count = redis.call('INCR', KEYS[1])
 local ttl = redis.call('PTTL', KEYS[1])

@@ -11,7 +11,7 @@ import {
   PROJECTS_REQUIRED,
   PROJECTS_TOO_MANY,
 } from './api-token-limits.js';
-import { HISTORY_PAGE_MAX, HISTORY_PAGE_SIZE } from './audit/api-token-audit.js';
+import { DENIAL_REASONS, HISTORY_PAGE_MAX, HISTORY_PAGE_SIZE } from './audit/api-token-audit.js';
 
 /** `POST /api/api-tokens` body; an unknown field is a 400. */
 export const createApiTokenRequestSchema = z
@@ -130,7 +130,7 @@ const historyItemSchema = z
     actor: z.string().describe('`operator`, or later `operator via token`.'),
     action: z.string().describe('An open set: `token.created`, `request.denied`, ...'),
     result: z.enum(['ok', 'denied']),
-    reason: z.string().nullable().describe('Why a request was denied; null otherwise.'),
+    reason: z.enum(DENIAL_REASONS).nullable().describe('Why a request was denied; null otherwise.'),
     project: z
       .object({ id: z.uuid(), name: z.string().nullable() })
       .nullable()

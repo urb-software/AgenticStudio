@@ -39,7 +39,10 @@ describe('ApiTokenCallerAuditInterceptor', () => {
 
     await expect(handle()).rejects.toBe(error);
 
-    expect(record).toHaveBeenCalledWith({ tokenId: TOKEN, reason: 'outside_reach' }, origin);
+    expect(record).toHaveBeenCalledWith(
+      { tokenId: TOKEN, reason: 'not_found_or_outside_reach' },
+      origin,
+    );
   });
 
   it('does not record a 404 for a token that reaches every Project', async () => {

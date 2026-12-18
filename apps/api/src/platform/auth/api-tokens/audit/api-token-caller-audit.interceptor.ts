@@ -27,7 +27,7 @@ export class ApiTokenCallerAuditInterceptor implements NestInterceptor {
         const status = error instanceof HttpException ? error.getStatus() : 0;
         const reason: DenialReason | undefined =
           status === HttpStatus.NOT_FOUND && !caller.reachesAll
-            ? 'outside_reach'
+            ? 'not_found_or_outside_reach'
             : status === HttpStatus.TOO_MANY_REQUESTS
               ? 'too_many_streams'
               : undefined;

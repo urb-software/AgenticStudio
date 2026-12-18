@@ -86,7 +86,7 @@ describe('ApiTokenDenials', () => {
     ]);
   });
 
-  it('never throws when the write fails, and logs without the origin or any credential', async () => {
+  it('never throws when the write fails, and logs only the error class, not its message', async () => {
     const { store, denials } = setup();
     store.failing = true;
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
@@ -96,16 +96,31 @@ describe('ApiTokenDenials', () => {
     ).resolves.toBeUndefined();
 
     expect(error).toHaveBeenCalledTimes(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain('reason=expired');
+    expect(String(error.mock.calls[0]?.[0])).toBe(
+      'Could not record a denied API token request [Error]',
+    );
+    expect(JSON.stringify(error.mock.calls)).not.toContain('audit store down');
   });
 
-  it('still records when the counter is unavailable', async () => {
+  it('checks the cap before working out the denial, so a flood past it costs no lookup', async () => {
+    const { denials } = setup();
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const work = vi.fn(async () => ({ tokenId: null, reason: 'unknown_token' as const }));
+
+    for (let i = 0; i < 100; i += 1) await denials.record(work, origin());
+
+    expect(work).toHaveBeenCalledTimes(60);
+  });
+
+  it('when the counter is unreadable keeps a row that names a token and drops one that does not', async () => {
     const { store, denials, redis } = setup();
     redis.down = true;
-    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
 
     await denials.record({ tokenId: null, reason: 'unknown_token' }, origin());
+    await denials.record({ tokenId: TOKEN, reason: 'revoked' }, origin());
 
-    expect(store.rows).toHaveLength(1);
+    expect(store.rows.map((row) => row.tokenId)).toEqual([TOKEN]);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('count=1');
   });
 });

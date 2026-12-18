@@ -2,7 +2,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { clientIpLimitKey } from '../../client-ip-limit-key.js';
 import { REDIS_CLIENT } from '../../redis.js';
-import { redactSecrets } from '../../../http/redact.js';
 import { API_TOKEN_CLOCK, type Clock } from '../api-token-clock.js';
 import { FIXED_WINDOW_HIT } from '../api-token-rate-limiter.js';
 import {
@@ -11,6 +10,7 @@ import {
   type AuditOrigin,
   DENIED_AUDIT_RATE,
   type DenialReason,
+  OPERATOR_ACTOR,
 } from './api-token-audit.js';
 
 export interface Denial {
@@ -20,10 +20,15 @@ export interface Denial {
   projectId?: string | null;
 }
 
+/** A denial, or the work of finding it out, which only runs once the address has room. */
+export type DenialSource = Denial | (() => Promise<Denial>);
+
+type CapState = 'room' | 'full' | 'unreadable';
+
 /**
  * Records denied API token requests. It never throws, so a failed write cannot change the status
- * the caller answers. A flood from one address (an unknown token tried over and over) keeps at
- * most {@link DENIED_AUDIT_RATE} rows a minute; the rest only raise a count in the log.
+ * the caller answers, and it logs only an error's class, never its message (which may echo a
+ * hash). A flood from one address keeps at most {@link DENIED_AUDIT_RATE} rows a minute.
  */
 @Injectable()
 export class ApiTokenDenials {
@@ -35,13 +40,21 @@ export class ApiTokenDenials {
     @Inject(API_TOKEN_CLOCK) private readonly clock: Clock,
   ) {}
 
-  async record(denial: Denial, origin: AuditOrigin): Promise<void> {
+  async record(source: DenialSource, origin: AuditOrigin): Promise<void> {
     try {
-      if (!(await this.withinCap(origin.ip))) return;
+      const cap = await this.capState(origin.ip);
+      if (cap === 'full') return;
+      const denial = typeof source === 'function' ? await source() : source;
+      if (cap === 'unreadable' && denial.tokenId === null) {
+        this.logger.warn(
+          'The denied-request audit counter is unavailable; an unknown-token row was dropped [count=1]',
+        );
+        return;
+      }
       await this.store.append({
         ...origin,
         occurredAt: this.clock(),
-        actor: 'operator',
+        actor: OPERATOR_ACTOR,
         tokenId: denial.tokenId,
         action: 'request.denied',
         projectId: denial.projectId ?? null,
@@ -49,16 +62,12 @@ export class ApiTokenDenials {
         reason: denial.reason,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(
-        `Could not record a denied API token request [reason=${denial.reason}]`,
-        redactSecrets(message),
-      );
+      const name = error instanceof Error ? error.name : 'unknown error';
+      this.logger.error(`Could not record a denied API token request [${name}]`);
     }
   }
 
-  /** Whether this address may still add a row this minute. An unreadable counter lets it. */
-  private async withinCap(ip: string): Promise<boolean> {
+  private async capState(ip: string): Promise<CapState> {
     const { maxRows, windowMs } = DENIED_AUDIT_RATE;
     let count: number;
     try {
@@ -70,14 +79,13 @@ export class ApiTokenDenials {
       );
       count = Number((reply as [number, number])[0]);
     } catch {
-      this.logger.warn('The denied-request audit counter is unavailable; the row is kept.');
-      return true;
+      return 'unreadable';
     }
     if (count === maxRows + 1) {
       this.logger.warn(
         `Denied-request audit cap reached; later denials this minute are not stored [count=${count}]`,
       );
     }
-    return count <= maxRows;
+    return count <= maxRows ? 'room' : 'full';
   }
 }

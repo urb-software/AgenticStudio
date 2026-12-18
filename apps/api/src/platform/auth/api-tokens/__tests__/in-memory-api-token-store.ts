@@ -1,4 +1,5 @@
-import { type AuditOrigin, lifecycleEntry } from '../audit/api-token-audit.js';
+import type { AuditOrigin } from '../audit/api-token-audit.js';
+import { lifecycleEntry } from '../audit/audit-row.js';
 import { InMemoryAuditStore } from './in-memory-audit-store.js';
 import { isActive } from '../api-token-status.js';
 import type { ApiTokenProjectLookup } from '../api-token-project-lookup.js';

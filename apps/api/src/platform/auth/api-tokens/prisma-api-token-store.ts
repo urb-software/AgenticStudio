@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DATABASE_CLIENT, type DatabaseClient } from '../../database/database.module.js';
-import { type AuditOrigin, lifecycleEntry } from './audit/api-token-audit.js';
-import { toAuditData } from './audit/prisma-api-token-audit-store.js';
+import type { AuditOrigin } from './audit/api-token-audit.js';
+import { lifecycleEntry, toAuditData } from './audit/audit-row.js';
 import type {
   ApiTokenStore,
   CreateOutcome,

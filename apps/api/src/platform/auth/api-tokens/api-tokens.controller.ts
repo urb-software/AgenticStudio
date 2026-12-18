@@ -121,7 +121,6 @@ export class ApiTokensController {
     return toResponse(await this.tokens.revoke(id, auditOriginOf(request)));
   }
 
-  /** Read only, and session only like the rest: no endpoint changes or deletes an audit row. */
   @Get(':id/history')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({

@@ -7,6 +7,7 @@ import {
 import {
   API_TOKEN_AUDIT_STORE,
   HISTORY_PAGE_SIZE,
+  UUID_PATTERN,
   type ApiTokenAuditStore,
   type AuditOrigin,
   type StoredAuditEntry,
@@ -158,7 +159,7 @@ export class ApiTokensService {
   /** Revokes the token if it is active; a revoked or expired one is returned as it is. */
   async revoke(id: string, origin: AuditOrigin): Promise<ApiTokenView> {
     const now = this.clock();
-    const token = UUID.test(id) ? await this.store.revoke(id, now, origin) : undefined;
+    const token = UUID_PATTERN.test(id) ? await this.store.revoke(id, now, origin) : undefined;
     if (token === undefined) throw tokenNotFound();
     const names = await this.projects.projectNames(token.projectIds);
     return view(token, names, now);
@@ -171,7 +172,7 @@ export class ApiTokensService {
 
   /** The token's audit rows, newest first, a page at a time. */
   async history(id: string, query: HistoryQuery = {}): Promise<ApiTokenHistoryPage> {
-    if (!UUID.test(id) || (await this.store.findById(id)) === null) throw tokenNotFound();
+    if (!UUID_PATTERN.test(id) || (await this.store.findById(id)) === null) throw tokenNotFound();
     const after = query.before === undefined ? undefined : decodeCursor(query.before);
     if (query.before !== undefined && after === undefined) {
       throw new FieldProblemException(HttpStatus.BAD_REQUEST, 'The request is invalid.', [
@@ -208,8 +209,6 @@ function tokenNotFound(): ProblemException {
     detail: 'No API token has this id.',
   });
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function view(token: StoredApiToken, names: ReadonlyMap<string, string>, now: Date): ApiTokenView {
   return {

@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ApiTokenDenials } from '../platform/auth/api-tokens/audit/api-token-denials.js';
 import { ApiTokenAuditCleanup } from '../platform/auth/api-tokens/audit/api-token-audit-cleanup.js';
 import {
   API_TOKEN_AUDIT_STORE,
@@ -39,6 +40,29 @@ interface AuditRow {
   ip: string;
   correlation_id: string;
   route: string;
+}
+
+/** Supertest connects over loopback; the address comes back as IPv4, IPv4-mapped or IPv6. */
+const LOOPBACK = /^(::ffff:)?127\.0\.0\.1$|^::1$/;
+
+/** Every field of a denied-request row, checked against the answer the caller got. */
+function expectDenied(
+  row: AuditRow,
+  answer: { body: { correlationId?: string } },
+  expected: { tokenId: string | null; reason: string; route: string },
+) {
+  expect(row).toMatchObject({
+    actor: 'operator',
+    action: 'request.denied',
+    result: 'denied',
+    project_id: null,
+    token_id: expected.tokenId,
+    reason: expected.reason,
+    route: expected.route,
+    correlation_id: answer.body.correlationId,
+  });
+  expect(row.ip).toMatch(LOOPBACK);
+  expect(row.occurred_at.getTime()).toBeGreaterThan(Date.now() - 60_000);
 }
 
 describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
@@ -158,6 +182,34 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
     });
   });
 
+  describe('when the audit insert fails', () => {
+    it('rolls the change back: no token is created, revoked or revoked-all', async () => {
+      const keep = await makeToken('all', 'keep');
+      await makeToken('all', 'other');
+      await db().$executeRaw`ALTER TABLE api_token_audit RENAME TO api_token_audit_off`;
+      try {
+        const created = await asOperator(http().post('/api/api-tokens')).send({
+          name: 'new',
+          projects: 'all',
+          expiresAt: inDays(7),
+        });
+        const revoked = await asOperator(http().post(`/api/api-tokens/${keep.id}/revoke`));
+        const revokedAll = await asOperator(http().post('/api/api-tokens/revoke-all'));
+
+        expect([created.status, revoked.status, revokedAll.status]).toEqual([500, 500, 500]);
+      } finally {
+        await db().$executeRaw`ALTER TABLE api_token_audit_off RENAME TO api_token_audit`;
+      }
+
+      const stored = await db().$queryRaw<{ name: string; revoked_at: Date | null }[]>`
+        SELECT name, revoked_at FROM api_tokens ORDER BY name`;
+      expect(stored).toEqual([
+        { name: 'keep', revoked_at: null },
+        { name: 'other', revoked_at: null },
+      ]);
+    });
+  });
+
   describe('denied requests', () => {
     it('records a revoked token, an expired one and a token on a route not open to tokens', async () => {
       const revoked = await makeToken('all', 'revoked');
@@ -186,14 +238,13 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
         'GET /api/projects',
         'GET /api/api-tokens',
       ]);
+      const expected = [
+        { tokenId: revoked.id, reason: 'revoked', route: 'GET /api/projects' },
+        { tokenId: expired.id, reason: 'expired', route: 'GET /api/projects' },
+        { tokenId: closed.id, reason: 'route_not_open', route: 'GET /api/api-tokens' },
+      ];
       for (const [index, row] of found.entries()) {
-        expect(row).toMatchObject({
-          action: 'request.denied',
-          result: 'denied',
-          actor: 'operator',
-        });
-        expect(row.ip).not.toBe('');
-        expect(row.correlation_id).toBe(answers[index]!.body.correlationId);
+        expectDenied(row, answers[index]!, expected[index]!);
       }
     });
 
@@ -206,12 +257,16 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
         .set(bearer(value));
 
       expect(answer.status).toBe(401);
-      expect(await rows()).toEqual([
-        expect.objectContaining({ token_id: null, reason: 'tokens_disabled', result: 'denied' }),
-      ]);
+      const found = await rows();
+      expect(found).toHaveLength(1);
+      expectDenied(found[0]!, answer, {
+        tokenId: null,
+        reason: 'tokens_disabled',
+        route: 'GET /api/projects',
+      });
     });
 
-    it("records a Project outside the token's reach as outside_reach, with the 404 unchanged", async () => {
+    it("records a Project outside the token's reach as not_found_or_outside_reach, with the 404 unchanged", async () => {
       const alpha = await makeProject('Alpha');
       const beta = await makeProject('Beta');
       const { value, id } = await makeToken([alpha]);
@@ -223,14 +278,12 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
       expect(inside.status).toBe(200);
       expect(outside.status).toBe(404);
       const found = await rows();
-      expect(found).toEqual([
-        expect.objectContaining({
-          token_id: id,
-          reason: 'outside_reach',
-          route: 'GET /api/projects/:id',
-          correlation_id: outside.body.correlationId,
-        }),
-      ]);
+      expect(found).toHaveLength(1);
+      expectDenied(found[0]!, outside, {
+        tokenId: id,
+        reason: 'not_found_or_outside_reach',
+        route: 'GET /api/projects/:id',
+      });
     });
 
     it('does not record a 404 for a token that reaches every Project', async () => {
@@ -259,13 +312,13 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
 
       expect(limited.status).toBe(429);
       expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
-      expect(await rows()).toEqual([
-        expect.objectContaining({
-          token_id: id,
-          reason: 'rate_limited',
-          correlation_id: limited.body.correlationId,
-        }),
-      ]);
+      const found = await rows();
+      expect(found).toHaveLength(1);
+      expectDenied(found[0]!, limited, {
+        tokenId: id,
+        reason: 'rate_limited',
+        route: 'GET /api/projects',
+      });
     });
 
     it('records an unknown token with no token id and leaves no value, hash or prefix of it anywhere', async () => {
@@ -286,12 +339,14 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
       expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401, 200]);
       const found = await rows();
       expect(found).toHaveLength(4);
-      expect(found.map((row) => [row.token_id, row.reason])).toEqual([
-        [null, 'unknown_token'],
-        [null, 'unknown_token'],
-        [null, 'unknown_token'],
-        [null, 'unknown_token'],
-      ]);
+      const routes = ['/api/projects', '/api/api-tokens', '/api/projects', '/api/projects'];
+      for (const [index, row] of found.entries()) {
+        expectDenied(row, answers[index]!, {
+          tokenId: null,
+          reason: 'unknown_token',
+          route: `GET ${routes[index]}`,
+        });
+      }
       const [dump] = await db().$queryRaw<{ text: string }[]>`
         SELECT coalesce(string_agg(row_to_json(t)::text, ' '), '') AS text FROM api_token_audit t`;
       for (const secret of [
@@ -346,6 +401,28 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
 
       expect(await rows()).toHaveLength(60);
     });
+
+    it('counts each address on its own and starts a fresh window a minute later', async () => {
+      const denials = app.get(ApiTokenDenials, { strict: false });
+      const from = (ip: string) => ({ ip, correlationId: 'c', route: 'GET /api/projects' });
+      const unknown = { tokenId: null, reason: 'unknown_token' } as const;
+
+      for (let i = 0; i < 70; i += 1) await denials.record(unknown, from('198.51.100.1'));
+      await denials.record(unknown, from('198.51.100.2'));
+
+      expect((await rows()).filter((row) => row.ip === '198.51.100.1')).toHaveLength(60);
+      expect((await rows()).filter((row) => row.ip === '198.51.100.2')).toHaveLength(1);
+
+      const redis = new Redis(services.config.redisUrl);
+      try {
+        await redis.pexpire('studio:api-token-audit:denied:198.51.100.1', 1);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      } finally {
+        redis.disconnect();
+      }
+      await denials.record(unknown, from('198.51.100.1'));
+      expect((await rows()).filter((row) => row.ip === '198.51.100.1')).toHaveLength(61);
+    });
   });
 
   describe('plain successful reads', () => {
@@ -366,9 +443,11 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
     it("lists the token's rows newest first, a page at a time, with the Project name", async () => {
       const alpha = await makeProject('Alpha');
       const { id } = await makeToken('all', 'busy');
+      const other = await makeToken('all', 'other');
+      await asOperator(http().post(`/api/api-tokens/${other.id}/revoke`));
       await db().$executeRaw`
         INSERT INTO api_token_audit (token_id, project_id, action, result, reason, actor, ip, correlation_id, route, occurred_at)
-        SELECT ${id}::uuid, ${alpha}::uuid, 'request.denied', 'denied', 'outside_reach', 'operator', '203.0.113.7', 'c' || n, 'GET /api/projects/:id', now() + (n || ' seconds')::interval
+        SELECT ${id}::uuid, ${alpha}::uuid, 'request.denied', 'denied', 'not_found_or_outside_reach', 'operator', '203.0.113.7', 'c' || n, 'GET /api/projects/:id', now() + (n || ' seconds')::interval
         FROM generate_series(1, 4) AS n`;
 
       const first = await asOperator(http().get(`/api/api-tokens/${id}/history?limit=3`));
@@ -384,7 +463,7 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
       expect(first.body.items[0]).toMatchObject({
         action: 'request.denied',
         result: 'denied',
-        reason: 'outside_reach',
+        reason: 'not_found_or_outside_reach',
         project: { id: alpha, name: 'Alpha' },
         ip: '203.0.113.7',
         actor: 'operator',
@@ -396,6 +475,12 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
       expect(second.body.nextCursor).toBeNull();
       const everything = [...first.body.items, ...second.body.items];
       expect(new Set(everything.map((item: { id: string }) => item.id)).size).toBe(5);
+      const foreign = await db().$queryRaw<{ id: string }[]>`
+        SELECT id::text AS id FROM api_token_audit WHERE token_id = ${other.id}::uuid`;
+      expect(foreign).toHaveLength(2);
+      for (const row of foreign) {
+        expect(everything.map((item: { id: string }) => item.id)).not.toContain(row.id);
+      }
     });
 
     it('answers 404 for an unknown token and 400 for a page marker it did not write', async () => {
