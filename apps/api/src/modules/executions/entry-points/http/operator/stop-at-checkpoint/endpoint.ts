@@ -1,6 +1,8 @@
 import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { CallerReach } from '../../../../../../platform/auth/caller-reach.js';
+import type { Reach } from '../../../../../../platform/auth/reach.js';
 import {
   ApiProblemResponses,
   FieldProblemException,
@@ -35,7 +37,7 @@ export class StopAtCheckpointEndpoint {
     409: `The run does not wait at a Checkpoint (${EXECUTIONS_PROBLEM_TYPES.runNotAtCheckpoint}; reason: not_at_checkpoint)`,
     422: 'Invalid request body (field errors)',
   })
-  async stop(@Param('runId') runId: string, @Body() body: unknown) {
+  async stop(@Param('runId') runId: string, @Body() body: unknown, @CallerReach() reach: Reach) {
     const parsed = stopAtCheckpointRequestSchema.safeParse(body ?? {});
     if (!parsed.success) {
       throw new FieldProblemException(
@@ -49,7 +51,10 @@ export class StopAtCheckpointEndpoint {
         runId,
         ...(parsed.data.checkpoint === undefined ? {} : { checkpoint: parsed.data.checkpoint }),
       });
-      const { run, ...extras } = await this.getRun.execute({ runId });
+      const { run, ...extras } = await this.getRun.execute({
+        reachableProjects: reach.limitToProjects(),
+        runId,
+      });
       return toRunResponse(run, extras);
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

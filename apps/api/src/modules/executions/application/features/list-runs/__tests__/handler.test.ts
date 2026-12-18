@@ -36,7 +36,7 @@ describe('ListRunsHandler', () => {
     const plain = await start('plain', ONE);
     const issued = await start('issued', TWO, 7);
 
-    const listed = await handler.execute({});
+    const listed = await handler.execute({ reachableProjects: null });
 
     expect(listed.map((run) => run.id)).toEqual([issued!.id, plain!.id]);
     expect(listed.map((run) => run.issue?.number ?? null)).toEqual([7, null]);
@@ -49,9 +49,33 @@ describe('ListRunsHandler', () => {
     await start('none', TWO);
     const second = await start('two', TWO, 7);
 
-    const listed = await handler.execute({ issue: 7 });
+    const listed = await handler.execute({ reachableProjects: null, issue: 7 });
 
     expect(listed.map((run) => run.id)).toEqual([second!.id, first!.id]);
-    await expect(handler.execute({ issue: 8 })).resolves.toEqual([]);
+    await expect(handler.execute({ reachableProjects: null, issue: 8 })).resolves.toEqual([]);
+  });
+});
+
+describe('ListRunsHandler reach', () => {
+  it('lists only the Runs of the Projects in reach, with the Issue filter beside it', async () => {
+    const { handler, start } = setUp();
+    const inReach = await start('mine', ONE, 7);
+    await start('hidden', TWO, 7);
+    await start('hidden too', TWO);
+
+    const listed = await handler.execute({ reachableProjects: [ONE] });
+    expect(listed.map((run) => run.id)).toEqual([inReach!.id]);
+    const issue = await handler.execute({ reachableProjects: [ONE], issue: 7 });
+    expect(issue.map((run) => run.id)).toEqual([inReach!.id]);
+  });
+
+  it('lists nothing for a reach with no Project, and every Run for all Projects', async () => {
+    const { handler, start } = setUp();
+    await start('one', ONE);
+    await start('two', TWO);
+
+    await expect(handler.execute({ reachableProjects: [] })).resolves.toEqual([]);
+    await expect(handler.execute({ reachableProjects: [] })).resolves.toEqual([]);
+    await expect(handler.execute({ reachableProjects: null })).resolves.toHaveLength(2);
   });
 });

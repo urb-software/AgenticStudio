@@ -4,7 +4,12 @@ import { bearerValue } from '../bearer-token.js';
 import { Reach } from '../reach.js';
 import { API_TOKEN_CLOCK, type Clock } from './api-token-clock.js';
 import { isActive } from './api-token-status.js';
-import { API_TOKEN_STORE, type ApiTokenScope, type ApiTokenStore } from './api-token-store.js';
+import {
+  API_TOKEN_STORE,
+  type ApiTokenScope,
+  type ApiTokenStore,
+  type StoredApiToken,
+} from './api-token-store.js';
 import { ApiTokenRateLimiter } from './api-token-rate-limiter.js';
 import { hashApiTokenValue } from './api-token-value.js';
 
@@ -42,17 +47,41 @@ export class ApiTokenAuthenticator {
     authorization: string | undefined,
     scope: ApiTokenScope,
   ): Promise<Reach | null> {
+    const found = await this.find(authorization, scope);
+    if (found === null) return null;
+    const decision = await this.limiter.hit(found.token.id);
+    if (!decision.allowed) {
+      throw new ApiTokenRateLimitedError(found.token.prefix, decision.retryAfterSeconds);
+    }
+    await this.store.touchLastUsed(found.token.id, found.now, LAST_USED_INTERVAL_MS);
+    return found.token.allProjects ? Reach.all() : Reach.listed(found.token.projectIds);
+  }
+
+  /**
+   * Whether the token still works, for a response that outlives its request (a live stream).
+   * The same checks as {@link authenticate}, but it neither counts against the rate limit nor
+   * moves the last-used time.
+   */
+  async stillActive(authorization: string | undefined, scope: ApiTokenScope): Promise<boolean> {
+    return (await this.find(authorization, scope)) !== null;
+  }
+
+  /** The stored hash names the token; it stays in memory and is never logged. */
+  slotKey(authorization: string | undefined): string | undefined {
+    const value = bearerValue(authorization);
+    return value === undefined ? undefined : hashApiTokenValue(value);
+  }
+
+  private async find(
+    authorization: string | undefined,
+    scope: ApiTokenScope,
+  ): Promise<{ token: StoredApiToken; now: Date } | null> {
     if (!this.config.apiTokensEnabled) return null;
     const value = bearerValue(authorization);
     if (value === undefined || !WELL_FORMED.test(value)) return null;
     const token = await this.store.findByHash(hashApiTokenValue(value));
     const now = this.clock();
     if (token === null || !isActive(token, now) || token.scope !== scope) return null;
-    const decision = await this.limiter.hit(token.id);
-    if (!decision.allowed) {
-      throw new ApiTokenRateLimitedError(token.prefix, decision.retryAfterSeconds);
-    }
-    await this.store.touchLastUsed(token.id, now, LAST_USED_INTERVAL_MS);
-    return token.allProjects ? Reach.all() : Reach.listed(token.projectIds);
+    return { token, now };
   }
 }

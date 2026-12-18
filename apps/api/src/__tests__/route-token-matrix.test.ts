@@ -216,16 +216,41 @@ describe('token matrix over every route', () => {
     },
   );
 
-  it('opts in exactly the two Projects reads to API tokens', () => {
+  it('opts in exactly the read endpoints to API tokens, each with the read scope', () => {
     expect(
       routes
         .filter((route) => route.apiScope !== undefined)
         .map((route) => `${route.label} ${route.apiScope}`)
         .sort(),
-    ).toEqual(['GET /api/projects read', 'GET /api/projects/:id read']);
+    ).toEqual(
+      [
+        'GET /api/agents',
+        'GET /api/projects',
+        'GET /api/projects/:id',
+        'GET /api/projects/:id/preview',
+        'GET /api/projects/:id/runs',
+        'GET /api/runs',
+        'GET /api/runs/:runId',
+        'GET /api/runs/:runId/events',
+        'GET /api/runs/:runId/events/stream',
+        'GET /api/skills',
+        'GET /api/workflows',
+        'GET /api/workflows/:name',
+      ]
+        .map((label) => `${label} read`)
+        .sort(),
+    );
     for (const route of routes.filter((candidate) => candidate.apiScope !== undefined)) {
       expect(route.kind, route.label).toBe('operator');
     }
+  });
+
+  it('opts in no route that changes something: only GET routes take an API token', () => {
+    const optedIn = routes.filter((route) => route.apiScope !== undefined);
+    expect(optedIn.length).toBeGreaterThan(0);
+    expect(optedIn.filter((route) => route.method !== 'GET').map((route) => route.label)).toEqual(
+      [],
+    );
   });
 
   it('refuses a cookie together with an API token on every route, an opted-in one included', async () => {
@@ -242,9 +267,9 @@ describe('token matrix over every route', () => {
     }
   });
 
-  // Never through an API token (Epic decisions): each is pinned by name, so a later opt-in on
-  // one of them fails here. Merge approval and merge; secrets and Deploy keys; Environment
-  // files; Preview settings; token management; publishing definitions.
+  // Never through an API token: each is pinned by name, so a later opt-in on one of them fails
+  // here (merge, secrets and Deploy keys, Environment files, Preview settings, token management,
+  // definitions, GitHub Issue reads, MCP servers, Project settings, Run content beyond the log).
   const NEVER_THROUGH_A_TOKEN = [
     'POST /api/runs/:runId/merge',
     'POST /api/runs/:runId/merge-review',
@@ -254,6 +279,36 @@ describe('token matrix over every route', () => {
     'POST /api/projects/:id/repository/verify',
     'DELETE /api/projects/:id/repository',
     'POST /api/mcp/servers',
+    'PATCH /api/mcp/servers/:id',
+    'DELETE /api/mcp/servers/:id',
+    'POST /api/mcp/servers/:id/check',
+    'GET /api/mcp/servers',
+    'GET /api/projects/:id/mcp-servers',
+    'PUT /api/projects/:id/mcp-servers',
+    'GET /api/projects/:id/issues',
+    'GET /api/projects/:id/issues/:number',
+    'GET /api/projects/:id/repository',
+    'POST /api/projects/:id/repository/fetch',
+    'PUT /api/projects/:id/default-agent',
+    'POST /api/projects',
+    'GET /api/previews',
+    'GET /api/projects/:id/preview/builds/:buildId/events',
+    'POST /api/projects/:id/preview/builds',
+    'POST /api/projects/:id/preview/stop',
+    'POST /api/projects/:id/preview/reset-data',
+    'POST /api/runs/:runId/pull-request/review-comments/load',
+    'GET /api/runs/:runId/merge-review',
+    'GET /api/runs/:runId/diff',
+    'GET /api/runs/:runId/diff/file',
+    'GET /api/runs/:runId/merge-review/file',
+    'GET /api/runs/:runId/pull-request/review-comments',
+    'GET /api/runs/:runId/steps',
+    'GET /api/runs/summary',
+    'GET /api/agents/:name',
+    'GET /api/skills/:name',
+    'GET /api/projects/:id/run-agents',
+    'GET /api/agent-worker',
+    'GET /api/providers',
     'GET /api/projects/:id/environment-file',
     'PUT /api/projects/:id/environment-file',
     'DELETE /api/projects/:id/environment-file',

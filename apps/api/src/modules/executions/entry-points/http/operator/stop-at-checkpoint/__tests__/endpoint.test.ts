@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../../platform/auth/reach.js';
 import { HttpStatus } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { GetRunHandler } from '../../../../../application/features/get-run/handler.js';
@@ -27,7 +28,7 @@ const stopWith = async (body: unknown, outcome?: Error) => {
   } as unknown as GetRunHandler;
   let error: unknown;
   try {
-    await new StopAtCheckpointEndpoint(handler, getRun).stop(RUN, body);
+    await new StopAtCheckpointEndpoint(handler, getRun).stop(RUN, body, Reach.all());
   } catch (caught) {
     error = caught;
   }

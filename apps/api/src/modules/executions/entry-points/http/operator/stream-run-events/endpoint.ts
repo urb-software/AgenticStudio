@@ -2,6 +2,9 @@ import { once } from 'node:events';
 import type { ServerResponse } from 'node:http';
 import { Controller, Get, Headers, Logger, Param, Query, Req, Res } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiProduces, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiTokenRoute } from '../../../../../../platform/auth/api-token-route.js';
+import { CallerReach } from '../../../../../../platform/auth/caller-reach.js';
+import type { Reach } from '../../../../../../platform/auth/reach.js';
 import { ApiProblemResponses } from '../../../../../../platform/http/problem-details.js';
 import { redactSecrets } from '../../../../../../platform/http/redact.js';
 import { EXECUTIONS_PROBLEM_TYPES, runNotFound, tooManyLogStreams } from '../../shared/problems.js';
@@ -42,7 +45,7 @@ async function writable(response: ServerResponse): Promise<void> {
 
 /**
  * Resumes after the larger of `after` and `Last-Event-ID` (a reconnect sends the URL's old
- * `after`). The session is re-checked every 15 s, idle or busy; `X-Accel-Buffering: no` keeps a
+ * `after`). The session or API token is re-checked every 15 s, idle or busy; `X-Accel-Buffering: no` keeps a
  * reverse proxy from buffering.
  */
 @ApiTags('runs')
@@ -56,7 +59,9 @@ export class StreamRunEventsEndpoint {
     private readonly session: StreamSession,
   ) {}
 
+  /** Open to a `read` API token; its streams are capped by `STREAMS_PER_API_TOKEN`. */
   @Get(':runId/events/stream')
+  @ApiTokenRoute('read')
   @ApiOperation({ operationId: 'streamRunEvents' })
   @ApiProduces('text/event-stream')
   @ApiHeader({
@@ -81,20 +86,26 @@ export class StreamRunEventsEndpoint {
     @Headers('last-event-id') lastEventId: string | undefined,
     @Req() request: unknown,
     @Res() response: ServerResponse,
+    @CallerReach() reach: Reach,
   ): Promise<void> {
     const after = Math.max(query.after ?? 0, seqFromHeader(lastEventId));
-    // The global guard admitted this request, so the session cookie is there and valid.
-    const sessionId = this.session.idOf(request) ?? '';
+    // The global guard admitted this request: a valid session or API token.
+    const caller = this.session.callerOf(request);
     const abort = new AbortController();
     response.on('close', () => abort.abort());
     let stream: AsyncGenerator<RunLogStreamItem>;
     try {
-      ({ stream } = await this.handler.execute({ runId, after, abort: abort.signal }));
+      ({ stream } = await this.handler.execute({
+        reachableProjects: reach.limitToProjects(),
+        runId,
+        after,
+        abort: abort.signal,
+      }));
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();
       throw error;
     }
-    const release = this.slots.acquire(sessionId);
+    const release = this.slots.acquire(caller.key, caller.limit);
     if (!release) throw tooManyLogStreams();
     response.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -103,15 +114,15 @@ export class StreamRunEventsEndpoint {
       Connection: 'keep-alive',
     });
     response.write(': connected\n\n');
-    let sessionGone = false;
-    let sessionCheckedAt = Date.now();
+    let callerGone = false;
+    let callerCheckedAt = Date.now();
     try {
       for await (const item of stream) {
-        if (item === KEEP_ALIVE || Date.now() - sessionCheckedAt >= this.session.checkIntervalMs) {
-          sessionCheckedAt = Date.now();
-          if (!(await this.session.isActive(sessionId))) {
-            // Logged out or expired: close without `end`; the reconnect gets 401.
-            sessionGone = true;
+        if (item === KEEP_ALIVE || Date.now() - callerCheckedAt >= this.session.checkIntervalMs) {
+          callerCheckedAt = Date.now();
+          if (!(await caller.isActive())) {
+            // Logged out, expired or revoked: close without `end`; the reconnect gets 401.
+            callerGone = true;
             break;
           }
         }
@@ -130,7 +141,7 @@ export class StreamRunEventsEndpoint {
         // Backpressure: a slow client catching up on a long log is not buffered in memory.
         if (!response.write(chunk) && !abort.signal.aborted) await writable(response);
       }
-      if (!abort.signal.aborted && !sessionGone) response.write('event: end\ndata: {}\n\n');
+      if (!abort.signal.aborted && !callerGone) response.write('event: end\ndata: {}\n\n');
     } catch (error) {
       // The headers are sent, so no problem response is possible: the stream ends and the
       // client reconnects, catching up from the store.

@@ -156,6 +156,7 @@
       "previousSessionTotals": { "kind": "query" },
       "findById": { "kind": "load" },
       "exists": { "kind": "query" },
+      "findProjectId": { "kind": "query" },
       "save": { "kind": "save" },
       "change": {
         "kind": "atomic",

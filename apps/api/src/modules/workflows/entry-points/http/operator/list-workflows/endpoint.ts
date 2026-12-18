@@ -1,16 +1,18 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { ApiTokenRoute } from '../../../../../../platform/auth/api-token-route.js';
 import { ReadWorkflowsHandler } from '../../../../application/features/read-workflows/handler.js';
 import { toWorkflowsRepository, toWorkflowSummary } from '../../shared/workflow-response.js';
 import { WorkflowListResponseDto } from './schema.js';
 
-/** `GET /api/workflows`, behind the global session guard: an operator route only. */
+/** `GET /api/workflows`: the operator session or any `read` API token (a global catalogue). */
 @ApiTags('workflows')
 @Controller('workflows')
 export class ListWorkflowsEndpoint {
   constructor(private readonly handler: ReadWorkflowsHandler) {}
 
+  @ApiTokenRoute('read')
   @Get()
   @ApiOperation({
     operationId: 'listWorkflows',

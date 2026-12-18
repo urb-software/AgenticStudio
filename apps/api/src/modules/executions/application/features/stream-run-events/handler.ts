@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { isFinalRunState } from '../../../domain/value-objects/run-state.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
@@ -15,6 +16,8 @@ export type RunLogStreamItem = RunEvent[] | typeof KEEP_ALIVE;
 const READ_PAGE = 500;
 
 export interface StreamRunEventsInput {
+  /** A Run of a Project outside it answers like a missing Run. */
+  reachableProjects: ReachableProjects;
   runId: string;
   after: number;
   abort: AbortSignal;
@@ -37,7 +40,12 @@ export class StreamRunEventsHandler {
   /** Throws {@link RunNotFoundError} before anything is streamed. */
   async execute(input: StreamRunEventsInput): Promise<StreamRunEventsResult> {
     const { runId, after, abort } = input;
-    if (!isRunId(runId) || !(await this.runs.exists(runId))) throw new RunNotFoundError();
+    const projectId = isRunId(runId) ? await this.runs.findProjectId(runId) : null;
+    if (
+      projectId === null ||
+      !(input.reachableProjects === null || input.reachableProjects.includes(projectId))
+    )
+      throw new RunNotFoundError();
     return { stream: this.stream(runId, after, abort) };
   }
 

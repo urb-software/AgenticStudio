@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import { runView, stepUsageView, type RunUsageView, type RunView } from '../../run-view.js';
 import {
@@ -33,6 +34,8 @@ import { RunStepTimeline } from '../../../domain/value-objects/run-step-timeline
 import type { RunStepOutcome } from '../../../domain/value-objects/run-step-outcome.js';
 
 export interface GetRunInput {
+  /** A Run of a Project outside it answers like a missing Run. */
+  reachableProjects: ReachableProjects;
   runId: string;
 }
 
@@ -87,7 +90,11 @@ export class GetRunHandler {
   async execute(input: GetRunInput): Promise<GetRunResult> {
     const { runId } = input;
     const run = isRunId(runId) ? await this.runs.findById(runId) : null;
-    if (!run) throw new RunNotFoundError();
+    if (
+      !run ||
+      !(input.reachableProjects === null || input.reachableProjects.includes(run.projectId))
+    )
+      throw new RunNotFoundError();
     const now = this.clock.now();
     const over =
       this.retention.isLimited(run.retentionFacts()) &&

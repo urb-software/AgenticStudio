@@ -33,4 +33,16 @@ describe('LogStreamSlots', () => {
     expect(limit.acquire('c')).not.toBeNull();
     expect(limit.acquire('d')).toBeNull();
   });
+
+  it('takes the limit of the caller, and still counts every holder toward the total', () => {
+    const limit = slots(2, 6);
+    const held = Array.from({ length: 5 }, () => limit.acquire('token', 5));
+    expect(held.every((release) => release !== null)).toBe(true);
+    expect(limit.acquire('token', 5)).toBeNull();
+    expect(limit.acquire('other', 5)).not.toBeNull();
+    expect(limit.acquire('another', 5)).toBeNull();
+
+    held[0]!();
+    expect(limit.acquire('another', 5)).not.toBeNull();
+  });
 });

@@ -39,7 +39,9 @@ describe('ListProjectRunsHandler', () => {
       integrationBranch: 'dev',
     });
 
-    await expect(handler.execute({ projectId: PROJECT })).resolves.toHaveLength(1);
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
+    ).resolves.toHaveLength(1);
   });
 
   it('shows each Run its own Token usage, read for all of them in one query', async () => {
@@ -76,7 +78,7 @@ describe('ListProjectRunsHandler', () => {
     });
     const totals = vi.spyOn(executions.runs, 'usageTotals');
 
-    const listed = await handler.execute({ projectId: PROJECT });
+    const listed = await handler.execute({ reachableProjects: null, projectId: PROJECT });
 
     expect(totals).toHaveBeenCalledTimes(1);
     expect(listed.find((run) => run.id === first!.id)!.usage).toMatchObject({
@@ -117,7 +119,11 @@ describe('ListProjectRunsHandler', () => {
     const again = await start('twelve again', 12);
     await start('elsewhere', 12, '9a8b7c6d-1111-4222-8333-444455556666');
 
-    const listed = await handler.execute({ projectId: PROJECT, issue: 12 });
+    const listed = await handler.execute({
+      reachableProjects: null,
+      projectId: PROJECT,
+      issue: 12,
+    });
 
     expect(listed.map((run) => run.id)).toEqual([again!.id, twelve!.id]);
     expect(listed[0]!.issue).toEqual({
@@ -126,25 +132,69 @@ describe('ListProjectRunsHandler', () => {
       url: 'https://github.com/acme/shop/issues/12',
       comments: { count: 0, authors: [] },
     });
-    await expect(handler.execute({ projectId: PROJECT, issue: 13 })).resolves.toEqual([]);
-    await expect(handler.execute({ projectId: PROJECT })).resolves.toHaveLength(4);
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT, issue: 13 }),
+    ).resolves.toEqual([]);
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
+    ).resolves.toHaveLength(4);
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
     const { kinds, startPointFor, handler } = setUp({ status: 'no_repository' });
     kinds.kind = 'definitions';
 
-    await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
-      DefinitionsProjectRunError,
-    );
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
+    ).rejects.toBeInstanceOf(DefinitionsProjectRunError);
     expect(startPointFor).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown project', async () => {
     const { handler } = setUp({ status: 'project_not_found' });
 
-    await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
-      RunProjectNotFoundError,
-    );
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
+    ).rejects.toBeInstanceOf(RunProjectNotFoundError);
+  });
+});
+
+describe('ListProjectRunsHandler reach', () => {
+  it('answers a Project outside the reach like an unknown one, a definitions Project too', async () => {
+    const { kinds, executions, startPointFor, handler } = setUp({ status: 'no_repository' });
+    await executions.runs.start({
+      projectId: PROJECT,
+      provider: 'claude_code',
+      task: 'x',
+      startCommit: 'a'.repeat(40),
+      remoteUrl: 'https://git.example.test/a.git',
+      limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+      integrationBranch: 'dev',
+    });
+    kinds.kind = 'definitions';
+
+    await expect(
+      handler.execute({ reachableProjects: [], projectId: PROJECT }),
+    ).rejects.toBeInstanceOf(RunProjectNotFoundError);
+    expect(startPointFor).not.toHaveBeenCalled();
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
+    ).rejects.toBeInstanceOf(DefinitionsProjectRunError);
+  });
+
+  it('lists the Runs of a Project in the reach', async () => {
+    const { executions, handler } = setUp({ status: 'no_repository' });
+    await executions.runs.start({
+      projectId: PROJECT,
+      provider: 'claude_code',
+      task: 'x',
+      startCommit: 'a'.repeat(40),
+      remoteUrl: 'https://git.example.test/a.git',
+      limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+      integrationBranch: 'dev',
+    });
+    await expect(
+      handler.execute({ reachableProjects: [PROJECT], projectId: PROJECT }),
+    ).resolves.toHaveLength(1);
   });
 });

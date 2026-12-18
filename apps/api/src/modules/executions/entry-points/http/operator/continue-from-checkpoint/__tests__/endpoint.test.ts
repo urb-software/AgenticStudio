@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../../platform/auth/reach.js';
 import { HttpStatus } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { ContinueFromCheckpointHandler } from '../../../../../application/features/continue-from-checkpoint/handler.js';
@@ -28,7 +29,7 @@ const continueWith = async (body: unknown, outcome?: Error) => {
   } as unknown as GetRunHandler;
   let error: unknown;
   try {
-    await new ContinueFromCheckpointEndpoint(handler, getRun).continue(RUN, body);
+    await new ContinueFromCheckpointEndpoint(handler, getRun).continue(RUN, body, Reach.all());
   } catch (caught) {
     error = caught;
   }

@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../../platform/auth/reach.js';
 import { previewSchema } from '@agentic-studio/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { ProblemException } from '../../../../../../../platform/http/problem-details.js';
@@ -47,7 +48,7 @@ describe('GetPreviewEndpoint', () => {
     };
     const endpoint = new GetPreviewEndpoint(handler as unknown as GetPreviewHandler);
 
-    const answer = await endpoint.get('id');
+    const answer = await endpoint.get('id', Reach.all());
 
     expect(previewSchema.safeParse(answer).success).toBe(true);
     expect(answer.settings?.updatedAt).toBe('2026-11-23T10:00:00.000Z');
@@ -62,12 +63,27 @@ describe('GetPreviewEndpoint', () => {
     const handler = { execute: vi.fn(() => Promise.reject(new ProjectNotFoundError())) };
     const endpoint = new GetPreviewEndpoint(handler as unknown as GetPreviewHandler);
 
-    const error = await endpoint.get('id').catch((reason: unknown) => reason);
+    const error = await endpoint.get('id', Reach.all()).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(ProblemException);
     expect((error as ProblemException).getStatus()).toBe(404);
     expect((error as ProblemException).problem.type).toBe(
       ENVIRONMENTS_PROBLEM_TYPES.projectNotFound,
     );
+  });
+
+  it('answers a Project outside the reach like an unknown one, without reading it', async () => {
+    const execute = vi.fn(() => Promise.reject(new ProjectNotFoundError()));
+    const endpoint = new GetPreviewEndpoint({ execute } as unknown as GetPreviewHandler);
+
+    const outside = await endpoint
+      .get('project-1', Reach.listed(['project-2']))
+      .catch((reason: unknown) => reason);
+    const unknown = await endpoint.get('project-1', Reach.all()).catch((reason: unknown) => reason);
+
+    expect(outside).toBeInstanceOf(ProblemException);
+    expect((outside as ProblemException).problem).toEqual((unknown as ProblemException).problem);
+    expect((outside as ProblemException).getStatus()).toBe(404);
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });

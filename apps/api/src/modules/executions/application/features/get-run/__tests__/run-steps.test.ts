@@ -71,7 +71,7 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
       },
       workingCopy: WORKING_COPY,
     });
-  const answer = async () => (await get.execute({ runId })).runSteps;
+  const answer = async () => (await get.execute({ reachableProjects: null, runId })).runSteps;
 
   beforeEach(async () => {
     seq = 0;
@@ -187,7 +187,7 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
   });
 
   it('carries the step budget of the Run', async () => {
-    expect((await get.execute({ runId })).stepBudget).toBe(5);
+    expect((await get.execute({ reachableProjects: null, runId })).stepBudget).toBe(5);
   });
 
   it('says a step that ended with a question asked one', async () => {

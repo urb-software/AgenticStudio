@@ -13,4 +13,12 @@ export class PlatformOperatorSessions implements OperatorSessions {
   isActive(sessionId: string): Promise<boolean> {
     return this.sessions.isActive(sessionId);
   }
+
+  apiTokenKeyOf(request: unknown): string | undefined {
+    return this.sessions.apiTokenKeyOf(request);
+  }
+
+  isApiTokenActive(request: unknown): Promise<boolean> {
+    return this.sessions.isApiTokenActive(request);
+  }
 }
