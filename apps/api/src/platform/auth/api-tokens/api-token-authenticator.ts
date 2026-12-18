@@ -46,7 +46,7 @@ export class ApiTokenAuthenticator {
   async admit(
     authorization: string | undefined,
     scope: ApiTokenScope,
-  ): Promise<{ reach: Reach; tokenId: string } | null> {
+  ): Promise<{ reach: Reach; tokenId: string; prefix: string } | null> {
     const found = await this.find(authorization, scope);
     if (found === null) return null;
     const decision = await this.limiter.hit(found.token.id);
@@ -62,6 +62,7 @@ export class ApiTokenAuthenticator {
     return {
       reach: allProjects ? Reach.all() : Reach.listed(projectIds),
       tokenId: found.token.id,
+      prefix: found.token.prefix,
     };
   }
 

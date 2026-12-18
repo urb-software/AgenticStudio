@@ -53,7 +53,7 @@ Every capability needs its own refined GitHub Issue and acceptance criteria befo
 
 ## 5. Explicit non-goals for the first MVP
 
-- Multi-tenant SaaS, public API for external teams, billing, role-heavy organization model. (Operator-issued, scoped API tokens for the operator's own agents and scripts are in scope, planned in Epic #428; a public API for other people stays out.)
+- Multi-tenant SaaS, public API for external teams, billing, role-heavy organization model. (Operator-issued, scoped API tokens for the operator's own agents and scripts are in scope and built (Epic #428), with the `read` scope only; a public API for other people stays out.)
 - Production/staging deployment pipeline and unrestricted autonomous deployments.
 - Full MCP gateway/proxy, generic tool-execution proxy, or broad third-party marketplace.
 - GPU-based model hosting/training.

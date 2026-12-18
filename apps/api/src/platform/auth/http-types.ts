@@ -5,6 +5,8 @@ import type { Reach } from './reach.js';
 /** The API token a request was admitted with, for the audit of how that request ends. */
 export interface ApiTokenCaller {
   tokenId: string;
+  /** The first characters of the value, as the Tokens screen shows them. */
+  prefix: string;
   /** True when the token reaches every Project. */
   reachesAll: boolean;
   origin: AuditOrigin;
