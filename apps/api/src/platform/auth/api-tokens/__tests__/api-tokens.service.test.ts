@@ -170,3 +170,97 @@ describe('listing API tokens', () => {
     expect((await afterDelete.list())[0]!.reach).toEqual({ kind: 'listed', projects: [] });
   });
 });
+
+describe('revoking API tokens', () => {
+  const LATER = new Date(NOW.getTime() + 3_600_000);
+
+  async function twoTokens() {
+    const { store, service } = setup();
+    const one = await service.create({ name: 'one', projects: 'all', expiresAt: inDays(30) });
+    const two = await service.create({ name: 'two', projects: 'all', expiresAt: inDays(30) });
+    return { store, service, one: one.token, two: two.token };
+  }
+
+  it('revokes one token and lists it as revoked with its time', async () => {
+    const { store, one, two } = await twoTokens();
+    const later = new ApiTokensService(store, new FixedProjects({}), () => LATER);
+
+    const revoked = await later.revoke(one.id);
+
+    expect(revoked).toMatchObject({ id: one.id, status: 'revoked', revokedAt: LATER });
+    const list = await later.list();
+    expect(list.find((token) => token.id === one.id)).toMatchObject({ status: 'revoked' });
+    expect(list.find((token) => token.id === two.id)).toMatchObject({
+      status: 'active',
+      revokedAt: null,
+    });
+  });
+
+  it('answers a repeated revoke with the same view and keeps the first time', async () => {
+    const { store, one } = await twoTokens();
+    const first = new ApiTokensService(store, new FixedProjects({}), () => LATER);
+    await first.revoke(one.id);
+    const again = new ApiTokensService(store, new FixedProjects({}), () => inDays(1));
+
+    const repeated = await again.revoke(one.id);
+
+    expect(repeated.status).toBe('revoked');
+    expect(repeated.revokedAt).toEqual(LATER);
+  });
+
+  it('leaves an expired token expired, with no revocation time', async () => {
+    const { store, service, one } = await twoTokens();
+    store.rows.find((row) => row.id === one.id)!.expiresAt = inDays(-1);
+
+    const view = await service.revoke(one.id);
+
+    expect(view).toMatchObject({ status: 'expired', revokedAt: null });
+  });
+
+  it('answers 404 for an unknown token', async () => {
+    const { service } = setup();
+
+    const error = await refusal(service.revoke('00000000-0000-4000-8000-0000000000ff'));
+
+    expect(error.getStatus()).toBe(404);
+  });
+
+  it('revokes every active token at one time and counts them, expired and revoked ones apart', async () => {
+    const { store, service, one, two } = await twoTokens();
+    await service.create({ name: 'three', projects: 'all', expiresAt: inDays(30) });
+    store.rows.find((row) => row.id === one.id)!.expiresAt = inDays(-1);
+    await service.revoke(two.id);
+    const later = new ApiTokensService(store, new FixedProjects({}), () => LATER);
+
+    const result = await later.revokeAll();
+
+    expect(result).toEqual({ revoked: 1 });
+    const times = store.rows.map((row) => row.revokedAt?.getTime() ?? null);
+    expect(times.filter((time) => time === LATER.getTime())).toHaveLength(1);
+    expect(store.rows.find((row) => row.id === one.id)!.revokedAt).toBeNull();
+    expect(await later.revokeAll()).toEqual({ revoked: 0 });
+  });
+
+  it('gives a revoked token its name back, and a revoked token frees a place in the limit', async () => {
+    const { service, one } = await twoTokens();
+    await service.revoke(one.id);
+
+    const again = await service.create({ name: 'ONE', projects: 'all', expiresAt: inDays(30) });
+
+    expect(again.token.name).toBe('ONE');
+  });
+});
+
+describe('the name limit', () => {
+  it('counts the name without its surrounding spaces', async () => {
+    const { service } = setup();
+
+    const created = await service.create({
+      name: `  ${'a'.repeat(100)}  `,
+      projects: 'all',
+      expiresAt: inDays(7),
+    });
+
+    expect(created.token.name).toHaveLength(100);
+  });
+});

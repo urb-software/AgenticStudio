@@ -41,7 +41,8 @@ function serverFieldErrors(error: unknown): FieldErrors {
   if (!(error instanceof ApiError)) return {};
   const found: FieldErrors = {};
   for (const fieldError of error.problem?.errors ?? []) {
-    const path = fieldError.path as FieldName;
+    // A bad id in the list is reported at its index, such as projects.0.
+    const path = fieldError.path.split('.')[0];
     if (path === 'name' || path === 'projects' || path === 'expiresAt') {
       found[path] ??= fieldError.message;
     }

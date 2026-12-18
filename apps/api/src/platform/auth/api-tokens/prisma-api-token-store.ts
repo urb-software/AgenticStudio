@@ -7,7 +7,7 @@ import type {
   StoredApiToken,
 } from './api-token-store.js';
 
-/** One transaction-scoped advisory lock serialises the creates, so the checks and the insert agree. */
+/** A transaction-scoped advisory lock serialises the creates. */
 const CREATE_LOCK = 'studio.api-tokens.create';
 
 interface Row {
@@ -55,5 +55,22 @@ export class PrismaApiTokenStore implements ApiTokenStore {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     return rows.map(toStored);
+  }
+
+  async revoke(id: string, now: Date): Promise<StoredApiToken | undefined> {
+    await this.db.apiToken.updateMany({
+      where: { id, revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
+    });
+    const row = await this.db.apiToken.findUnique({ where: { id } });
+    return row === null ? undefined : toStored(row);
+  }
+
+  async revokeAllActive(now: Date): Promise<number> {
+    const { count } = await this.db.apiToken.updateMany({
+      where: { revokedAt: null, expiresAt: { gt: now } },
+      data: { revokedAt: now },
+    });
+    return count;
   }
 }

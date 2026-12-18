@@ -31,12 +31,20 @@ export type CreateOutcome =
 /** Where API tokens are kept. Never holds a token value. */
 export interface ApiTokenStore {
   /**
-   * Inserts the token unless `maxActive` tokens are already active (not revoked, not expired at
-   * `now`) or an active token has the name (case aside). The checks and the insert are one
-   * decision: two parallel calls cannot both pass.
+   * Inserts the token unless `maxActive` tokens are active at `now` or an active token has the
+   * name (case aside). The checks and the insert are one decision.
    */
   createIfAllowed(token: NewApiToken, now: Date, maxActive: number): Promise<CreateOutcome>;
 
   /** Every token, newest first. */
   list(): Promise<StoredApiToken[]>;
+
+  /**
+   * Sets `revokedAt` to `now` when the token is active at `now`; otherwise changes nothing.
+   * Returns the token as it is afterwards, or `undefined` for an unknown id.
+   */
+  revoke(id: string, now: Date): Promise<StoredApiToken | undefined>;
+
+  /** Revokes every token active at `now` with that one time; returns how many. */
+  revokeAllActive(now: Date): Promise<number>;
 }

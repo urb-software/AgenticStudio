@@ -1,3 +1,4 @@
+import { isActive } from '../api-token-status.js';
 import type { ApiTokenProjectLookup } from '../api-token-project-lookup.js';
 import type {
   ApiTokenStore,
@@ -6,13 +7,13 @@ import type {
   StoredApiToken,
 } from '../api-token-store.js';
 
-/** A fake of the store port that applies the same rules as the database adapter. */
+/** A fake of the store port; "active" is the shared {@link isActive} rule. */
 export class InMemoryApiTokenStore implements ApiTokenStore {
   readonly rows: StoredApiToken[] = [];
   private next = 0;
 
   async createIfAllowed(token: NewApiToken, now: Date, maxActive: number): Promise<CreateOutcome> {
-    const active = this.rows.filter((row) => row.revokedAt === null && row.expiresAt > now);
+    const active = this.rows.filter((row) => isActive(row, now));
     if (active.length >= maxActive) return { status: 'limit_reached' };
     if (active.some((row) => row.name.toLowerCase() === token.name.toLowerCase())) {
       return { status: 'name_taken' };
@@ -31,6 +32,18 @@ export class InMemoryApiTokenStore implements ApiTokenStore {
 
   async list(): Promise<StoredApiToken[]> {
     return [...this.rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async revoke(id: string, now: Date): Promise<StoredApiToken | undefined> {
+    const row = this.rows.find((candidate) => candidate.id === id);
+    if (row && isActive(row, now)) row.revokedAt = now;
+    return row;
+  }
+
+  async revokeAllActive(now: Date): Promise<number> {
+    const active = this.rows.filter((row) => isActive(row, now));
+    for (const row of active) row.revokedAt = now;
+    return active.length;
   }
 }
 

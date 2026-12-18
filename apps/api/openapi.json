@@ -226,6 +226,91 @@
         ]
       }
     },
+    "/api/api-tokens/revoke-all": {
+      "post": {
+        "description": "Revokes every active token at one time. Expired and revoked tokens are left as they are.",
+        "operationId": "revokeAllApiTokens",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAllApiTokensResult_Output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "api-tokens"
+        ]
+      }
+    },
+    "/api/api-tokens/{id}/revoke": {
+      "post": {
+        "description": "Revokes the token at once. A token that is already revoked or expired is returned unchanged.",
+        "operationId": "revokeApiToken",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiToken_Output"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No token has this id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (RFC 9457 problem details)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "summary": "",
+        "tags": [
+          "api-tokens"
+        ]
+      }
+    },
     "/api/projects": {
       "post": {
         "operationId": "createProject",
@@ -5409,12 +5494,27 @@
             ],
             "description": "Null: tokens are not accepted yet."
           },
+          "revokedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the token was revoked; null if it was not."
+          },
           "status": {
             "type": "string",
             "enum": [
               "active",
-              "expired"
-            ]
+              "expired",
+              "revoked"
+            ],
+            "description": "Revoked wins over expired. Only an active token can be revoked."
           },
           "value": {
             "type": "string",
@@ -5430,6 +5530,7 @@
           "createdAt",
           "expiresAt",
           "lastUsedAt",
+          "revokedAt",
           "status",
           "value"
         ],
@@ -5530,12 +5631,27 @@
             ],
             "description": "Null: tokens are not accepted yet."
           },
+          "revokedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the token was revoked; null if it was not."
+          },
           "status": {
             "type": "string",
             "enum": [
               "active",
-              "expired"
-            ]
+              "expired",
+              "revoked"
+            ],
+            "description": "Revoked wins over expired. Only an active token can be revoked."
           }
         },
         "required": [
@@ -5547,6 +5663,7 @@
           "createdAt",
           "expiresAt",
           "lastUsedAt",
+          "revokedAt",
           "status"
         ],
         "additionalProperties": false
@@ -5563,6 +5680,21 @@
         },
         "required": [
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "RevokeAllApiTokensResult_Output": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many active tokens were revoked."
+          }
+        },
+        "required": [
+          "revoked"
         ],
         "additionalProperties": false
       },
