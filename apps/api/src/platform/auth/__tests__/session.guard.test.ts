@@ -256,7 +256,7 @@ describe('SessionGuard decision table for API tokens', () => {
     });
 
     it('keeps the 401, and logs neither the value nor the hash, when working out the reason fails', async () => {
-      const hash = createHash('sha256').update(API_TOKEN).digest('hex');
+      const hash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
       const store = new InMemoryAuditStore();
       const denials = new RealDenials(store, new FakeRedis().asRedis(), () => new Date());
       const guard = new SessionGuard(
