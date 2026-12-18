@@ -1,7 +1,8 @@
-import { Reach } from '../../../../../../platform/auth/reach.js';
 import { Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { CallerReach } from '../../../../../../platform/auth/caller-reach.js';
+import type { Reach } from '../../../../../../platform/auth/reach.js';
 import { ApiProblemResponses } from '../../../../../../platform/http/problem-details.js';
 import {
   EXECUTIONS_PROBLEM_TYPES,
@@ -36,12 +37,15 @@ export class PrepareFailingChecksEndpoint {
     404: `Unknown run (${EXECUTIONS_PROBLEM_TYPES.runNotFound})`,
     409: `The run has no pull request (${EXECUTIONS_PROBLEM_TYPES.pullRequestNotRefreshable}) or no failed check (${EXECUTIONS_PROBLEM_TYPES.noFailingChecks})`,
   })
-  async prepare(@Param('runId') runId: string) {
+  async prepare(@Param('runId') runId: string, @CallerReach() reach: Reach) {
     try {
       await this.handler.execute({
         runId,
       });
-      const { run, ...extras } = await this.getRun.execute({ reach: Reach.all(), runId });
+      const { run, ...extras } = await this.getRun.execute({
+        reachableProjects: reach.limitToProjects(),
+        runId,
+      });
       return toRunResponse(run, extras);
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

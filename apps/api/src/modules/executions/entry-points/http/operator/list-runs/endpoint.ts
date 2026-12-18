@@ -23,8 +23,11 @@ export class ListRunsEndpoint {
   @ApiProblemResponses({ 422: 'The Issue number is not a whole number from 1 to 2147483647' })
   async list(@Query() rawQuery: Record<string, unknown>, @CallerReach() reach: Reach) {
     const { issue } = parseRunListQuery(rawQuery);
-    return (await this.handler.execute({ reach, ...(issue === undefined ? {} : { issue }) })).map(
-      (run) => toRunListItem(run),
-    );
+    return (
+      await this.handler.execute({
+        reachableProjects: reach.limitToProjects(),
+        ...(issue === undefined ? {} : { issue }),
+      })
+    ).map((run) => toRunListItem(run));
   }
 }

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Reach } from '../../../../../platform/auth/reach.js';
+import type { ReachableProjects } from '../../reachable-projects.js';
 import { runView, type RunView } from '../../run-view.js';
 import {
   PREPARED_FOLLOW_UP_REPOSITORY,
@@ -9,7 +9,7 @@ import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories
 
 export interface ListRunsInput {
   /** The Projects the caller reaches; the list is limited to them in the query. */
-  reach: Reach;
+  reachableProjects: ReachableProjects;
   /** Only the Runs started from the Issue of this number. */
   issue?: number;
 }
@@ -25,7 +25,7 @@ export class ListRunsHandler {
   ) {}
 
   async execute(input: ListRunsInput): Promise<ListRunsResult> {
-    const limit = input.reach.limitToProjects();
+    const limit = input.reachableProjects;
     const runs = await this.runs.listNewestFirst({
       ...(input.issue === undefined ? {} : { issueNumber: input.issue }),
       ...(limit === null ? {} : { projectIds: limit }),

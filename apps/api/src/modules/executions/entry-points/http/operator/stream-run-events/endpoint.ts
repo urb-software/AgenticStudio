@@ -59,10 +59,7 @@ export class StreamRunEventsEndpoint {
     private readonly session: StreamSession,
   ) {}
 
-  /**
-   * Open to a `read` API token. An API token holds at most 5 streams, counted in this process
-   * (one API instance), and every stream counts toward the total.
-   */
+  /** Open to a `read` API token; its streams are capped by `STREAMS_PER_API_TOKEN`. */
   @Get(':runId/events/stream')
   @ApiTokenRoute('read')
   @ApiOperation({ operationId: 'streamRunEvents' })
@@ -98,7 +95,12 @@ export class StreamRunEventsEndpoint {
     response.on('close', () => abort.abort());
     let stream: AsyncGenerator<RunLogStreamItem>;
     try {
-      ({ stream } = await this.handler.execute({ reach, runId, after, abort: abort.signal }));
+      ({ stream } = await this.handler.execute({
+        reachableProjects: reach.limitToProjects(),
+        runId,
+        after,
+        abort: abort.signal,
+      }));
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();
       throw error;

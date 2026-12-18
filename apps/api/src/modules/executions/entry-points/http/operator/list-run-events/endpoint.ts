@@ -33,7 +33,7 @@ export class ListRunEventsEndpoint {
   ) {
     try {
       const page = await this.handler.execute({
-        reach,
+        reachableProjects: reach.limitToProjects(),
         runId,
         after: query.after,
         limit: query.limit,

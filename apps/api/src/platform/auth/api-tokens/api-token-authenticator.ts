@@ -66,7 +66,7 @@ export class ApiTokenAuthenticator {
     return (await this.find(authorization, scope)) !== null;
   }
 
-  /** A name for the token that holds no value: its stored hash. In memory only. */
+  /** The stored hash names the token; it stays in memory and is never logged. */
   slotKey(authorization: string | undefined): string | undefined {
     const value = bearerValue(authorization);
     return value === undefined ? undefined : hashApiTokenValue(value);

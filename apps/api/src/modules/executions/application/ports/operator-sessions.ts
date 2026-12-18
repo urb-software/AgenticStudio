@@ -1,6 +1,9 @@
 export const OPERATOR_SESSIONS = Symbol('OPERATOR_SESSIONS');
 
-/** Live log streams are bounded per session or API token and end with it. */
+/**
+ * The operator session and the API token behind a live log stream, which is bounded per caller
+ * and ends with it (the name predates API tokens).
+ */
 export interface OperatorSessions {
   idOf(request: unknown): string | undefined;
   /** Does not extend the session. */

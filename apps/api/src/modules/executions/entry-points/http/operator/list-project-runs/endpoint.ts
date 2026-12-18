@@ -42,7 +42,11 @@ export class ListProjectRunsEndpoint {
     const { issue } = parseRunListQuery(rawQuery);
     try {
       return (
-        await this.handler.execute({ reach, projectId, ...(issue === undefined ? {} : { issue }) })
+        await this.handler.execute({
+          reachableProjects: reach.limitToProjects(),
+          projectId,
+          ...(issue === undefined ? {} : { issue }),
+        })
       ).map((run) => toRunListItem(run));
     } catch (error) {
       if (error instanceof RunProjectNotFoundError) throw projectNotFound();

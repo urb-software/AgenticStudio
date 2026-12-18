@@ -1,4 +1,3 @@
-import { Reach } from '../../../../../../platform/auth/reach.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectRepositories } from '../../../../../projects/contracts/index.js';
 import {
@@ -40,9 +39,9 @@ describe('ListProjectRunsHandler', () => {
       integrationBranch: 'dev',
     });
 
-    await expect(handler.execute({ reach: Reach.all(), projectId: PROJECT })).resolves.toHaveLength(
-      1,
-    );
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
+    ).resolves.toHaveLength(1);
   });
 
   it('shows each Run its own Token usage, read for all of them in one query', async () => {
@@ -79,7 +78,7 @@ describe('ListProjectRunsHandler', () => {
     });
     const totals = vi.spyOn(executions.runs, 'usageTotals');
 
-    const listed = await handler.execute({ reach: Reach.all(), projectId: PROJECT });
+    const listed = await handler.execute({ reachableProjects: null, projectId: PROJECT });
 
     expect(totals).toHaveBeenCalledTimes(1);
     expect(listed.find((run) => run.id === first!.id)!.usage).toMatchObject({
@@ -120,7 +119,11 @@ describe('ListProjectRunsHandler', () => {
     const again = await start('twelve again', 12);
     await start('elsewhere', 12, '9a8b7c6d-1111-4222-8333-444455556666');
 
-    const listed = await handler.execute({ reach: Reach.all(), projectId: PROJECT, issue: 12 });
+    const listed = await handler.execute({
+      reachableProjects: null,
+      projectId: PROJECT,
+      issue: 12,
+    });
 
     expect(listed.map((run) => run.id)).toEqual([again!.id, twelve!.id]);
     expect(listed[0]!.issue).toEqual({
@@ -130,11 +133,11 @@ describe('ListProjectRunsHandler', () => {
       comments: { count: 0, authors: [] },
     });
     await expect(
-      handler.execute({ reach: Reach.all(), projectId: PROJECT, issue: 13 }),
+      handler.execute({ reachableProjects: null, projectId: PROJECT, issue: 13 }),
     ).resolves.toEqual([]);
-    await expect(handler.execute({ reach: Reach.all(), projectId: PROJECT })).resolves.toHaveLength(
-      4,
-    );
+    await expect(
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
+    ).resolves.toHaveLength(4);
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
@@ -142,7 +145,7 @@ describe('ListProjectRunsHandler', () => {
     kinds.kind = 'definitions';
 
     await expect(
-      handler.execute({ reach: Reach.all(), projectId: PROJECT }),
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
     ).rejects.toBeInstanceOf(DefinitionsProjectRunError);
     expect(startPointFor).not.toHaveBeenCalled();
   });
@@ -151,7 +154,7 @@ describe('ListProjectRunsHandler', () => {
     const { handler } = setUp({ status: 'project_not_found' });
 
     await expect(
-      handler.execute({ reach: Reach.all(), projectId: PROJECT }),
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
     ).rejects.toBeInstanceOf(RunProjectNotFoundError);
   });
 });
@@ -171,11 +174,11 @@ describe('ListProjectRunsHandler reach', () => {
     kinds.kind = 'definitions';
 
     await expect(
-      handler.execute({ reach: Reach.listed([]), projectId: PROJECT }),
+      handler.execute({ reachableProjects: [], projectId: PROJECT }),
     ).rejects.toBeInstanceOf(RunProjectNotFoundError);
     expect(startPointFor).not.toHaveBeenCalled();
     await expect(
-      handler.execute({ reach: Reach.all(), projectId: PROJECT }),
+      handler.execute({ reachableProjects: null, projectId: PROJECT }),
     ).rejects.toBeInstanceOf(DefinitionsProjectRunError);
   });
 
@@ -191,7 +194,7 @@ describe('ListProjectRunsHandler reach', () => {
       integrationBranch: 'dev',
     });
     await expect(
-      handler.execute({ reach: Reach.listed([PROJECT]), projectId: PROJECT }),
+      handler.execute({ reachableProjects: [PROJECT], projectId: PROJECT }),
     ).resolves.toHaveLength(1);
   });
 });

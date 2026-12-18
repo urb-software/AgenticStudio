@@ -1,4 +1,3 @@
-import { Reach } from '../../../../../../platform/auth/reach.js';
 import { describe, expect, it } from 'vitest';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
@@ -39,7 +38,7 @@ async function answerWith(
     previews,
     new InMemoryRunLog(runs),
   );
-  return handler.execute({ reach: Reach.all(), runId: run.id });
+  return handler.execute({ reachableProjects: null, runId: run.id });
 }
 
 describe('GetRunHandler merge availability', () => {
@@ -200,13 +199,13 @@ describe('GetRunHandler reach', () => {
     const handler = await handlerOver(runs);
 
     await expect(
-      handler.execute({ reach: Reach.listed(['other-project']), runId: run.id }),
+      handler.execute({ reachableProjects: ['other-project'], runId: run.id }),
     ).rejects.toBeInstanceOf(RunNotFoundError);
-    await expect(handler.execute({ reach: Reach.none(), runId: run.id })).rejects.toBeInstanceOf(
+    await expect(handler.execute({ reachableProjects: [], runId: run.id })).rejects.toBeInstanceOf(
       RunNotFoundError,
     );
     await expect(
-      handler.execute({ reach: Reach.listed([run.projectId]), runId: run.id }),
+      handler.execute({ reachableProjects: [run.projectId], runId: run.id }),
     ).resolves.toMatchObject({ run: { id: run.id } });
   });
 });

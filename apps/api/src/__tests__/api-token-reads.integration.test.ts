@@ -1,9 +1,13 @@
 import { createHash, createSecretKey, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
+import { createGitFixture, pushFiles } from './git-fixture.js';
 import {
   signIn,
   startStudioApp,
@@ -19,6 +23,7 @@ import {
 const WORKER_TOKEN = randomBytes(32).toString('base64');
 const WORKER_TOKEN_DIGEST = createSecretKey(createHash('sha256').update(WORKER_TOKEN).digest());
 const WORKER = randomUUID();
+const linux = process.platform === 'linux';
 const DAY = 86_400_000;
 const MISSING = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const TOO_MANY_STREAMS = 'urn:agentic-studio:problem:too-many-log-streams';
@@ -36,6 +41,8 @@ describe('API token reads (PostgreSQL + Redis via Testcontainers)', () => {
   let app: INestApplication;
   let cookie: string;
   let baseUrl: string;
+  let dataDir: string;
+  let fixtureRoot: string;
 
   const db = () => app.get<DatabaseClient>(DATABASE_CLIENT);
   const http = () => request(app.getHttpServer());
@@ -110,8 +117,16 @@ describe('API token reads (PostgreSQL + Redis via Testcontainers)', () => {
 
   beforeAll(async () => {
     services = await startStudioServices();
+    dataDir = await mkdtemp(join(tmpdir(), 'studio-token-reads-'));
+    fixtureRoot = await mkdtemp(join(tmpdir(), 'studio-token-reads-fixtures-'));
     app = await startStudioApp(
-      { ...services.config, workerToken: WORKER_TOKEN_DIGEST, apiTokensEnabled: true },
+      {
+        ...services.config,
+        dataDir,
+        gitAllowFileRemotes: true,
+        workerToken: WORKER_TOKEN_DIGEST,
+        apiTokensEnabled: true,
+      },
       { executions: { logKeepAliveMs: 200, logStreamLimits: { perSession: 2, total: TOTAL } } },
     );
     await app.listen(0, '127.0.0.1');
@@ -122,6 +137,8 @@ describe('API token reads (PostgreSQL + Redis via Testcontainers)', () => {
   afterAll(async () => {
     await app?.close();
     await services?.stop();
+    if (dataDir) await rm(dataDir, { recursive: true, force: true });
+    if (fixtureRoot) await rm(fixtureRoot, { recursive: true, force: true });
   });
 
   beforeEach(async () => {
@@ -261,6 +278,58 @@ describe('API token reads (PostgreSQL + Redis via Testcontainers)', () => {
     });
   });
 
+  describe('definitions with content', () => {
+    it.runIf(linux)(
+      'reads a Workflow, the Workflow and skill lists and the agents with a listed-Projects token',
+      async () => {
+        const fixture = createGitFixture(fixtureRoot, 'definitions');
+        pushFiles(fixture, 'dev', fixture.commits.dev!, {
+          'agents/builder/AGENT.md':
+            '---\nname: builder\ndescription: Builds\nprovider: claude_code\n---\nWork.\n',
+          'skills/review/SKILL.md':
+            '---\nname: review\ndescription: Reviews\n---\nReview the change.\n',
+          'workflows/ship/WORKFLOW.md':
+            '---\nname: ship\ndescription: Ships\nsequence:\n  - id: build\n    kind: work\n    agent: builder\n---\nNotes.\n',
+        });
+        const created = await asOperator(http().post('/api/projects')).send({
+          name: 'Agent definitions',
+          kind: 'definitions',
+        });
+        expect(created.status).toBe(201);
+        const connected = await asOperator(
+          http().post(`/api/projects/${created.body.id}/repository`),
+        ).send({ url: fixture.url, integrationBranch: 'dev' });
+        expect(connected.status).toBe(201);
+        await expect
+          .poll(
+            async () =>
+              (
+                await http()
+                  .get(`/api/projects/${created.body.id}/repository`)
+                  .set('Cookie', cookie)
+              ).body.state,
+            { timeout: 30_000 },
+          )
+          .toBe('ready');
+        const other = await makeProject();
+        const { value } = await makeToken([other]);
+
+        const workflow = await get('/api/workflows/ship', value);
+        const workflows = await get('/api/workflows', value);
+        const skills = await get('/api/skills', value);
+        const agents = await get('/api/agents', value);
+
+        expect(workflow.status).toBe(200);
+        expect(workflow.body.name).toBe('ship');
+        expect(workflows.body.workflows.map((item: { name: string }) => item.name)).toContain(
+          'ship',
+        );
+        expect(skills.body.skills.map((item: { name: string }) => item.name)).toContain('review');
+        expect(agents.body.agents.map((item: { name: string }) => item.name)).toContain('builder');
+      },
+    );
+  });
+
   describe('what stays refused to a token', () => {
     it('answers 401 on GitHub Issue reads, MCP servers, Environment files and every change', async () => {
       const alpha = await makeProject();
@@ -343,6 +412,27 @@ describe('API token reads (PostgreSQL + Redis via Testcontainers)', () => {
       for (const stream of open) stream.close();
     });
 
+    it('counts a session stream and token streams toward one total', async () => {
+      const alpha = await makeProject();
+      const runId = await runningRun(alpha);
+      const { value } = await makeToken('all');
+
+      const open = [];
+      const viaSession = await fetch(`${baseUrl}/api/runs/${runId}/events/stream`, {
+        headers: { Cookie: cookie },
+      });
+      expect(viaSession.status).toBe(200);
+      for (let index = 0; index < PER_TOKEN; index += 1) {
+        open.push(await openStream(runId, value));
+      }
+      // 1 session stream + 5 token streams = TOTAL: another session stream is refused too.
+      const refused = await http().get(`/api/runs/${runId}/events/stream`).set('Cookie', cookie);
+      expect(refused.status).toBe(429);
+      expect(refused.body.type).toBe(TOO_MANY_STREAMS);
+      for (const stream of open) stream.close();
+      await viaSession.body?.cancel();
+    });
+
     it('ends the stream of a token that is revoked while it is open, without `end`', async () => {
       const alpha = await makeProject();
       const runId = await runningRun(alpha);
@@ -382,7 +472,7 @@ describe('API token reads (PostgreSQL + Redis via Testcontainers)', () => {
       expect(body).not.toContain('event: end');
     });
 
-    it('frees the slots of a stream that ended because its token was revoked', async () => {
+    it('frees the slots of streams that ended because their token was revoked', async () => {
       const alpha = await makeProject();
       const runId = await runningRun(alpha);
       const revokedOne = await makeToken('all');
@@ -390,14 +480,25 @@ describe('API token reads (PostgreSQL + Redis via Testcontainers)', () => {
       for (let index = 0; index < PER_TOKEN; index += 1) {
         open.push(await openStream(runId, revokedOne.value));
       }
+      // The total is TOTAL here: 5 are held, so a fresh token has room for 1 stream only.
+      const fresh = await makeToken('all');
+      const second = await makeToken('all');
+      const first = await openStream(runId, fresh.value);
+      expect(first.response.status).toBe(200);
+      expect((await get(`/api/runs/${runId}/events/stream`, second.value)).status).toBe(429);
+
       await asOperator(http().post(`/api/api-tokens/${revokedOne.id}/revoke`));
       await Promise.all(open.map((stream) => stream.response.text()));
 
-      // The total is free again: a new token can open its own streams.
-      const fresh = await makeToken('all');
-      const stream = await openStream(runId, fresh.value);
-      expect(stream.response.status).toBe(200);
-      stream.close();
+      // All 5 slots are free: the fresh token reaches its own cap of 5.
+      const more = [];
+      for (let index = 0; index < PER_TOKEN - 1; index += 1) {
+        const stream = await openStream(runId, fresh.value);
+        expect(stream.response.status).toBe(200);
+        more.push(stream);
+      }
+      first.close();
+      for (const stream of more) stream.close();
     });
   });
 });

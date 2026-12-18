@@ -1,4 +1,4 @@
-import { Reach } from '../../../../../../platform/auth/reach.js';
+import type { ReachableProjects } from '../../../reachable-projects.js';
 import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Run } from '../../../../domain/entities/run.js';
@@ -99,13 +99,23 @@ describe('a Run log, paged and live', () => {
       await append(1, 2, 3, 4, 5);
       const pages = new ListRunEventsHandler(runs, log);
 
-      const first = await pages.execute({ reach: Reach.all(), runId: run.id, after: 0, limit: 2 });
+      const first = await pages.execute({
+        reachableProjects: null,
+        runId: run.id,
+        after: 0,
+        limit: 2,
+      });
       expect(first.events.map((stored) => stored.seq)).toEqual([1, 2]);
       expect(first.next).toBe(2);
-      const last = await pages.execute({ reach: Reach.all(), runId: run.id, after: 4, limit: 2 });
+      const last = await pages.execute({
+        reachableProjects: null,
+        runId: run.id,
+        after: 4,
+        limit: 2,
+      });
       expect(last).toEqual({ events: [event(5)] });
       expect(
-        await pages.execute({ reach: Reach.all(), runId: run.id, after: 2, limit: 3 }),
+        await pages.execute({ reachableProjects: null, runId: run.id, after: 2, limit: 3 }),
       ).toEqual({
         events: [event(3), event(4), event(5)],
       });
@@ -114,7 +124,7 @@ describe('a Run log, paged and live', () => {
     it('rejects an unknown Run', async () => {
       await expect(
         new ListRunEventsHandler(runs, log).execute({
-          reach: Reach.all(),
+          reachableProjects: null,
           runId: 'nope',
           after: 0,
           limit: 1,
@@ -128,7 +138,7 @@ describe('a Run log, paged and live', () => {
       await append(1, 2);
       const stream = (
         await streams().execute({
-          reach: Reach.all(),
+          reachableProjects: null,
           runId: run.id,
           after: 0,
           abort: new AbortController().signal,
@@ -151,7 +161,7 @@ describe('a Run log, paged and live', () => {
 
       const stream = (
         await streams().execute({
-          reach: Reach.all(),
+          reachableProjects: null,
           runId: run.id,
           after: 2,
           abort: new AbortController().signal,
@@ -164,7 +174,7 @@ describe('a Run log, paged and live', () => {
     it('sends events appended between the state read and the wait (no lost wake-up)', async () => {
       const stream = (
         await streams().execute({
-          reach: Reach.all(),
+          reachableProjects: null,
           runId: run.id,
           after: 0,
           abort: new AbortController().signal,
@@ -178,7 +188,7 @@ describe('a Run log, paged and live', () => {
     it('sends a keep-alive when idle, and stops when the client goes away', async () => {
       const abort = new AbortController();
       const { stream } = await streams(5).execute({
-        reach: Reach.all(),
+        reachableProjects: null,
         runId: run.id,
         after: 0,
         abort: abort.signal,
@@ -193,7 +203,7 @@ describe('a Run log, paged and live', () => {
     it('rejects an unknown Run before streaming', async () => {
       await expect(
         streams().execute({
-          reach: Reach.all(),
+          reachableProjects: null,
           runId: 'nope',
           after: 0,
           abort: new AbortController().signal,
@@ -222,12 +232,17 @@ describe('StreamRunEventsHandler reach', () => {
       streamsPerSession: 5,
       streamsTotal: 50,
     });
-    const open = (reach: Reach) =>
-      handler.execute({ reach, runId: run.id, after: 0, abort: new AbortController().signal });
+    const open = (reachableProjects: ReachableProjects) =>
+      handler.execute({
+        reachableProjects,
+        runId: run.id,
+        after: 0,
+        abort: new AbortController().signal,
+      });
 
-    await expect(open(Reach.listed(['other-project']))).rejects.toBeInstanceOf(RunNotFoundError);
-    await expect(open(Reach.none())).rejects.toBeInstanceOf(RunNotFoundError);
+    await expect(open(['other-project'])).rejects.toBeInstanceOf(RunNotFoundError);
+    await expect(open([])).rejects.toBeInstanceOf(RunNotFoundError);
     expect(signal.listeners(run.id)).toBe(0);
-    await expect(open(Reach.listed([PROJECT]))).resolves.toHaveProperty('stream');
+    await expect(open([PROJECT])).resolves.toHaveProperty('stream');
   });
 });

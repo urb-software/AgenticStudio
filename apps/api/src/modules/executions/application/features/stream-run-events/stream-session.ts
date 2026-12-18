@@ -9,7 +9,6 @@ export const STREAMS_PER_API_TOKEN = 5;
 export interface StreamCaller {
   /** Names the session or the API token; never holds a credential value. */
   key: string;
-  /** The most streams this caller may hold open at once. */
   limit: number;
   /** Whether the session or API token is still valid; read-only, extends nothing. */
   isActive(): Promise<boolean>;

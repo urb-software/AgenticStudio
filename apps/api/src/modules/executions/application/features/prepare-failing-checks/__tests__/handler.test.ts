@@ -1,4 +1,3 @@
-import { Reach } from '../../../../../../platform/auth/reach.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
@@ -107,7 +106,7 @@ describe('preparing a Follow-up from failing checks', () => {
     const run = await runWithChecks('passed', 'failed');
 
     await prepare.execute({ runId: run.id });
-    const answer = await getRun.execute({ reach: Reach.all(), runId: run.id });
+    const answer = await getRun.execute({ reachableProjects: null, runId: run.id });
 
     expect(lookups.lookups).toHaveLength(1);
     expect(lookups.lookups[0]).toMatchObject({ runId: run.id, kind: 'failing_check_logs' });

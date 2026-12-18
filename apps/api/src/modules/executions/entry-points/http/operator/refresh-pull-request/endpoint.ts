@@ -1,7 +1,8 @@
-import { Reach } from '../../../../../../platform/auth/reach.js';
 import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { CallerReach } from '../../../../../../platform/auth/caller-reach.js';
+import type { Reach } from '../../../../../../platform/auth/reach.js';
 import {
   ApiProblemResponses,
   FieldProblemException,
@@ -39,7 +40,7 @@ export class RefreshPullRequestEndpoint {
     409: `The run has no pull request (${EXECUTIONS_PROBLEM_TYPES.pullRequestNotRefreshable})`,
     422: 'Invalid request body (field errors)',
   })
-  async refresh(@Param('runId') runId: string, @Body() body: unknown) {
+  async refresh(@Param('runId') runId: string, @Body() body: unknown, @CallerReach() reach: Reach) {
     const parsed = refreshPullRequestRequestSchema.safeParse(body ?? {});
     if (!parsed.success) {
       throw new FieldProblemException(
@@ -53,7 +54,10 @@ export class RefreshPullRequestEndpoint {
         runId,
         onOpen: parsed.data.onOpen === true,
       });
-      const { run, ...extras } = await this.getRun.execute({ reach: Reach.all(), runId });
+      const { run, ...extras } = await this.getRun.execute({
+        reachableProjects: reach.limitToProjects(),
+        runId,
+      });
       return toRunResponse(run, extras);
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

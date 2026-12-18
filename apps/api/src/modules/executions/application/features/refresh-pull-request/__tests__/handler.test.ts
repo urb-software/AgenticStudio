@@ -1,4 +1,3 @@
-import { Reach } from '../../../../../../platform/auth/reach.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
@@ -93,7 +92,7 @@ describe('RefreshPullRequestHandler', () => {
     const run = await deliveredRun(runs);
 
     await handler.execute({ runId: run.id, onOpen: false });
-    const answer = await getRun.execute({ reach: Reach.all(), runId: run.id });
+    const answer = await getRun.execute({ reachableProjects: null, runId: run.id });
 
     expect(lookups.lookups).toHaveLength(1);
     expect(lookups.lookups[0]).toMatchObject({ runId: run.id, kind: 'pull_request_state' });
@@ -189,7 +188,7 @@ describe('RefreshPullRequestHandler', () => {
     connect(new Date(T0.getTime() - 61_000));
 
     await handler.execute({ runId: run.id, onOpen: false });
-    const answer = await getRun.execute({ reach: Reach.all(), runId: run.id });
+    const answer = await getRun.execute({ reachableProjects: null, runId: run.id });
 
     expect(answer.run.pullRequestStatus.refresh).toBe('no_worker');
   });

@@ -5,7 +5,7 @@ import {
   PROJECT_REPOSITORIES,
   type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
-import type { Reach } from '../../../../../platform/auth/reach.js';
+import { isReachable, type ReachableProjects } from '../../reachable-projects.js';
 import { runView, type RunView } from '../../run-view.js';
 import {
   DefinitionsProjectRunError,
@@ -19,7 +19,7 @@ import { RUN_REPOSITORY, type RunRepository } from '../../../domain/repositories
 
 export interface ListProjectRunsInput {
   /** A Project outside it answers like an unknown one. */
-  reach: Reach;
+  reachableProjects: ReachableProjects;
   projectId: string;
   /** Only the Runs started from the Issue of this number. */
   issue?: number;
@@ -42,7 +42,7 @@ export class ListProjectRunsHandler {
   ) {}
 
   async execute(input: ListProjectRunsInput): Promise<ListProjectRunsResult> {
-    if (!input.reach.allows(input.projectId)) throw new RunProjectNotFoundError();
+    if (!isReachable(input.reachableProjects, input.projectId)) throw new RunProjectNotFoundError();
     if ((await this.kinds.kindOf(input.projectId)) === 'definitions') {
       throw new DefinitionsProjectRunError();
     }
