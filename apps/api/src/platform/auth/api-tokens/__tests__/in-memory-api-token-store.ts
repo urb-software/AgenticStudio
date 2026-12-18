@@ -52,7 +52,7 @@ export class InMemoryApiTokenStore implements ApiTokenStore {
 export class FixedProjects implements ApiTokenProjectLookup {
   constructor(private readonly names: Record<string, string>) {}
 
-  async namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  async projectNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
     return new Map(ids.flatMap((id) => (this.names[id] ? [[id, this.names[id]] as const] : [])));
   }
 }

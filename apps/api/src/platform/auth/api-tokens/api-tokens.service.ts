@@ -73,7 +73,7 @@ export class ApiTokensService {
       if (projectIds.length === 0) {
         errors.push({ path: 'projects', message: 'Choose at least one Project, or all Projects.' });
       } else {
-        names = await this.projects.namesOf(projectIds);
+        names = await this.projects.projectNames(projectIds);
         if (projectIds.some((id) => !names.has(id))) {
           errors.push({ path: 'projects', message: 'A chosen Project does not exist.' });
         }
@@ -114,7 +114,9 @@ export class ApiTokensService {
   async list(): Promise<ApiTokenView[]> {
     const now = this.clock();
     const tokens = await this.store.list();
-    const names = await this.projects.namesOf([...new Set(tokens.flatMap((t) => t.projectIds))]);
+    const names = await this.projects.projectNames([
+      ...new Set(tokens.flatMap((t) => t.projectIds)),
+    ]);
     return tokens.map((token) => view(token, names, now));
   }
 }

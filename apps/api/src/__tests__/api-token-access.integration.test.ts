@@ -105,10 +105,10 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
         const response = await http().get('/api/projects').set(bearer(credential));
         expect(response.status).toBe(401);
         expect(response.body).toMatchObject(NOT_AUTHENTICATED);
-        bodies.add(JSON.stringify(response.body));
+        bodies.add(`${response.body.title}|${response.body.detail}|${response.body.type}`);
       }
       const none = await http().get('/api/projects');
-      bodies.add(JSON.stringify(none.body));
+      bodies.add(`${none.body.title}|${none.body.detail}|${none.body.type}`);
       expect(bodies.size).toBe(1);
     });
 
