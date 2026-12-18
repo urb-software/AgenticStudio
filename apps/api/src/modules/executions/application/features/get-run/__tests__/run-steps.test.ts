@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../platform/auth/reach.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
 import { inMemoryExecutions } from '../../../__tests__/in-memory-executions.js';
@@ -71,7 +72,7 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
       },
       workingCopy: WORKING_COPY,
     });
-  const answer = async () => (await get.execute({ runId })).runSteps;
+  const answer = async () => (await get.execute({ reach: Reach.all(), runId })).runSteps;
 
   beforeEach(async () => {
     seq = 0;
@@ -187,7 +188,7 @@ describe('GetRunHandler runSteps for a Workflow Run', () => {
   });
 
   it('carries the step budget of the Run', async () => {
-    expect((await get.execute({ runId })).stepBudget).toBe(5);
+    expect((await get.execute({ reach: Reach.all(), runId })).stepBudget).toBe(5);
   });
 
   it('says a step that ended with a question asked one', async () => {

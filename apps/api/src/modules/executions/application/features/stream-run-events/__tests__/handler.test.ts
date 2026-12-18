@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../platform/auth/reach.js';
 import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Run } from '../../../../domain/entities/run.js';
@@ -98,19 +99,26 @@ describe('a Run log, paged and live', () => {
       await append(1, 2, 3, 4, 5);
       const pages = new ListRunEventsHandler(runs, log);
 
-      const first = await pages.execute({ runId: run.id, after: 0, limit: 2 });
+      const first = await pages.execute({ reach: Reach.all(), runId: run.id, after: 0, limit: 2 });
       expect(first.events.map((stored) => stored.seq)).toEqual([1, 2]);
       expect(first.next).toBe(2);
-      const last = await pages.execute({ runId: run.id, after: 4, limit: 2 });
+      const last = await pages.execute({ reach: Reach.all(), runId: run.id, after: 4, limit: 2 });
       expect(last).toEqual({ events: [event(5)] });
-      expect(await pages.execute({ runId: run.id, after: 2, limit: 3 })).toEqual({
+      expect(
+        await pages.execute({ reach: Reach.all(), runId: run.id, after: 2, limit: 3 }),
+      ).toEqual({
         events: [event(3), event(4), event(5)],
       });
     });
 
     it('rejects an unknown Run', async () => {
       await expect(
-        new ListRunEventsHandler(runs, log).execute({ runId: 'nope', after: 0, limit: 1 }),
+        new ListRunEventsHandler(runs, log).execute({
+          reach: Reach.all(),
+          runId: 'nope',
+          after: 0,
+          limit: 1,
+        }),
       ).rejects.toBeInstanceOf(RunNotFoundError);
     });
   });
@@ -119,7 +127,12 @@ describe('a Run log, paged and live', () => {
     it('catches up from the store, then follows new events live until the Run is final', async () => {
       await append(1, 2);
       const stream = (
-        await streams().execute({ runId: run.id, after: 0, abort: new AbortController().signal })
+        await streams().execute({
+          reach: Reach.all(),
+          runId: run.id,
+          after: 0,
+          abort: new AbortController().signal,
+        })
       ).stream;
 
       expect(await take(stream, 2)).toEqual([1, 2]);
@@ -137,7 +150,12 @@ describe('a Run log, paged and live', () => {
       await finish();
 
       const stream = (
-        await streams().execute({ runId: run.id, after: 2, abort: new AbortController().signal })
+        await streams().execute({
+          reach: Reach.all(),
+          runId: run.id,
+          after: 2,
+          abort: new AbortController().signal,
+        })
       ).stream;
 
       expect(await take(stream, 10)).toEqual([3]);
@@ -145,7 +163,12 @@ describe('a Run log, paged and live', () => {
 
     it('sends events appended between the state read and the wait (no lost wake-up)', async () => {
       const stream = (
-        await streams().execute({ runId: run.id, after: 0, abort: new AbortController().signal })
+        await streams().execute({
+          reach: Reach.all(),
+          runId: run.id,
+          after: 0,
+          abort: new AbortController().signal,
+        })
       ).stream;
       const first = stream.next();
       await append(1);
@@ -154,7 +177,12 @@ describe('a Run log, paged and live', () => {
 
     it('sends a keep-alive when idle, and stops when the client goes away', async () => {
       const abort = new AbortController();
-      const { stream } = await streams(5).execute({ runId: run.id, after: 0, abort: abort.signal });
+      const { stream } = await streams(5).execute({
+        reach: Reach.all(),
+        runId: run.id,
+        after: 0,
+        abort: abort.signal,
+      });
 
       expect((await stream.next()).value).toBe(KEEP_ALIVE);
       abort.abort();
@@ -164,8 +192,42 @@ describe('a Run log, paged and live', () => {
 
     it('rejects an unknown Run before streaming', async () => {
       await expect(
-        streams().execute({ runId: 'nope', after: 0, abort: new AbortController().signal }),
+        streams().execute({
+          reach: Reach.all(),
+          runId: 'nope',
+          after: 0,
+          abort: new AbortController().signal,
+        }),
       ).rejects.toBeInstanceOf(RunNotFoundError);
     });
+  });
+});
+
+describe('StreamRunEventsHandler reach', () => {
+  it('answers a Run of a Project outside the reach like a missing Run, before any stream opens', async () => {
+    const runs = new InMemoryRunRepository();
+    const run = await runs.start({
+      projectId: PROJECT,
+      provider: 'codex',
+      task: 'x',
+      startCommit: 'a',
+      remoteUrl: 'https://git.example.test/a.git',
+      limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
+      integrationBranch: 'dev',
+    });
+    const signal = new TestSignal();
+    const handler = new StreamRunEventsHandler(runs, new InMemoryRunLog(runs), signal, {
+      maxBytes: 1_000_000,
+      keepAliveMs: 60_000,
+      streamsPerSession: 5,
+      streamsTotal: 50,
+    });
+    const open = (reach: Reach) =>
+      handler.execute({ reach, runId: run.id, after: 0, abort: new AbortController().signal });
+
+    await expect(open(Reach.listed(['other-project']))).rejects.toBeInstanceOf(RunNotFoundError);
+    await expect(open(Reach.none())).rejects.toBeInstanceOf(RunNotFoundError);
+    expect(signal.listeners(run.id)).toBe(0);
+    await expect(open(Reach.listed([PROJECT]))).resolves.toHaveProperty('stream');
   });
 });

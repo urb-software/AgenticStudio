@@ -437,9 +437,11 @@ const CLAIM_TRANSACTION = { maxWait: 10_000, timeout: 15_000 } as const;
 
 const NEWEST_FIRST = [{ createdAt: 'desc' }, { id: 'desc' }] as const;
 
-/** The filter of a list as a query: exact on the Issue number the Run recorded. */
-const listWhere = (filter: RunListFilter) =>
-  filter.issueNumber === undefined ? {} : { issueNumber: filter.issueNumber };
+/** The filter of a list as a query: exact on the Issue number the Run recorded and the Projects. */
+const listWhere = (filter: RunListFilter) => ({
+  ...(filter.issueNumber === undefined ? {} : { issueNumber: filter.issueNumber }),
+  ...(filter.projectIds === undefined ? {} : { projectId: { in: [...filter.projectIds] } }),
+});
 
 const includes = <T extends string>(list: readonly T[], value: string): value is T =>
   (list as readonly string[]).includes(value);
@@ -1001,6 +1003,12 @@ export class PrismaRunRepository implements RunRepository {
   async exists(id: string): Promise<boolean> {
     if (!isRunId(id)) return false;
     return (await this.db.run.count({ where: { id } })) > 0;
+  }
+
+  async findProjectId(id: string): Promise<string | null> {
+    if (!isRunId(id)) return null;
+    const row = await this.db.run.findUnique({ where: { id }, select: { projectId: true } });
+    return row?.projectId ?? null;
   }
 
   async listNewestFirst(filter: RunListFilter = {}): Promise<Run[]> {

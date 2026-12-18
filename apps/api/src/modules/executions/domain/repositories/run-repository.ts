@@ -41,6 +41,11 @@ export interface LimitedRunView {
 export interface RunListFilter {
   /** Only the Runs started from the Issue of this number (the number Studio recorded). */
   issueNumber?: number;
+  /**
+   * Only the Runs of these Projects, decided in the query itself; an empty list matches no Run.
+   * Left out, every Project.
+   */
+  projectIds?: readonly string[];
 }
 
 export interface RunsSummary {
@@ -130,6 +135,9 @@ export interface RunRepository {
   findById(id: string): Promise<Run | null>;
 
   exists(id: string): Promise<boolean>;
+
+  /** The Project the Run belongs to, without loading the Run; `null` for no such Run. */
+  findProjectId(id: string): Promise<string | null>;
 
   /** The highest step number the Run may take, without loading the Run; `null` for no such Run. */
   findStepBudget(id: string): Promise<number | null>;

@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../platform/auth/reach.js';
 import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
@@ -52,7 +53,7 @@ export class RefreshPullRequestEndpoint {
         runId,
         onOpen: parsed.data.onOpen === true,
       });
-      const { run, ...extras } = await this.getRun.execute({ runId });
+      const { run, ...extras } = await this.getRun.execute({ reach: Reach.all(), runId });
       return toRunResponse(run, extras);
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

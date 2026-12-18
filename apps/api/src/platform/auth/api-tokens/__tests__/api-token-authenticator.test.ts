@@ -150,4 +150,49 @@ describe('ApiTokenAuthenticator', () => {
     expect(row.lastUsedAt).toBeNull();
     expect(wrongScope.row.lastUsedAt).toBeNull();
   });
+
+  describe('stillActive, for a stream that outlives its request', () => {
+    it('is true while the token works and false once it is revoked or expired', async () => {
+      const { authenticator, issue, store, setNow } = setup();
+      const { value, row } = await issue();
+      expect(await authenticator.stillActive(header(value), 'read')).toBe(true);
+
+      setNow(at(2 * 86_400_000));
+      expect(await authenticator.stillActive(header(value), 'read')).toBe(false);
+
+      setNow(NOW);
+      await store.revoke(row.id, NOW);
+      expect(await authenticator.stillActive(header(value), 'read')).toBe(false);
+    });
+
+    it('is false for an unknown or malformed value, a missing header and a switched-off env', async () => {
+      const { authenticator, issue } = setup();
+      await issue();
+      expect(await authenticator.stillActive(header(generateApiTokenValue()), 'read')).toBe(false);
+      expect(await authenticator.stillActive('Bearer sat_short', 'read')).toBe(false);
+      expect(await authenticator.stillActive(undefined, 'read')).toBe(false);
+      const off = setup(false);
+      const { value } = await off.issue();
+      expect(await off.authenticator.stillActive(header(value), 'read')).toBe(false);
+    });
+
+    it('does not move the last-used time', async () => {
+      const { authenticator, issue, store } = setup();
+      const { value, row } = await issue();
+      await authenticator.stillActive(header(value), 'read');
+      expect(store.rows.find((stored) => stored.id === row.id)?.lastUsedAt).toBeNull();
+    });
+  });
+
+  it('names a stream slot by the token, the same for every request of one token', async () => {
+    const { authenticator, issue } = setup();
+    const one = await issue();
+    const two = await issue();
+    expect(authenticator.slotKey(header(one.value))).toBe(authenticator.slotKey(header(one.value)));
+    expect(authenticator.slotKey(header(one.value))).not.toBe(
+      authenticator.slotKey(header(two.value)),
+    );
+    expect(authenticator.slotKey(header(one.value))).not.toContain(one.value);
+    expect(authenticator.slotKey(undefined)).toBeUndefined();
+  });
 });

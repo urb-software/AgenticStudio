@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../platform/auth/reach.js';
 import { describe, expect, it } from 'vitest';
 import { FakeMergedRunPreviews } from '../../../ports/__tests__/fake-merged-run-previews.js';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
@@ -8,6 +9,7 @@ import { InMemoryMergeApprovalRepository } from '../../../../domain/repositories
 import { RetentionPolicy } from '../../../../domain/value-objects/retention-policy.js';
 import type { MergeSettings } from '../../../ports/merge-settings.js';
 import { MergeApproval } from '../../../../domain/entities/merge-approval.js';
+import { RunNotFoundError } from '../../../../domain/errors/run-errors.js';
 import { GetRunHandler } from '../handler.js';
 
 async function answerWith(
@@ -37,7 +39,7 @@ async function answerWith(
     previews,
     new InMemoryRunLog(runs),
   );
-  return handler.execute({ runId: run.id });
+  return handler.execute({ reach: Reach.all(), runId: run.id });
 }
 
 describe('GetRunHandler merge availability', () => {
@@ -168,5 +170,43 @@ describe('GetRunHandler Preview after the merge', () => {
 
     expect(answer.previewAfterMerge).toBeNull();
     expect(answer.latestMergeApproval).toMatchObject({ result: 'carried_out' });
+  });
+});
+
+describe('GetRunHandler reach', () => {
+  async function handlerOver(runs: InMemoryRunRepository) {
+    return new GetRunHandler(
+      runs,
+      { now: () => T0 },
+      { record: () => undefined, latest: () => undefined, lastSeen: () => undefined },
+      inMemoryExecutions(runs).preparedFollowUps,
+      { seconds: 60 },
+      RetentionPolicy.of({
+        days: 7,
+        maxPerProject: 10,
+        openPullRequestIdleDays: 30,
+        hoursAfterPullRequestEnd: 24,
+      }),
+      { configured: true, allowFileRemotes: false },
+      new InMemoryMergeApprovalRepository(),
+      new FakeMergedRunPreviews(),
+      new InMemoryRunLog(runs),
+    );
+  }
+
+  it('answers a Run of a Project outside the reach like a missing Run', async () => {
+    const runs = new InMemoryRunRepository();
+    const run = await deliveredRun(runs);
+    const handler = await handlerOver(runs);
+
+    await expect(
+      handler.execute({ reach: Reach.listed(['other-project']), runId: run.id }),
+    ).rejects.toBeInstanceOf(RunNotFoundError);
+    await expect(handler.execute({ reach: Reach.none(), runId: run.id })).rejects.toBeInstanceOf(
+      RunNotFoundError,
+    );
+    await expect(
+      handler.execute({ reach: Reach.listed([run.projectId]), runId: run.id }),
+    ).resolves.toMatchObject({ run: { id: run.id } });
   });
 });

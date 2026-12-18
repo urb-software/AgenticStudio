@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { Reach } from '../../../../../platform/auth/reach.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
 import { RUN_LOG, type RunLog } from '../../ports/run-log.js';
@@ -8,6 +9,8 @@ import { RunNotFoundError } from '../../../domain/errors/run-errors.js';
 export const RUN_EVENTS_PAGE = { default: 500, max: 1000 } as const;
 
 export interface ListRunEventsInput {
+  /** A Run of a Project outside it answers like a missing Run. */
+  reach: Reach;
   runId: string;
   after: number;
   limit: number;
@@ -30,7 +33,8 @@ export class ListRunEventsHandler {
 
   async execute(input: ListRunEventsInput): Promise<ListRunEventsResult> {
     const { runId, after, limit, step } = input;
-    if (!isRunId(runId) || !(await this.runs.exists(runId))) throw new RunNotFoundError();
+    const projectId = isRunId(runId) ? await this.runs.findProjectId(runId) : null;
+    if (projectId === null || !input.reach.allows(projectId)) throw new RunNotFoundError();
     // One more than asked tells whether another page follows.
     const events = await this.log.listAfter(runId, after, limit + 1, step);
     if (events.length <= limit) return { events };

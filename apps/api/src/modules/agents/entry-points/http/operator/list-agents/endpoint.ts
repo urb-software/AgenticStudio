@@ -2,16 +2,18 @@ import { BASE_RULES } from '@agentic-studio/contracts';
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { ApiTokenRoute } from '../../../../../../platform/auth/api-token-route.js';
 import { ReadAgentsHandler } from '../../../../application/features/read-agents/handler.js';
 import { toAgentsRepository, toAgentSummary } from '../../shared/agent-response.js';
 import { AgentListResponseDto } from './schema.js';
 
-/** `GET /api/agents`, behind the global session guard: an operator route only. */
+/** `GET /api/agents`: the operator session or any `read` API token (a global catalogue). */
 @ApiTags('agents')
 @Controller('agents')
 export class ListAgentsEndpoint {
   constructor(private readonly handler: ReadAgentsHandler) {}
 
+  @ApiTokenRoute('read')
   @Get()
   @ApiOperation({
     operationId: 'listAgents',

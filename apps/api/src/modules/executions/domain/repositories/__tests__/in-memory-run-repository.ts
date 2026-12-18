@@ -52,7 +52,10 @@ import type {
 } from '../run-repository.js';
 
 function matchesFilter(run: StoredRun, filter: RunListFilter): boolean {
-  return filter.issueNumber === undefined || run.issue?.number === filter.issueNumber;
+  return (
+    (filter.issueNumber === undefined || run.issue?.number === filter.issueNumber) &&
+    (filter.projectIds === undefined || filter.projectIds.includes(run.projectId))
+  );
 }
 
 type StoredRun = Omit<RestoreData<typeof Run>, 'messages'> & {
@@ -222,6 +225,10 @@ export class InMemoryRunRepository implements RunRepository {
 
   exists(id: string): Promise<boolean> {
     return Promise.resolve(this.runs.some((candidate) => candidate.id === id));
+  }
+
+  findProjectId(id: string): Promise<string | null> {
+    return Promise.resolve(this.runs.find((candidate) => candidate.id === id)?.projectId ?? null);
   }
 
   save(run: Run): Promise<void> {

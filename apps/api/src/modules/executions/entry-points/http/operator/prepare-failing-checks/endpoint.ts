@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../platform/auth/reach.js';
 import { Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
@@ -40,7 +41,7 @@ export class PrepareFailingChecksEndpoint {
       await this.handler.execute({
         runId,
       });
-      const { run, ...extras } = await this.getRun.execute({ runId });
+      const { run, ...extras } = await this.getRun.execute({ reach: Reach.all(), runId });
       return toRunResponse(run, extras);
     } catch (error) {
       if (error instanceof RunNotFoundError) throw runNotFound();

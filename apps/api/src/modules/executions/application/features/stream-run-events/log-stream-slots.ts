@@ -9,10 +9,13 @@ export class LogStreamSlots {
 
   constructor(@Inject(RUN_LOG_SETTINGS) private readonly settings: RunLogSettings) {}
 
-  /** Takes a slot for `session`; returns its release (call it once), or `null` when full. */
-  acquire(session: string): (() => void) | null {
+  /**
+   * Takes a slot for `session` (a session or an API token) when it holds fewer than `limit`;
+   * returns its release (call it once), or `null` when full. Every holder counts toward the total.
+   */
+  acquire(session: string, limit: number = this.settings.streamsPerSession): (() => void) | null {
     const held = this.perSession.get(session) ?? 0;
-    if (held >= this.settings.streamsPerSession || this.total >= this.settings.streamsTotal) {
+    if (held >= limit || this.total >= this.settings.streamsTotal) {
       return null;
     }
     this.perSession.set(session, held + 1);

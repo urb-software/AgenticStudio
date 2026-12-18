@@ -23,4 +23,11 @@ describe('Reach', () => {
     expect(Reach.none().allows(A)).toBe(false);
     expect(Reach.none().filter([A])).toEqual([]);
   });
+
+  it('tells a query which Projects to limit itself to, none meaning no limit', () => {
+    expect(Reach.all().limitToProjects()).toBeNull();
+    expect(Reach.listed([A, B]).limitToProjects()).toEqual([A, B]);
+    expect(Reach.listed([]).limitToProjects()).toEqual([]);
+    expect(Reach.none().limitToProjects()).toEqual([]);
+  });
 });

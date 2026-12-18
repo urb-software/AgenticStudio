@@ -23,6 +23,14 @@ export class Reach {
     return this.ids === 'all' || this.ids.has(projectId);
   }
 
+  /**
+   * The Projects a query must be limited to, or `null` for no limit (all Projects). Lets a list
+   * filter in its query instead of after paging; an empty array reaches nothing.
+   */
+  limitToProjects(): readonly string[] | null {
+    return this.ids === 'all' ? null : [...this.ids];
+  }
+
   filter(projectIds: readonly string[]): string[] {
     return projectIds.filter((id) => this.allows(id));
   }

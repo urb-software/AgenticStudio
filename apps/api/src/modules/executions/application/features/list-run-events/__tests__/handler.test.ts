@@ -1,3 +1,4 @@
+import { Reach } from '../../../../../../platform/auth/reach.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryRunLog } from '../../../ports/__tests__/in-memory-run-log.js';
 import { InMemoryRunRepository } from '../../../../domain/repositories/__tests__/in-memory-run-repository.js';
@@ -56,10 +57,10 @@ describe('ListRunEventsHandler', () => {
       20,
     );
 
-    const first = await handler.execute({ runId, after: 0, limit: 2, step: 1 });
+    const first = await handler.execute({ reach: Reach.all(), runId, after: 0, limit: 2, step: 1 });
     expect(first.events.map((stored) => stored.seq)).toEqual([1, 3]);
     expect(first.next).toBe(3);
-    const rest = await handler.execute({ runId, after: 3, limit: 2, step: 1 });
+    const rest = await handler.execute({ reach: Reach.all(), runId, after: 3, limit: 2, step: 1 });
     expect(rest.events.map((stored) => stored.seq)).toEqual([5]);
     expect(rest.next).toBeUndefined();
   });
@@ -68,8 +69,12 @@ describe('ListRunEventsHandler', () => {
     const runId = await startRun();
     await log.append(runId, WORKER, [event(1, 1), event(2, 2)], 1_000_000, 20);
 
-    expect((await handler.execute({ runId, after: 0, limit: 10 })).events).toHaveLength(2);
-    expect((await handler.execute({ runId, after: 0, limit: 10, step: 9 })).events).toEqual([]);
+    expect(
+      (await handler.execute({ reach: Reach.all(), runId, after: 0, limit: 10 })).events,
+    ).toHaveLength(2);
+    expect(
+      (await handler.execute({ reach: Reach.all(), runId, after: 0, limit: 10, step: 9 })).events,
+    ).toEqual([]);
   });
 
   it('never reads the step of another Run through this Run', async () => {
@@ -87,14 +92,37 @@ describe('ListRunEventsHandler', () => {
       })
     ).id;
 
-    expect((await handler.execute({ runId: other, after: 0, limit: 10, step: 1 })).events).toEqual(
-      [],
-    );
+    expect(
+      (await handler.execute({ reach: Reach.all(), runId: other, after: 0, limit: 10, step: 1 }))
+        .events,
+    ).toEqual([]);
   });
 
   it('refuses an unknown Run, also with a step', async () => {
     await expect(
-      handler.execute({ runId: 'nope', after: 0, limit: 10, step: 1 }),
+      handler.execute({ reach: Reach.all(), runId: 'nope', after: 0, limit: 10, step: 1 }),
     ).rejects.toBeInstanceOf(RunNotFoundError);
+  });
+});
+
+describe('ListRunEventsHandler reach', () => {
+  it('answers a Run of a Project outside the reach like a missing Run', async () => {
+    const runs = new InMemoryRunRepository();
+    const log = new InMemoryRunLog(runs);
+    const run = await runs.start({
+      projectId: PROJECT,
+      provider: 'codex',
+      task: 'x',
+      startCommit: 'a',
+      remoteUrl: 'https://git.example.test/a.git',
+      limits: { stepMinutes: 60, maxSteps: 5, waitingDays: 14, maxTotalSteps: 20 },
+      integrationBranch: 'dev',
+    });
+    const handler = new ListRunEventsHandler(runs, log);
+    const ask = (reach: Reach) => handler.execute({ reach, runId: run.id, after: 0, limit: 10 });
+
+    await expect(ask(Reach.listed(['other-project']))).rejects.toBeInstanceOf(RunNotFoundError);
+    await expect(ask(Reach.none())).rejects.toBeInstanceOf(RunNotFoundError);
+    await expect(ask(Reach.listed([PROJECT]))).resolves.toEqual({ events: [] });
   });
 });
