@@ -1,5 +1,10 @@
 import { vi } from 'vitest';
-import type { ApiTokenOutput, CreatedApiTokenOutput, ProblemDetails } from '../../../../api';
+import type {
+  ApiTokenHistoryItemOutput,
+  ApiTokenOutput,
+  CreatedApiTokenOutput,
+  ProblemDetails,
+} from '../../../../api';
 
 export const PROJECT_A = '11111111-1111-4111-8111-111111111111';
 export const PROJECT_B = '22222222-2222-4222-8222-222222222222';
@@ -38,13 +43,36 @@ export function problem(
   };
 }
 
+export function historyItem(
+  overrides: Partial<ApiTokenHistoryItemOutput> = {},
+): ApiTokenHistoryItemOutput {
+  return {
+    id: crypto.randomUUID(),
+    occurredAt: new Date(Date.now() - 3_600_000).toISOString(),
+    actor: 'operator',
+    action: 'request.denied',
+    result: 'denied',
+    reason: 'revoked',
+    project: null,
+    ip: '203.0.113.7',
+    route: 'GET /api/projects',
+    correlationId: 'c',
+    ...overrides,
+  };
+}
+
 function json(status: number, body: unknown): Response {
   const contentType = status >= 400 ? 'application/problem+json' : 'application/json';
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': contentType } });
 }
 
 /** A fake `/api/api-tokens` and `/api/projects` behind `fetch`, so the real client runs. */
-export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled = true) {
+export function fakeApiTokensApi(
+  initial: ApiTokenOutput[] = [],
+  accessEnabled = true,
+  history: Record<string, ApiTokenHistoryItemOutput[]> = {},
+  pageSize = 50,
+) {
   const tokens = [...initial];
   const created: { name: string; projects: unknown; expiresAt: string }[] = [];
   let refusal: { status: number; body: ProblemDetails } | undefined;
@@ -52,6 +80,8 @@ export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled =
   let revokeFails = false;
   let revokeAllCalls = 0;
   const revoked: string[] = [];
+  const historyReads: { id: string; before: string | null }[] = [];
+  let historyFails = false;
   const revoke = (item: ApiTokenOutput) => {
     item.status = 'revoked';
     item.revokedAt = new Date().toISOString();
@@ -65,6 +95,19 @@ export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled =
           { id: PROJECT_A, name: 'Alpha', createdAt: new Date().toISOString() },
           { id: PROJECT_B, name: 'Beta', createdAt: new Date().toISOString() },
         ],
+      });
+    }
+    const historyOf = /^\/api\/api-tokens\/([^/]+)\/history$/.exec(pathname);
+    if (historyOf && request.method === 'GET') {
+      const before = new URL(request.url).searchParams.get('before');
+      historyReads.push({ id: historyOf[1]!, before });
+      if (historyFails) return json(500, problem(500, 'boom'));
+      const all = history[historyOf[1]!] ?? [];
+      const start = before === null ? 0 : Number(before);
+      const end = start + pageSize;
+      return json(200, {
+        items: all.slice(start, end),
+        nextCursor: end < all.length ? String(end) : null,
       });
     }
     if (pathname === '/api/api-tokens/revoke-all' && request.method === 'POST') {
@@ -125,5 +168,10 @@ export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled =
     /** The ids the screen asked to revoke, in order. */
     revoked: () => [...revoked],
     revokeAllCalls: () => revokeAllCalls,
+    /** The history reads: the token and the page marker, in order. */
+    historyReads: () => [...historyReads],
+    failHistory() {
+      historyFails = true;
+    },
   };
 }

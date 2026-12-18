@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   HttpCode,
-  HttpException,
   HttpStatus,
   Post,
   Req,
@@ -16,6 +15,7 @@ import { LoginRequestDto, SessionResponseDto } from './auth.schema.js';
 import { AuthService } from './auth.service.js';
 import type { HttpRequest, HttpResponse } from './http-types.js';
 import { Public } from './public.decorator.js';
+import { tooManyRequests } from './rate-limit-errors.js';
 import { SessionCookie } from './session-cookie.js';
 import { NOT_AUTHENTICATED } from './session.guard.js';
 
@@ -48,10 +48,10 @@ export class AuthController {
         this.cookie.set(response, result.sessionId);
         return AUTHENTICATED;
       case 'rate-limited':
-        response.setHeader('Retry-After', String(result.retryAfterSeconds));
-        throw new HttpException(
+        throw tooManyRequests(
+          response,
           'Too many failed login attempts. Try again later.',
-          HttpStatus.TOO_MANY_REQUESTS,
+          result.retryAfterSeconds,
         );
       case 'rejected':
         throw new UnauthorizedException(NOT_AUTHENTICATED);

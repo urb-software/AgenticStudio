@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ApiTokenAccessModule } from './api-tokens/api-token-access.module.js';
+import { ApiTokenCallerAuditInterceptor } from './api-tokens/audit/api-token-caller-audit.interceptor.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { LoginRateLimiter } from './login-rate-limiter.js';
@@ -26,6 +27,7 @@ import { SessionGuard } from './session.guard.js';
     OperatorSessionCheck,
     { provide: APP_GUARD, useClass: MutationOriginGuard },
     { provide: APP_GUARD, useClass: SessionGuard },
+    { provide: APP_INTERCEPTOR, useClass: ApiTokenCallerAuditInterceptor },
   ],
   // Read-only, so a long-lived response can notice logout or expiry; never the session store.
   exports: [OperatorSessionCheck],

@@ -4,11 +4,9 @@ import { type ExecutionContext, HttpException, Logger, SetMetadata } from '@nest
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { testConfig } from '../../../__tests__/test-config.js';
-import {
-  type ApiTokenAuthenticator,
-  ApiTokenRateLimitedError,
-} from '../api-tokens/api-token-authenticator.js';
-import { RateLimitUnavailableError } from '../api-tokens/api-token-rate-limiter.js';
+import type { ApiTokenAuthenticator } from '../api-tokens/api-token-authenticator.js';
+import type { ApiTokenDenials } from '../api-tokens/audit/api-token-denials.js';
+import { ApiTokenRateLimitedError, RateLimitUnavailableError } from '../rate-limit-errors.js';
 import { ApiTokenRoute } from '../api-token-route.js';
 import type { HttpRequest } from '../http-types.js';
 import { IS_PUBLIC } from '../public.decorator.js';
@@ -29,15 +27,24 @@ const cookie = new SessionCookie(config);
 const sessions = { touch: async (id: string) => id === 'valid-session' } as unknown as SessionStore;
 const REACH = Reach.listed(['11111111-1111-4111-8111-111111111111']);
 
+const TOKEN_ID = '44444444-4444-4444-8444-444444444444';
+
 function setup(accepts: Reach | null | Error = REACH) {
   const authenticate = vi.fn(async () => {
     if (accepts instanceof Error) throw accepts;
-    return accepts;
+    return accepts === null ? null : { reach: accepts, tokenId: TOKEN_ID };
   });
-  const guard = new SessionGuard(new Reflector(), cookie, sessions, config, {
-    authenticate,
-  } as unknown as ApiTokenAuthenticator);
-  return { guard, authenticate };
+  const diagnose = vi.fn(async () => ({ tokenId: TOKEN_ID, reason: 'revoked' as const }));
+  const record = vi.fn(async () => {});
+  const guard = new SessionGuard(
+    new Reflector(),
+    cookie,
+    sessions,
+    config,
+    { admit: authenticate, diagnose } as unknown as ApiTokenAuthenticator,
+    { record } as unknown as ApiTokenDenials,
+  );
+  return { guard, authenticate, diagnose, record };
 }
 
 type Route = 'session' | 'token' | 'worker' | 'controller' | 'public';
@@ -51,7 +58,13 @@ function context(route: Route, headers: Record<string, string>) {
   if (route === 'worker') SetMetadata(IS_WORKER_ROUTE, true)(handler);
   if (route === 'controller') SetMetadata(IS_CONTROLLER_ROUTE, true)(handler);
   if (route === 'public') SetMetadata(IS_PUBLIC, true)(handler);
-  const request = { method: 'GET', url: '/api/projects?x=1', headers } as unknown as HttpRequest;
+  const request = {
+    method: 'GET',
+    url: '/api/projects?x=1',
+    route: { path: '/api/projects' },
+    ip: '203.0.113.7',
+    headers,
+  } as unknown as HttpRequest;
   const setHeader = vi.fn();
   return {
     request,
@@ -141,7 +154,7 @@ describe('SessionGuard decision table for API tokens', () => {
   });
   it('answers 429 with Retry-After and logs the prefix and route when the token is over its limit', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    const { guard } = setup(new ApiTokenRateLimitedError(API_TOKEN.slice(0, 8), 42));
+    const { guard } = setup(new ApiTokenRateLimitedError(TOKEN_ID, API_TOKEN.slice(0, 8), 42));
     const { context: ctx, setHeader } = context('token', bearer(API_TOKEN));
 
     const error = await guard.canActivate(ctx).catch((e: unknown) => e);
@@ -165,8 +178,88 @@ describe('SessionGuard decision table for API tokens', () => {
   });
 
   it('never rate limits a session', async () => {
-    const { guard, authenticate } = setup(new ApiTokenRateLimitedError('sat_abcd', 5));
+    const { guard, authenticate } = setup(new ApiTokenRateLimitedError(TOKEN_ID, 'sat_abcd', 5));
     expect(await status(guard, 'token', session)).toBe(200);
     expect(authenticate).not.toHaveBeenCalled();
+  });
+
+  describe('the audit of refusals', () => {
+    it('records why an API token was refused, with the origin of the request', async () => {
+      const { guard, diagnose, record } = setup(null);
+      const { context: ctx, request } = context('token', bearer(API_TOKEN));
+
+      await guard.canActivate(ctx).catch(() => null);
+
+      expect(diagnose).toHaveBeenCalledWith(`Bearer ${API_TOKEN}`, 'read');
+      expect(record).toHaveBeenCalledWith(
+        { tokenId: TOKEN_ID, reason: 'revoked' },
+        {
+          ip: '203.0.113.7',
+          correlationId: (request as { correlationId?: string }).correlationId,
+          route: 'GET /api/projects',
+        },
+      );
+      expect((request as { correlationId?: string }).correlationId).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it('records a route that is not open to tokens, asking for the reason without a scope', async () => {
+      const { guard, diagnose, record, authenticate } = setup();
+
+      expect(await status(guard, 'session', bearer(API_TOKEN))).toBe(401);
+
+      expect(authenticate).not.toHaveBeenCalled();
+      expect(diagnose).toHaveBeenCalledWith(`Bearer ${API_TOKEN}`, undefined);
+      expect(record).toHaveBeenCalledTimes(1);
+    });
+
+    it('records a rate-limited token as rate_limited, under the same correlation id as the 429', async () => {
+      const { guard, record } = setup(new ApiTokenRateLimitedError(TOKEN_ID, 'sat_abcd', 5));
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const { context: ctx, request } = context('token', bearer(API_TOKEN));
+
+      await guard.canActivate(ctx).catch(() => null);
+
+      expect(record).toHaveBeenCalledWith(
+        { tokenId: TOKEN_ID, reason: 'rate_limited' },
+        expect.objectContaining({
+          correlationId: (request as { correlationId?: string }).correlationId,
+        }),
+      );
+    });
+
+    it('records nothing for a cookie beside a token, an unreadable counter, a worker route or a success', async () => {
+      const refused = setup();
+      expect(await status(refused.guard, 'token', { ...session, ...bearer(API_TOKEN) })).toBe(401);
+      expect(await status(refused.guard, 'worker', bearer(WORKER))).toBe(200);
+      const down = setup(new RateLimitUnavailableError(new Error('down')));
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      expect(await status(down.guard, 'token', bearer(API_TOKEN))).toBe(503);
+      const ok = setup();
+      expect(await status(ok.guard, 'token', bearer(API_TOKEN))).toBe(200);
+
+      for (const { record } of [refused, down, ok]) expect(record).not.toHaveBeenCalled();
+    });
+
+    it('keeps the 401 when working out the reason fails', async () => {
+      const { guard, diagnose, record } = setup(null);
+      diagnose.mockRejectedValueOnce(new Error('database down'));
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      expect(await status(guard, 'token', bearer(API_TOKEN))).toBe(401);
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('remembers the token on the request of an admitted token, for the 404 and 429 it may meet later', async () => {
+      const { guard } = setup(Reach.listed([]));
+      const { context: ctx, request } = context('token', bearer(API_TOKEN));
+
+      await guard.canActivate(ctx);
+
+      expect((request as HttpRequest).apiTokenCaller).toMatchObject({
+        tokenId: TOKEN_ID,
+        reachesAll: false,
+        origin: { route: 'GET /api/projects' },
+      });
+    });
   });
 });

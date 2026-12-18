@@ -1,8 +1,6 @@
 import {
   type CanActivate,
   type ExecutionContext,
-  HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -13,15 +11,18 @@ import type { KeyObject } from 'node:crypto';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { serviceUnavailable } from '../http/problem-details.js';
 import { API_TOKEN_ROUTE_SCOPE } from './api-token-route.js';
-import {
-  ApiTokenAuthenticator,
-  ApiTokenRateLimitedError,
-} from './api-tokens/api-token-authenticator.js';
-import { RateLimitUnavailableError } from './api-tokens/api-token-rate-limiter.js';
+import { ApiTokenAuthenticator } from './api-tokens/api-token-authenticator.js';
+import { ApiTokenDenials } from './api-tokens/audit/api-token-denials.js';
+import { auditOriginOf } from './api-tokens/audit/audit-origin.js';
 import type { ApiTokenScope } from './api-tokens/api-token-store.js';
 import { claimsApiToken, verifyBearerToken } from './bearer-token.js';
 import { IS_CONTROLLER_ROUTE } from './controller-route.js';
 import type { HttpRequest, HttpResponse } from './http-types.js';
+import {
+  ApiTokenRateLimitedError,
+  RateLimitUnavailableError,
+  tooManyRequests,
+} from './rate-limit-errors.js';
 import { IS_PUBLIC } from './public.decorator.js';
 import { Reach } from './reach.js';
 import { SessionCookie } from './session-cookie.js';
@@ -45,6 +46,7 @@ export class SessionGuard implements CanActivate {
     private readonly sessions: SessionStore,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly apiTokens: ApiTokenAuthenticator,
+    private readonly denials: ApiTokenDenials,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -83,34 +85,51 @@ export class SessionGuard implements CanActivate {
     scope: ApiTokenScope | undefined,
   ): Promise<true> {
     if (sessionId === undefined && scope !== undefined) {
-      const reach = await this.authenticateToken(context, request, scope);
-      if (reach !== null) {
-        request.callerReach = reach;
+      const admitted = await this.authenticateToken(context, request, scope);
+      if (admitted !== null) {
+        request.callerReach = admitted.reach;
+        request.apiTokenCaller = {
+          tokenId: admitted.tokenId,
+          reachesAll: admitted.reach.limitToProjects() === null,
+          origin: auditOriginOf(request),
+        };
         return true;
       }
     }
+    // A cookie beside a token is one refused identity, not a token's denial: nothing to record.
+    if (sessionId === undefined) await this.recordRefusal(request, scope);
     throw new UnauthorizedException(NOT_AUTHENTICATED);
   }
 
-  /** The token's reach, or `null`; over the rate limit is a 429, an unreadable counter a 503. */
+  /** Why the token was refused, recorded for the audit; a failure here never changes the 401. */
+  private async recordRefusal(request: HttpRequest, scope: ApiTokenScope | undefined) {
+    try {
+      const refusal = await this.apiTokens.diagnose(request.headers.authorization, scope);
+      await this.denials.record(refusal, auditOriginOf(request));
+    } catch (error) {
+      this.logger.error('Could not work out why an API token was refused', error);
+    }
+  }
+
+  /** The token's reach and id, or `null`; over the rate limit is a 429, an unreadable counter a 503. */
   private async authenticateToken(
     context: ExecutionContext,
     request: HttpRequest,
     scope: ApiTokenScope,
-  ): Promise<Reach | null> {
+  ): Promise<{ reach: Reach; tokenId: string } | null> {
     try {
-      return await this.apiTokens.authenticate(request.headers.authorization, scope);
+      return await this.apiTokens.admit(request.headers.authorization, scope);
     } catch (error) {
       if (error instanceof ApiTokenRateLimitedError) {
-        const route = `${request.method ?? ''} ${request.url?.split('?')[0] ?? ''}`.trim();
-        this.logger.warn(`API token rate limit reached [token=${error.prefix} route=${route}]`);
-        context
-          .switchToHttp()
-          .getResponse<HttpResponse>()
-          .setHeader('Retry-After', String(error.retryAfterSeconds));
-        throw new HttpException(
+        const origin = auditOriginOf(request);
+        this.logger.warn(
+          `API token rate limit reached [token=${error.prefix} route=${origin.route}]`,
+        );
+        await this.denials.record({ tokenId: error.tokenId, reason: 'rate_limited' }, origin);
+        throw tooManyRequests(
+          context.switchToHttp().getResponse<HttpResponse>(),
           'Too many requests. Try again later.',
-          HttpStatus.TOO_MANY_REQUESTS,
+          error.retryAfterSeconds,
         );
       }
       if (error instanceof RateLimitUnavailableError) {

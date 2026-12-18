@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type CreateApiTokenRequest } from '../../../api';
 
 /** The one cache entry for the tokens; TanStack Query owns this server state. */
@@ -53,5 +53,19 @@ export function useRevokeAllApiTokens() {
   return useMutation({
     mutationFn: () => api.revokeAllApiTokens(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: TOKENS_KEY }),
+  });
+}
+
+/**
+ * One token's history, newest first, a page at a time. It reads only once `enabled` (the row is
+ * open), and it sits under the tokens' key, so a revoke reads it again.
+ */
+export function useApiTokenHistory(id: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...TOKENS_KEY, id, 'history'],
+    queryFn: ({ pageParam }) => api.listApiTokenHistory(id, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled,
   });
 }

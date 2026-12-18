@@ -268,6 +268,15 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
   });
 
   describe('the browser Origin check', () => {
+    it('answers 401 to a cookie, a junk sat_ bearer and a foreign Origin on a mutation', async () => {
+      const response = await http()
+        .post('/api/projects')
+        .set({ Cookie: cookie, Authorization: 'Bearer sat_junk', Origin: 'https://evil.example' })
+        .send({ name: 'Nope' });
+
+      expect(response.status).toBe(401);
+    });
+
     it('needs no Origin for a token, and still needs one for the session on a mutation', async () => {
       const { value } = await makeToken('all');
 
@@ -392,6 +401,46 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
         expect(limited.status).toBe(429);
       } finally {
         await restarted.close();
+      }
+    });
+
+    it('repairs a counter that lost its expiry, so the window ends', async () => {
+      const { value, id } = await makeToken('all');
+      await hitMany(value, 1);
+      const redis = new Redis(services.config.redisUrl);
+      try {
+        const key = `studio:api-token-rate:${id}`;
+        await redis.persist(key);
+        expect(await redis.pttl(key)).toBe(-1);
+
+        await hitMany(value, 1);
+
+        const left = await redis.pttl(key);
+        expect(left).toBeGreaterThan(0);
+        expect(left).toBeLessThanOrEqual(60_000);
+      } finally {
+        redis.disconnect();
+      }
+    });
+
+    it('answers 503, never unlimited access, when Redis is down', async () => {
+      const { value } = await makeToken('all');
+      const down = await startStudioApp(
+        {
+          ...app.get<AppConfig>(APP_CONFIG),
+          apiTokensEnabled: true,
+          redisUrl: 'redis://127.0.0.1:1',
+        },
+        { queue: { startWorkers: false } },
+      );
+      try {
+        const response = await request(down.getHttpServer())
+          .get('/api/projects')
+          .set(bearer(value));
+
+        expect(response.status).toBe(503);
+      } finally {
+        await down.close();
       }
     });
 

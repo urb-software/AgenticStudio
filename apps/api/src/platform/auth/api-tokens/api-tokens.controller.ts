@@ -8,12 +8,18 @@ import {
   Inject,
   Param,
   Post,
+  Query,
+  Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
+import type { HttpRequest } from '../http-types.js';
 import { ApiProblemResponses } from '../../http/problem-details.js';
+import { auditOriginOf } from './audit/audit-origin.js';
 import {
+  ApiTokenHistoryQueryDto,
+  ApiTokenHistoryResponseDto,
   ApiTokenListResponseDto,
   ApiTokenResponseDto,
   CreateApiTokenRequestDto,
@@ -65,12 +71,11 @@ export class ApiTokensController {
     400: 'A field is refused (name, projects or expiresAt)',
     409: `20 tokens are active (${API_TOKEN_LIMIT_PROBLEM}), or a field error on name for a taken name`,
   })
-  async create(@Body() body: CreateApiTokenRequestDto) {
-    const { value, token } = await this.tokens.create({
-      name: body.name,
-      projects: body.projects,
-      expiresAt: new Date(body.expiresAt),
-    });
+  async create(@Body() body: CreateApiTokenRequestDto, @Req() request: HttpRequest) {
+    const { value, token } = await this.tokens.create(
+      { name: body.name, projects: body.projects, expiresAt: new Date(body.expiresAt) },
+      auditOriginOf(request),
+    );
     return { ...toResponse(token), value };
   }
 
@@ -98,8 +103,8 @@ export class ApiTokensController {
       'Revokes every active token at one time. Expired and revoked tokens are left as they are.',
   })
   @ZodResponse({ status: 200, type: RevokeAllApiTokensResponseDto })
-  async revokeAll() {
-    return this.tokens.revokeAll();
+  async revokeAll(@Req() request: HttpRequest) {
+    return this.tokens.revokeAll(auditOriginOf(request));
   }
 
   @Post(':id/revoke')
@@ -112,7 +117,36 @@ export class ApiTokensController {
   })
   @ZodResponse({ status: 200, type: ApiTokenResponseDto })
   @ApiProblemResponses({ 404: 'No token has this id' })
-  async revoke(@Param('id') id: string) {
-    return toResponse(await this.tokens.revoke(id));
+  async revoke(@Param('id') id: string, @Req() request: HttpRequest) {
+    return toResponse(await this.tokens.revoke(id, auditOriginOf(request)));
+  }
+
+  /** Read only, and session only like the rest: no endpoint changes or deletes an audit row. */
+  @Get(':id/history')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'listApiTokenHistory',
+    description:
+      'The audit rows of one token (lifecycle events and denied requests), newest first, a page at a time.',
+  })
+  @ZodResponse({ status: 200, type: ApiTokenHistoryResponseDto })
+  @ApiProblemResponses({ 400: 'The page marker is not valid', 404: 'No token has this id' })
+  async history(@Param('id') id: string, @Query() query: ApiTokenHistoryQueryDto) {
+    const page = await this.tokens.history(id, query);
+    return {
+      items: page.items.map((row) => ({
+        id: row.id,
+        occurredAt: row.occurredAt.toISOString(),
+        actor: row.actor,
+        action: row.action,
+        result: row.result,
+        reason: row.reason,
+        project: row.project,
+        ip: row.ip,
+        route: row.route,
+        correlationId: row.correlationId,
+      })),
+      nextCursor: page.nextCursor,
+    };
   }
 }

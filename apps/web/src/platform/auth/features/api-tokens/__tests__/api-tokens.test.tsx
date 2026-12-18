@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiTokens } from '../api-tokens';
 import {
   fakeApiTokensApi,
+  historyItem,
   PROJECT_A,
   PROJECT_B,
   problem,
@@ -270,13 +271,15 @@ describe('the API tokens screen', () => {
 
       expect(
         within(within(list).getByRole('row', { name: /^Live/ })).getByRole('button', {
-          name: 'Revoke',
+          name: 'Revoke Live',
         }),
       ).toBeTruthy();
       const gone = within(list).getByRole('row', { name: /^Gone/ });
-      expect(within(gone).queryByRole('button')).toBeNull();
+      expect(within(gone).queryByRole('button', { name: /^Revoke/ })).toBeNull();
       expect(
-        within(within(list).getByRole('row', { name: /^Old/ })).queryByRole('button'),
+        within(within(list).getByRole('row', { name: /^Old/ })).queryByRole('button', {
+          name: /^Revoke/,
+        }),
       ).toBeNull();
     });
 
@@ -296,7 +299,7 @@ describe('the API tokens screen', () => {
       renderScreen();
       const row = await screen.findByRole('row', { name: /^CI/ });
 
-      await userEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+      await userEvent.click(within(row).getByRole('button', { name: 'Revoke CI' }));
 
       const dialog = await screen.findByRole('alertdialog');
       expect(within(dialog).getByText(/CI/)).toBeTruthy();
@@ -311,7 +314,7 @@ describe('the API tokens screen', () => {
       const api = fakeApiTokensApi([live]);
       renderScreen();
       const row = await screen.findByRole('row', { name: /^CI/ });
-      await userEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+      await userEvent.click(within(row).getByRole('button', { name: 'Revoke CI' }));
       const dialog = await screen.findByRole('alertdialog');
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke token' }));
@@ -320,7 +323,7 @@ describe('the API tokens screen', () => {
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       const after = await screen.findByRole('row', { name: /^CI/ });
       expect(await within(after).findByText('Revoked')).toBeTruthy();
-      expect(within(after).queryByRole('button', { name: 'Revoke' })).toBeNull();
+      expect(within(after).queryByRole('button', { name: 'Revoke CI' })).toBeNull();
     });
 
     it('keeps the dialog open with the reason when revoking fails', async () => {
@@ -328,7 +331,7 @@ describe('the API tokens screen', () => {
       api.failRevoke();
       renderScreen();
       const row = await screen.findByRole('row', { name: /^CI/ });
-      await userEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+      await userEvent.click(within(row).getByRole('button', { name: 'Revoke CI' }));
       const dialog = await screen.findByRole('alertdialog');
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke token' }));
@@ -367,6 +370,76 @@ describe('the API tokens screen', () => {
       expect(within(await table()).getAllByText('Revoked')).toHaveLength(3);
     });
 
+    it("names the token on every row's Revoke button, so a screen reader can tell them apart", async () => {
+      fakeApiTokensApi([token('CI'), token('Deploy')]);
+      renderScreen();
+      await table();
+
+      expect(screen.getByRole('button', { name: 'Revoke CI' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Revoke Deploy' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull();
+    });
+
+    it('returns keyboard focus to the Create token button once a revoke has succeeded', async () => {
+      fakeApiTokensApi([token('CI')]);
+      renderScreen();
+      await userEvent.click(await screen.findByRole('button', { name: 'Revoke CI' }));
+      const dialog = await screen.findByRole('alertdialog');
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke token' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getAllByRole('button', { name: 'Create token' })[0],
+        ),
+      );
+    });
+
+    it('returns keyboard focus to the Create token button once Revoke all has succeeded', async () => {
+      fakeApiTokensApi([token('a'), token('bb')]);
+      renderScreen();
+      await userEvent.click(await screen.findByRole('button', { name: 'Revoke all tokens' }));
+      const dialog = await screen.findByRole('alertdialog');
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke 2 tokens' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getAllByRole('button', { name: 'Create token' })[0],
+        ),
+      );
+    });
+
+    it('leaves focus on the Revoke button it came from when the dialog is cancelled', async () => {
+      fakeApiTokensApi([token('CI')]);
+      renderScreen();
+      const button = await screen.findByRole('button', { name: 'Revoke CI' });
+      await userEvent.click(button);
+      const dialog = await screen.findByRole('alertdialog');
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(document.activeElement).toBe(button));
+    });
+
+    it('says "they stop working" for many tokens and "it" for one', async () => {
+      fakeApiTokensApi([token('a'), token('bb')]);
+      renderScreen();
+      await userEvent.click(await screen.findByRole('button', { name: 'Revoke all tokens' }));
+      const all = await screen.findByRole('alertdialog');
+
+      expect(within(all).getByText(/Anything using them stops working at once/)).toBeTruthy();
+      expect(within(all).getByText(/Revoked tokens cannot be used again/)).toBeTruthy();
+      await userEvent.click(within(all).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await userEvent.click(screen.getByRole('button', { name: 'Revoke a' }));
+
+      const one = await screen.findByRole('alertdialog');
+      expect(within(one).getByText(/Anything using it stops working at once/)).toBeTruthy();
+    });
+
     it('says "1 active token" for one, and revokes nothing when cancelled', async () => {
       const api = fakeApiTokensApi([token('a')]);
       renderScreen();
@@ -378,6 +451,137 @@ describe('the API tokens screen', () => {
 
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(api.revokeAllCalls()).toBe(0);
+    });
+  });
+
+  describe('the history of a token', () => {
+    const openHistory = async (name: string) => {
+      const button = await screen.findByRole('button', { name: `History of ${name}` });
+      await userEvent.click(button);
+      return button;
+    };
+
+    it('stays closed until asked, then shows time, action, result, reason, Project and IP, newest first', async () => {
+      const ci = token('CI');
+      const api = fakeApiTokensApi([ci], true, {
+        [ci.id]: [
+          historyItem({
+            action: 'request.denied',
+            reason: 'outside_reach',
+            project: { id: PROJECT_A, name: 'Alpha' },
+            ip: '198.51.100.4',
+            occurredAt: new Date(Date.now() - 60_000).toISOString(),
+          }),
+          historyItem({
+            action: 'token.created',
+            result: 'ok',
+            reason: null,
+            ip: '203.0.113.9',
+            occurredAt: new Date(Date.now() - 7_200_000).toISOString(),
+          }),
+        ],
+      });
+      renderScreen();
+      const button = await screen.findByRole('button', { name: 'History of CI' });
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(api.historyReads()).toEqual([]);
+
+      await userEvent.click(button);
+
+      const history = await screen.findByRole('table', { name: 'History of CI' });
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(
+        within(history)
+          .getAllByRole('columnheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Time', 'Action', 'Result', 'Reason', 'Project', 'IP']);
+      const [denied, created] = within(history).getAllByRole('row').slice(1);
+      expect(within(denied!).getByText('Request denied')).toBeTruthy();
+      expect(within(denied!).getByText('Denied')).toBeTruthy();
+      expect(within(denied!).getByText("Outside the token's reach")).toBeTruthy();
+      expect(within(denied!).getByText('Alpha')).toBeTruthy();
+      expect(within(denied!).getByText('198.51.100.4')).toBeTruthy();
+      expect(within(denied!).getByText('1m ago')).toBeTruthy();
+      expect(within(created!).getByText('Created')).toBeTruthy();
+      expect(within(created!).getByText('OK')).toBeTruthy();
+      expect(within(created!).getByText('203.0.113.9')).toBeTruthy();
+      expect(api.historyReads()).toEqual([{ id: ci.id, before: null }]);
+    });
+
+    it('closes again, and says so when a token has no history', async () => {
+      const ci = token('CI');
+      fakeApiTokensApi([ci], true, { [ci.id]: [] });
+      renderScreen();
+      const button = await openHistory('CI');
+
+      expect(await screen.findByText('No history yet.')).toBeTruthy();
+      await userEvent.click(button);
+
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByText('No history yet.')).toBeNull();
+    });
+
+    it('shows an unknown action as it is, a deleted Project as such, and no Project as a dash', async () => {
+      const ci = token('CI');
+      fakeApiTokensApi([ci], true, {
+        [ci.id]: [
+          historyItem({ action: 'run.started', result: 'ok', reason: null }),
+          historyItem({ project: { id: PROJECT_B, name: null }, reason: 'expired' }),
+        ],
+      });
+      renderScreen();
+      await openHistory('CI');
+
+      const history = await screen.findByRole('table', { name: 'History of CI' });
+      expect(within(history).getByText('run.started')).toBeTruthy();
+      expect(within(history).getByText('Deleted Project')).toBeTruthy();
+      expect(within(history).getByText('Token expired')).toBeTruthy();
+      expect(within(history).getAllByLabelText('No Project')).toHaveLength(1);
+    });
+
+    it('reads older rows page by page with Show older', async () => {
+      const ci = token('CI');
+      const rows = [1, 2, 3, 4, 5].map((n) =>
+        historyItem({ id: `00000000-0000-4000-8000-00000000000${n}`, ip: `198.51.100.${n}` }),
+      );
+      const api = fakeApiTokensApi([ci], true, { [ci.id]: rows }, 2);
+      renderScreen();
+      await openHistory('CI');
+      const history = await screen.findByRole('table', { name: 'History of CI' });
+      expect(within(history).getAllByRole('row')).toHaveLength(3);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+      await waitFor(() => expect(within(history).getAllByRole('row')).toHaveLength(5));
+      await userEvent.click(screen.getByRole('button', { name: 'Show older' }));
+      await waitFor(() => expect(within(history).getAllByRole('row')).toHaveLength(6));
+
+      expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+      expect(api.historyReads().map((read) => read.before)).toEqual([null, '2', '4']);
+    });
+
+    it('offers a retry when the history cannot be loaded', async () => {
+      const ci = token('CI');
+      const api = fakeApiTokensApi([ci]);
+      api.failHistory();
+      renderScreen();
+      await openHistory('CI');
+
+      expect(await screen.findByText("Couldn't load the history")).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    });
+
+    it('reads the history again after the token is revoked', async () => {
+      const ci = token('CI');
+      const api = fakeApiTokensApi([ci], true, { [ci.id]: [historyItem()] });
+      renderScreen();
+      await openHistory('CI');
+      await screen.findByRole('table', { name: 'History of CI' });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Revoke CI' }));
+      const dialog = await screen.findByRole('alertdialog');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke token' }));
+
+      await waitFor(() => expect(api.historyReads().length).toBeGreaterThanOrEqual(2));
     });
   });
 
