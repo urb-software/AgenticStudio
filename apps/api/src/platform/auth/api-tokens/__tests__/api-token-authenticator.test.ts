@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { testConfig } from '../../../../__tests__/test-config.js';
 import { ApiTokenAuthenticator } from '../api-token-authenticator.js';
+import { statusOf } from '../api-token-status.js';
 import { generateApiTokenValue, hashApiTokenValue, prefixOf } from '../api-token-value.js';
 import type { NewApiToken } from '../api-token-store.js';
 import { InMemoryApiTokenStore } from './in-memory-api-token-store.js';
@@ -92,6 +93,16 @@ describe('ApiTokenAuthenticator', () => {
     const off = setup(false);
     const { value } = await off.issue();
     expect(await off.authenticator.authenticate(header(value), 'read')).toBeNull();
+  });
+
+  it('refuses a token that is revoked and also past its expiry, and shows it as revoked', async () => {
+    const { authenticator, issue, setNow } = setup();
+    const { value, row } = await issue({ expiresAt: at(1000) });
+    row.revokedAt = NOW;
+    setNow(at(2000));
+
+    expect(await authenticator.authenticate(header(value), 'read')).toBeNull();
+    expect(statusOf(row, at(2000))).toBe('revoked');
   });
 
   it('refuses a token that lacks the scope the route needs', async () => {

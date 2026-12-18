@@ -57,7 +57,14 @@ export type CreatedApiTokenOutput = {
      * Null until the token is first used; then at most a minute old.
      */
     lastUsedAt: string | null;
-    status: 'active' | 'expired';
+    /**
+     * When the token was revoked; null if it was not.
+     */
+    revokedAt: string | null;
+    /**
+     * Revoked wins over expired. Only an active token can be revoked.
+     */
+    status: 'active' | 'expired' | 'revoked';
     /**
      * The token value. Shown once; Studio does not keep it.
      */
@@ -90,7 +97,14 @@ export type ApiTokenOutput = {
      * Null until the token is first used; then at most a minute old.
      */
     lastUsedAt: string | null;
-    status: 'active' | 'expired';
+    /**
+     * When the token was revoked; null if it was not.
+     */
+    revokedAt: string | null;
+    /**
+     * Revoked wins over expired. Only an active token can be revoked.
+     */
+    status: 'active' | 'expired' | 'revoked';
 };
 
 export type ApiTokenListOutput = {
@@ -99,6 +113,13 @@ export type ApiTokenListOutput = {
      * False while STUDIO_API_TOKENS_ENABLED is off: every token is then refused.
      */
     accessEnabled: boolean;
+};
+
+export type RevokeAllApiTokensResultOutput = {
+    /**
+     * How many active tokens were revoked.
+     */
+    revoked: number;
 };
 
 export type CreateProjectRequest = {
@@ -2419,6 +2440,56 @@ export type CreateApiTokenResponses = {
 };
 
 export type CreateApiTokenResponse = CreateApiTokenResponses[keyof CreateApiTokenResponses];
+
+export type RevokeAllApiTokensData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/api-tokens/revoke-all';
+};
+
+export type RevokeAllApiTokensErrors = {
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type RevokeAllApiTokensError = RevokeAllApiTokensErrors[keyof RevokeAllApiTokensErrors];
+
+export type RevokeAllApiTokensResponses = {
+    200: RevokeAllApiTokensResultOutput;
+};
+
+export type RevokeAllApiTokensResponse = RevokeAllApiTokensResponses[keyof RevokeAllApiTokensResponses];
+
+export type RevokeApiTokenData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/api-tokens/{id}/revoke';
+};
+
+export type RevokeApiTokenErrors = {
+    /**
+     * No token has this id
+     */
+    404: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type RevokeApiTokenError = RevokeApiTokenErrors[keyof RevokeApiTokenErrors];
+
+export type RevokeApiTokenResponses = {
+    200: ApiTokenOutput;
+};
+
+export type RevokeApiTokenResponse = RevokeApiTokenResponses[keyof RevokeApiTokenResponses];
 
 export type ListProjectsData = {
     body?: never;

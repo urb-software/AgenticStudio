@@ -133,6 +133,19 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
       expect((await asOperator(http().get('/api/api-tokens'))).body.accessEnabled).toBe(true);
     });
 
+    it('refuses a token revoked through the API on the very next request', async () => {
+      const { value, id } = await makeToken('all', 'to revoke');
+      expect((await http().get('/api/projects').set(bearer(value))).status).toBe(200);
+
+      const revoked = await asOperator(http().post(`/api/api-tokens/${id}/revoke`));
+      expect(revoked.status).toBe(200);
+      expect(revoked.body.status).toBe('revoked');
+
+      const after = await http().get('/api/projects').set(bearer(value));
+      expect(after.status).toBe(401);
+      expect(after.body).toMatchObject(NOT_AUTHENTICATED);
+    });
+
     it('applies a revocation or an expiry to the very next request', async () => {
       const revoked = await makeToken('all', 'will be revoked');
       const expiring = await makeToken('all', 'will expire');

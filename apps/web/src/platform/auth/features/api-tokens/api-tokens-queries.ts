@@ -37,3 +37,21 @@ export function useCreateApiToken() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: TOKENS_KEY }),
   });
 }
+
+/** Revokes one token, then reads the list again so it shows the token as revoked. */
+export function useRevokeApiToken() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.revokeApiToken(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TOKENS_KEY }),
+  });
+}
+
+/** Revokes every active token, then reads the list again. */
+export function useRevokeAllApiTokens() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.revokeAllApiTokens(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TOKENS_KEY }),
+  });
+}

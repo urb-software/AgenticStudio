@@ -258,6 +258,8 @@ describe('token matrix over every route', () => {
     'DELETE /api/projects/:id/preview/settings',
     'GET /api/api-tokens',
     'POST /api/api-tokens',
+    'POST /api/api-tokens/:id/revoke',
+    'POST /api/api-tokens/revoke-all',
     'POST /api/agents/definitions-repository/draft/publish',
     'PUT /api/agents/definitions-repository/draft/files',
     'POST /api/agents/definitions-repository/draft/files/move',
@@ -335,11 +337,13 @@ describe('token matrix over every route', () => {
     expect(() => originGuard.canActivate(context)).toThrow(HttpException);
   });
 
-  it('answers the routes that create and list API tokens to a session only', async () => {
+  it('answers the routes that create, list and revoke API tokens to a session only', async () => {
     const tokenRoutes = routes.filter((route) => route.label.includes(' /api/api-tokens'));
     expect(tokenRoutes.map((route) => route.label).sort()).toEqual([
       'GET /api/api-tokens',
       'POST /api/api-tokens',
+      'POST /api/api-tokens/:id/revoke',
+      'POST /api/api-tokens/revoke-all',
     ]);
     for (const route of tokenRoutes) {
       expect(route.kind).toBe('operator');

@@ -13,6 +13,7 @@ import { ApiError, type ApiTokenOutput } from '../../../api';
 import { useApiTokens } from './api-tokens-queries';
 import { CreateTokenDialog } from './create-token-dialog';
 import { expiresInLabel } from './expiry';
+import { RevokeAllDialog, RevokeTokenDialog } from './revoke-token-dialogs';
 
 const TITLE_ID = 'api-tokens-title';
 
@@ -24,7 +25,17 @@ function reachLabel(token: ApiTokenOutput): string {
   return names.length > 0 ? names.join(', ') : 'No Project left';
 }
 
-function TokenRow({ token, now }: { token: ApiTokenOutput; now: Date }) {
+const STATUS_LABEL = { active: 'Active', expired: 'Expired', revoked: 'Revoked' } as const;
+
+function TokenRow({
+  token,
+  now,
+  onRevoke,
+}: {
+  token: ApiTokenOutput;
+  now: Date;
+  onRevoke: (token: ApiTokenOutput) => void;
+}) {
   const expiresAt = new Date(token.expiresAt);
   const createdAt = new Date(token.createdAt);
   return (
@@ -57,19 +68,35 @@ function TokenRow({ token, now }: { token: ApiTokenOutput; now: Date }) {
         )}
       </td>
       <td className={CELL}>
-        <Badge>{token.status === 'active' ? 'Active' : 'Expired'}</Badge>
+        <Badge>{STATUS_LABEL[token.status]}</Badge>
+        {token.revokedAt ? (
+          <time
+            dateTime={token.revokedAt}
+            title={formatExactTime(new Date(token.revokedAt))}
+            className="ml-2 text-text-muted"
+          >
+            {formatTimeAgo(new Date(token.revokedAt), now.getTime())}
+          </time>
+        ) : null}
+      </td>
+      <td className={CELL}>
+        {token.status === 'active' ? (
+          <Button size="sm" variant="ghost" onClick={() => onRevoke(token)}>
+            Revoke
+          </Button>
+        ) : null}
       </td>
     </tr>
   );
 }
 
-/**
- * The API tokens screen: the list, and a dialog that creates one and shows its value once. A
- * token's value is never in the list; the API does not return it again.
- */
+/** The API tokens screen: the list, create (the value is shown once), and revoke. */
 export function ApiTokens() {
   const { data, error, isPending, isError, isRefetching, refetch } = useApiTokens();
   const [creating, setCreating] = useState(false);
+  const [revoking, setRevoking] = useState<ApiTokenOutput | null>(null);
+  /** How many tokens the Revoke all confirmation names, fixed when it opens. */
+  const [revokingAll, setRevokingAll] = useState<number | null>(null);
   const createButton = useRef<HTMLButtonElement>(null);
 
   const heading = (
@@ -147,6 +174,7 @@ export function ApiTokens() {
     );
   }
   const now = new Date();
+  const activeCount = data.items.filter((token) => token.status === 'active').length;
   return (
     <>
       {heading}
@@ -154,7 +182,14 @@ export function ApiTokens() {
       <Card aria-labelledby={TITLE_ID}>
         <CardHeader>
           <CardTitle id={TITLE_ID}>Your tokens</CardTitle>
-          {createAction}
+          <div className="flex flex-wrap items-center gap-2">
+            {activeCount > 0 ? (
+              <Button variant="destructive" onClick={() => setRevokingAll(activeCount)}>
+                Revoke all tokens
+              </Button>
+            ) : null}
+            {createAction}
+          </div>
         </CardHeader>
         <CardContent flush>
           <div className="overflow-x-auto">
@@ -171,6 +206,7 @@ export function ApiTokens() {
                     'Expires',
                     'Last used',
                     'Status',
+                    'Actions',
                   ].map((column) => (
                     <th key={column} scope="col" className={`${CELL} font-medium`}>
                       {column}
@@ -180,7 +216,7 @@ export function ApiTokens() {
               </thead>
               <tbody>
                 {data.items.map((token) => (
-                  <TokenRow key={token.id} token={token} now={now} />
+                  <TokenRow key={token.id} token={token} now={now} onRevoke={setRevoking} />
                 ))}
               </tbody>
             </table>
@@ -188,6 +224,22 @@ export function ApiTokens() {
         </CardContent>
       </Card>
       {dialog}
+      {revoking ? (
+        <RevokeTokenDialog
+          token={revoking}
+          onOpenChange={(open) => {
+            if (!open) setRevoking(null);
+          }}
+        />
+      ) : null}
+      {revokingAll !== null ? (
+        <RevokeAllDialog
+          count={revokingAll}
+          onOpenChange={(open) => {
+            if (!open) setRevokingAll(null);
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -128,6 +128,8 @@ describe('route and guard inventory', () => {
         "POST /api/agents/definitions-repository/draft/files/revert [session]",
         "POST /api/agents/definitions-repository/draft/publish [session]",
         "POST /api/api-tokens [session]",
+        "POST /api/api-tokens/:id/revoke [session]",
+        "POST /api/api-tokens/revoke-all [session]",
         "POST /api/controller/operations/:operationId/log [controller-token]",
         "POST /api/controller/operations/:operationId/state [controller-token]",
         "POST /api/controller/operations/claim [controller-token]",

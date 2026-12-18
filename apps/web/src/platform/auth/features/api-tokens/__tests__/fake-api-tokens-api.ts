@@ -17,6 +17,7 @@ export function token(name: string, overrides: Partial<ApiTokenOutput> = {}): Ap
     createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
     expiresAt: new Date(Date.now() + 5 * DAY).toISOString(),
     lastUsedAt: null,
+    revokedAt: null,
     status: 'active',
     ...overrides,
   };
@@ -48,6 +49,13 @@ export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled =
   const created: { name: string; projects: unknown; expiresAt: string }[] = [];
   let refusal: { status: number; body: ProblemDetails } | undefined;
   let listFails = false;
+  let revokeFails = false;
+  let revokeAllCalls = 0;
+  const revoked: string[] = [];
+  const revoke = (item: ApiTokenOutput) => {
+    item.status = 'revoked';
+    item.revokedAt = new Date().toISOString();
+  };
 
   const fetch = vi.fn(async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
@@ -58,6 +66,21 @@ export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled =
           { id: PROJECT_B, name: 'Beta', createdAt: new Date().toISOString() },
         ],
       });
+    }
+    if (pathname === '/api/api-tokens/revoke-all' && request.method === 'POST') {
+      revokeAllCalls += 1;
+      const active = tokens.filter((item) => item.status === 'active');
+      active.forEach((item) => revoke(item));
+      return json(200, { revoked: active.length });
+    }
+    const revokeOne = /^\/api\/api-tokens\/([^/]+)\/revoke$/.exec(pathname);
+    if (revokeOne && request.method === 'POST') {
+      revoked.push(revokeOne[1]!);
+      const found = tokens.find((item) => item.id === revokeOne[1]);
+      if (!found) return json(404, problem(404, 'No API token has this id.'));
+      if (revokeFails) return json(500, problem(500, 'boom'));
+      if (found.status === 'active') revoke(found);
+      return json(200, found);
     }
     if (pathname !== '/api/api-tokens') return json(404, problem(404, 'Not found'));
     if (request.method === 'GET') {
@@ -96,5 +119,11 @@ export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled =
     failList() {
       listFails = true;
     },
+    failRevoke() {
+      revokeFails = true;
+    },
+    /** The ids the screen asked to revoke, in order. */
+    revoked: () => [...revoked],
+    revokeAllCalls: () => revokeAllCalls,
   };
 }

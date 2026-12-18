@@ -3,6 +3,7 @@ import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { bearerValue } from '../bearer-token.js';
 import { Reach } from '../reach.js';
 import { API_TOKEN_CLOCK, type Clock } from './api-token-clock.js';
+import { isActive } from './api-token-status.js';
 import { API_TOKEN_STORE, type ApiTokenScope, type ApiTokenStore } from './api-token-store.js';
 import { hashApiTokenValue } from './api-token-value.js';
 
@@ -33,8 +34,7 @@ export class ApiTokenAuthenticator {
     if (value === undefined || !WELL_FORMED.test(value)) return null;
     const token = await this.store.findByHash(hashApiTokenValue(value));
     const now = this.clock();
-    if (token === null || token.revokedAt !== null || token.expiresAt <= now) return null;
-    if (token.scope !== scope) return null;
+    if (token === null || !isActive(token, now) || token.scope !== scope) return null;
     await this.store.touchLastUsed(token.id, now, LAST_USED_INTERVAL_MS);
     return token.allProjects ? Reach.all() : Reach.listed(token.projectIds);
   }
