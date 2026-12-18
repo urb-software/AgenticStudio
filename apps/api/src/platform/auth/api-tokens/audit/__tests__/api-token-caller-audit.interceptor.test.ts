@@ -7,8 +7,8 @@ import type { ApiTokenDenials } from '../api-token-denials.js';
 
 const TOKEN = '11111111-1111-4111-8111-111111111111';
 const origin = { ip: '203.0.113.7', correlationId: 'corr', route: 'GET /api/runs/:runId' };
-const listed: ApiTokenCaller = { tokenId: TOKEN, reachesAll: false, origin };
-const all: ApiTokenCaller = { tokenId: TOKEN, reachesAll: true, origin };
+const listed: ApiTokenCaller = { tokenId: TOKEN, prefix: 'sat_abcd', reachesAll: false, origin };
+const all: ApiTokenCaller = { tokenId: TOKEN, prefix: 'sat_abcd', reachesAll: true, origin };
 
 function run(caller: ApiTokenCaller | undefined, outcome: () => unknown) {
   const record = vi.fn(async () => {});

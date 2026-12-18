@@ -260,6 +260,7 @@ describe('ApiTokenAuthenticator', () => {
       const admitted = await authenticator.admit(header(value), 'read');
 
       expect(admitted?.tokenId).toBe(row.id);
+      expect(admitted?.prefix).toBe(row.prefix);
       expect(admitted?.reach.allows(A)).toBe(true);
       expect(await authenticator.admit(header(generateApiTokenValue()), 'read')).toBeNull();
     });

@@ -90,6 +90,7 @@ export class SessionGuard implements CanActivate {
         request.callerReach = admitted.reach;
         request.apiTokenCaller = {
           tokenId: admitted.tokenId,
+          prefix: admitted.prefix,
           reachesAll: admitted.reach.limitToProjects() === null,
           origin: auditOriginOf(request),
         };
@@ -115,7 +116,7 @@ export class SessionGuard implements CanActivate {
     context: ExecutionContext,
     request: HttpRequest,
     scope: ApiTokenScope,
-  ): Promise<{ reach: Reach; tokenId: string } | null> {
+  ): Promise<{ reach: Reach; tokenId: string; prefix: string } | null> {
     try {
       return await this.apiTokens.admit(request.headers.authorization, scope);
     } catch (error) {

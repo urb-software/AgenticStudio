@@ -35,7 +35,7 @@ const TOKEN_ID = '44444444-4444-4444-8444-444444444444';
 function setup(accepts: Reach | null | Error = REACH) {
   const authenticate = vi.fn(async () => {
     if (accepts instanceof Error) throw accepts;
-    return accepts === null ? null : { reach: accepts, tokenId: TOKEN_ID };
+    return accepts === null ? null : { reach: accepts, tokenId: TOKEN_ID, prefix: 'sat_abcd' };
   });
   const diagnose = vi.fn(async () => ({ tokenId: TOKEN_ID, reason: 'revoked' as const }));
   const record = vi.fn(async (source: unknown) =>
@@ -298,6 +298,7 @@ describe('SessionGuard decision table for API tokens', () => {
 
       expect((request as HttpRequest).apiTokenCaller).toMatchObject({
         tokenId: TOKEN_ID,
+        prefix: 'sat_abcd',
         reachesAll: false,
         origin: { route: 'GET /api/projects' },
       });
