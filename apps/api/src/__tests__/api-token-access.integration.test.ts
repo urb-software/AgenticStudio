@@ -1,7 +1,10 @@
 import { createHash, createSecretKey, randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
+import { Redis } from 'ioredis';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_CONFIG, type AppConfig } from '../platform/config/config.js';
 import { DATABASE_CLIENT, type DatabaseClient } from '../platform/database/database.module.js';
 import {
   signIn,
@@ -313,6 +316,114 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
       await http().get('/api/projects').set(bearer(value));
 
       expect(await lastUsed(id)).toBeNull();
+    });
+  });
+  describe('rate limit', () => {
+    const LIMIT = 120;
+    const hitMany = async (value: string, times: number) => {
+      for (let i = 0; i < times; i += 1) {
+        const response = await http().get('/api/projects').set(bearer(value));
+        expect(response.status).toBe(200);
+      }
+    };
+
+    it('answers the 121st request in a window with 429 and Retry-After', async () => {
+      const { value } = await makeToken('all');
+      await hitMany(value, LIMIT);
+
+      const limited = await http().get('/api/projects').set(bearer(value));
+
+      expect(limited.status).toBe(429);
+      expect(limited.headers['content-type']).toContain('application/problem+json');
+      const wait = Number(limited.headers['retry-after']);
+      expect(Number.isInteger(wait)).toBe(true);
+      expect(wait).toBeGreaterThanOrEqual(1);
+      expect(wait).toBeLessThanOrEqual(60);
+    });
+
+    it('leaves another token and the operator session unaffected', async () => {
+      const { value } = await makeToken('all', 'busy');
+      const other = await makeToken('all', 'quiet');
+      await hitMany(value, LIMIT);
+      expect((await http().get('/api/projects').set(bearer(value))).status).toBe(429);
+
+      expect((await http().get('/api/projects').set(bearer(other.value))).status).toBe(200);
+      for (let i = 0; i < LIMIT + 5; i += 1) {
+        expect((await http().get('/api/projects').set('Cookie', cookie)).status).toBe(200);
+      }
+    });
+
+    it('starts a new window when the counter expires', async () => {
+      const { value, id } = await makeToken('all');
+      await hitMany(value, LIMIT);
+      expect((await http().get('/api/projects').set(bearer(value))).status).toBe(429);
+
+      const redis = new Redis(services.config.redisUrl);
+      try {
+        const key = `studio:api-token-rate:${id}`;
+        expect(await redis.pttl(key)).toBeGreaterThan(0);
+        expect(await redis.pttl(key)).toBeLessThanOrEqual(60_000);
+        await redis.pexpire(key, 1);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      } finally {
+        redis.disconnect();
+      }
+
+      expect((await http().get('/api/projects').set(bearer(value))).status).toBe(200);
+    });
+
+    it('keeps counting across an API restart within the window', async () => {
+      const { value } = await makeToken('all');
+      await hitMany(value, LIMIT - 20);
+      const restarted = await startStudioApp({
+        ...app.get<AppConfig>(APP_CONFIG),
+        apiTokensEnabled: true,
+      });
+      try {
+        for (let i = 0; i < 20; i += 1) {
+          const response = await request(restarted.getHttpServer())
+            .get('/api/projects')
+            .set(bearer(value));
+          expect(response.status).toBe(200);
+        }
+        const limited = await request(restarted.getHttpServer())
+          .get('/api/projects')
+          .set(bearer(value));
+        expect(limited.status).toBe(429);
+      } finally {
+        await restarted.close();
+      }
+    });
+
+    it('does not record a rejected request as a use', async () => {
+      const { value, id } = await makeToken('all');
+      await hitMany(value, LIMIT);
+      await db().$executeRaw`
+        UPDATE api_tokens SET last_used_at = now() - interval '5 minutes' WHERE id = ${id}::uuid`;
+      const before = await lastUsed(id);
+
+      expect((await http().get('/api/projects').set(bearer(value))).status).toBe(429);
+
+      expect(await lastUsed(id)).toEqual(before);
+    });
+
+    it('logs a hit with the token prefix and route, never the value', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        const { value } = await makeToken('all');
+        await hitMany(value, LIMIT);
+        await http().get('/api/projects?secret=1').set(bearer(value));
+
+        const lines = warn.mock.calls.map((call) => String(call[0]));
+        const hit = lines.filter((line) => line.includes('rate limit'));
+        expect(hit).toHaveLength(1);
+        expect(hit[0]).toContain(value.slice(0, 8));
+        expect(hit[0]).toContain('GET /api/projects');
+        expect(hit[0]).not.toContain(value);
+        expect(hit[0]).not.toContain('secret');
+      } finally {
+        warn.mockRestore();
+      }
     });
   });
 });

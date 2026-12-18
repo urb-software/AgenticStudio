@@ -6,7 +6,7 @@ import { AuthService } from './auth.service.js';
 import { LoginRateLimiter } from './login-rate-limiter.js';
 import { MutationOriginGuard } from './mutation-origin.guard.js';
 import { OperatorSessionCheck } from './operator-session-check.js';
-import { redisClientProvider, RedisShutdown } from './redis.js';
+import { RedisModule } from './redis.module.js';
 import { SessionCookie } from './session-cookie.js';
 import { SessionStore } from './session-store.js';
 import { SessionGuard } from './session.guard.js';
@@ -16,11 +16,9 @@ import { SessionGuard } from './session.guard.js';
  * mutation-origin check, then the deny-by-default check of the session or API token.
  */
 @Module({
-  imports: [ApiTokenAccessModule],
+  imports: [ApiTokenAccessModule, RedisModule],
   controllers: [AuthController],
   providers: [
-    redisClientProvider,
-    RedisShutdown,
     SessionStore,
     LoginRateLimiter,
     SessionCookie,

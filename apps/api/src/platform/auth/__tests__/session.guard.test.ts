@@ -1,10 +1,14 @@
 import 'reflect-metadata';
 import { createHash, createSecretKey, randomBytes } from 'node:crypto';
-import { type ExecutionContext, HttpException, SetMetadata } from '@nestjs/common';
+import { type ExecutionContext, HttpException, Logger, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import { testConfig } from '../../../__tests__/test-config.js';
-import type { ApiTokenAuthenticator } from '../api-tokens/api-token-authenticator.js';
+import {
+  type ApiTokenAuthenticator,
+  ApiTokenRateLimitedError,
+} from '../api-tokens/api-token-authenticator.js';
+import { RateLimitUnavailableError } from '../api-tokens/api-token-rate-limiter.js';
 import { ApiTokenRoute } from '../api-token-route.js';
 import type { HttpRequest } from '../http-types.js';
 import { IS_PUBLIC } from '../public.decorator.js';
@@ -25,8 +29,11 @@ const cookie = new SessionCookie(config);
 const sessions = { touch: async (id: string) => id === 'valid-session' } as unknown as SessionStore;
 const REACH = Reach.listed(['11111111-1111-4111-8111-111111111111']);
 
-function setup(accepts: Reach | null = REACH) {
-  const authenticate = vi.fn(async () => accepts);
+function setup(accepts: Reach | null | Error = REACH) {
+  const authenticate = vi.fn(async () => {
+    if (accepts instanceof Error) throw accepts;
+    return accepts;
+  });
   const guard = new SessionGuard(new Reflector(), cookie, sessions, config, {
     authenticate,
   } as unknown as ApiTokenAuthenticator);
@@ -44,13 +51,15 @@ function context(route: Route, headers: Record<string, string>) {
   if (route === 'worker') SetMetadata(IS_WORKER_ROUTE, true)(handler);
   if (route === 'controller') SetMetadata(IS_CONTROLLER_ROUTE, true)(handler);
   if (route === 'public') SetMetadata(IS_PUBLIC, true)(handler);
-  const request = { method: 'GET', headers } as unknown as HttpRequest;
+  const request = { method: 'GET', url: '/api/projects?x=1', headers } as unknown as HttpRequest;
+  const setHeader = vi.fn();
   return {
     request,
+    setHeader,
     context: {
       getHandler: () => handler,
       getClass: () => Target,
-      switchToHttp: () => ({ getRequest: () => request }),
+      switchToHttp: () => ({ getRequest: () => request, getResponse: () => ({ setHeader }) }),
     } as unknown as ExecutionContext,
   };
 }
@@ -129,5 +138,35 @@ describe('SessionGuard decision table for API tokens', () => {
   it('treats a malformed sat_ header as an API token, not as a session', async () => {
     const { guard } = setup();
     expect(await status(guard, 'token', { ...session, authorization: 'Bearer sat_ x' })).toBe(401);
+  });
+  it('answers 429 with Retry-After and logs the prefix and route when the token is over its limit', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const { guard } = setup(new ApiTokenRateLimitedError(API_TOKEN.slice(0, 8), 42));
+    const { context: ctx, setHeader } = context('token', bearer(API_TOKEN));
+
+    const error = await guard.canActivate(ctx).catch((e: unknown) => e);
+
+    expect((error as HttpException).getStatus()).toBe(429);
+    expect(setHeader).toHaveBeenCalledWith('Retry-After', '42');
+    const line = String(warn.mock.calls[0]?.[0]);
+    expect(line).toContain(API_TOKEN.slice(0, 8));
+    expect(line).toContain('GET /api/projects');
+    expect(line).not.toContain(API_TOKEN);
+    expect(line).not.toContain('x=1');
+    warn.mockRestore();
+  });
+
+  it('answers 503 when the rate limit counter cannot be read', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { guard } = setup(new RateLimitUnavailableError(new Error('down')));
+
+    expect(await status(guard, 'token', bearer(API_TOKEN))).toBe(503);
+    logged.mockRestore();
+  });
+
+  it('never rate limits a session', async () => {
+    const { guard, authenticate } = setup(new ApiTokenRateLimitedError('sat_abcd', 5));
+    expect(await status(guard, 'token', session)).toBe(200);
+    expect(authenticate).not.toHaveBeenCalled();
   });
 });

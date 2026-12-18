@@ -12,6 +12,7 @@ import { AppModule } from '../app.module.js';
 import { API_TOKEN_ROUTE_SCOPE } from '../platform/auth/api-token-route.js';
 import { ApiTokenAuthenticator } from '../platform/auth/api-tokens/api-token-authenticator.js';
 import { InMemoryApiTokenStore } from '../platform/auth/api-tokens/__tests__/in-memory-api-token-store.js';
+import type { ApiTokenRateLimiter } from '../platform/auth/api-tokens/api-token-rate-limiter.js';
 import { hashApiTokenValue } from '../platform/auth/api-tokens/api-token-value.js';
 import { IS_CONTROLLER_ROUTE } from '../platform/auth/controller-route.js';
 import type { HttpRequest } from '../platform/auth/http-types.js';
@@ -52,7 +53,9 @@ await tokenStore.createIfAllowed(
   new Date(),
   20,
 );
-const apiTokens = new ApiTokenAuthenticator(tokenStore, config, () => new Date());
+const apiTokens = new ApiTokenAuthenticator(tokenStore, config, () => new Date(), {
+  hit: async () => ({ allowed: true }),
+} as unknown as ApiTokenRateLimiter);
 const sessionGuard = new SessionGuard(reflector, cookie, sessions, config, apiTokens);
 const originGuard = new MutationOriginGuard(config, reflector);
 
