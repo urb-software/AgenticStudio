@@ -173,10 +173,11 @@ describe('API tokens (PostgreSQL + Redis via Testcontainers)', () => {
         const response = await create(body);
         expect(response.status, label).toBe(status);
         const problem = problemDetailsSchema.parse(response.body);
+        // A bad id in the list is reported at its index, such as projects.0.
         expect(
-          problem.errors?.map((error) => error.path),
+          problem.errors?.some((error) => error.path === path || error.path.startsWith(`${path}.`)),
           label,
-        ).toContain(path);
+        ).toBe(true);
         expect(problem.errors?.[0]?.message, label).not.toBe('');
       }
       expect((await list()).body.items).toEqual([]);
