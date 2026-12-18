@@ -19,6 +19,9 @@ import type {
   CancelRunResponseOutput,
   ClosePullRequestResponseOutput,
   ConnectRepositoryRequest,
+  ApiTokenListOutput,
+  CreateApiTokenRequest,
+  CreatedApiTokenOutput,
   CreateMcpServerRequest,
   CreateProjectRequest,
   DefinitionsRepositoryOutput,
@@ -104,6 +107,10 @@ export type {
   CancelRunResponseOutput,
   ClosePullRequestResponseOutput,
   ConnectRepositoryRequest,
+  ApiTokenListOutput,
+  ApiTokenOutput,
+  CreateApiTokenRequest,
+  CreatedApiTokenOutput,
   CreateMcpServerRequest,
   CreateProjectRequest,
   DefinitionsRepositoryOutput,
@@ -281,6 +288,9 @@ export const api = {
   listProjects: (): Promise<ProjectListOutput> => unwrap(sdk.listProjects()),
   createProject: (body: CreateProjectRequest): Promise<ProjectOutput> =>
     unwrap(sdk.createProject({ body })),
+  listApiTokens: (): Promise<ApiTokenListOutput> => unwrap(sdk.listApiTokens()),
+  createApiToken: (body: CreateApiTokenRequest): Promise<CreatedApiTokenOutput> =>
+    unwrap(sdk.createApiToken({ body })),
   listMcpServers: (): Promise<McpServerListOutput> => unwrap(sdk.listMcpServers()),
   createMcpServer: (body: CreateMcpServerRequest): Promise<McpServerOutput> =>
     unwrap(sdk.createMcpServer({ body })),

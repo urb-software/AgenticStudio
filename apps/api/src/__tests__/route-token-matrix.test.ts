@@ -22,6 +22,7 @@ import { testConfig } from './test-config.js';
 // Throwaway tokens generated per run; none is committed.
 const WORKER_TOKEN = randomBytes(32).toString('base64');
 const CONTROLLER_TOKEN = randomBytes(32).toString('base64');
+const API_TOKEN = `sat_${randomBytes(32).toString('base64url')}`;
 const digest = (token: string) => createSecretKey(createHash('sha256').update(token).digest());
 
 const config = testConfig({
@@ -95,11 +96,13 @@ function allRoutes(): Route[] {
   });
 }
 
-type Credential = 'controller token' | 'worker token' | 'session' | 'nothing';
+type Credential = 'controller token' | 'worker token' | 'api token' | 'session' | 'nothing';
 
 const CREDENTIAL_HEADERS: Record<Credential, Record<string, string>> = {
   'controller token': { authorization: `Bearer ${CONTROLLER_TOKEN}` },
   'worker token': { authorization: `Bearer ${WORKER_TOKEN}` },
+  // No route accepts it yet: it must get 401 on every route, the token routes included.
+  'api token': { authorization: `Bearer ${API_TOKEN}` },
   session: { cookie: `${cookie.name}=valid-session`, origin: config.studioOrigin },
   nothing: {},
 };
@@ -219,6 +222,28 @@ describe('token matrix over every route', () => {
       switchToHttp: () => ({ getRequest: () => request }),
     } as unknown as ExecutionContext;
     expect(() => originGuard.canActivate(context)).toThrow(HttpException);
+  });
+
+  it('answers the routes that create and list API tokens to a session only', async () => {
+    const tokenRoutes = routes.filter((route) => route.label.includes(' /api/api-tokens'));
+    expect(tokenRoutes.map((route) => route.label).sort()).toEqual([
+      'GET /api/api-tokens',
+      'POST /api/api-tokens',
+    ]);
+    for (const route of tokenRoutes) {
+      expect(route.kind).toBe('operator');
+      for (const credential of [
+        'api token',
+        'worker token',
+        'controller token',
+        'nothing',
+      ] as const) {
+        expect([401, 403], `${route.label} with ${credential}`).toContain(
+          await outcome(route, credential),
+        );
+      }
+      expect(await outcome(route, 'session')).toBe(200);
+    }
   });
 
   it('fails closed on controller routes while no controller token is configured', async () => {
