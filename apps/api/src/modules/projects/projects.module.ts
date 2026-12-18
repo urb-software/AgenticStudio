@@ -1,13 +1,17 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../platform/config/config.js';
 import { DatabaseModule } from '../../platform/database/database.module.js';
-import { API_TOKEN_PROJECT_LOOKUP } from '../../platform/auth/api-tokens/api-token-project-lookup.js';
+import {
+  API_TOKEN_PROJECT_LOOKUP,
+  type ApiTokenProjectLookup,
+} from '../../platform/auth/api-tokens/api-token-project-lookup.js';
 import { SecretsModule } from '../../platform/secrets/secrets.module.js';
 import {
   DEFINITIONS_PUBLISH,
   DEFINITIONS_REPOSITORY,
   ENVIRONMENT_FILES,
   PROJECT_DIRECTORY,
+  type ProjectDirectory,
   PROJECT_REPOSITORIES,
   REPOSITORY_DISCONNECT_STEPS,
 } from './contracts/index.js';
@@ -293,7 +297,11 @@ export class ProjectsModule {
         PublishDefinitionsHandler,
         { provide: DEFINITIONS_PUBLISH, useClass: ProjectDefinitionsPublish },
         { provide: PROJECT_DIRECTORY, useClass: ProjectProjectDirectory },
-        { provide: API_TOKEN_PROJECT_LOOKUP, useExisting: PROJECT_DIRECTORY },
+        {
+          provide: API_TOKEN_PROJECT_LOOKUP,
+          inject: [PROJECT_DIRECTORY],
+          useFactory: (directory: ProjectDirectory): ApiTokenProjectLookup => directory,
+        },
         { provide: PROJECT_REPOSITORIES, useClass: ProjectProjectRepositories },
       ],
       exports: [

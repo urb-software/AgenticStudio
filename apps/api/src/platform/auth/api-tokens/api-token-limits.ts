@@ -17,3 +17,6 @@ export const PROJECT_MISSING = 'A chosen Project does not exist.';
 export const EXPIRY_REQUIRED = 'Choose when the token expires.';
 export const EXPIRY_RANGE = `In the future and at most ${MAX_EXPIRY_DAYS} days from now.`;
 export const NAME_TAKEN = 'An active token already has this name.';
+
+/** Requests one token may make per fixed window; the next one in the window is a 429. */
+export const API_TOKEN_RATE_LIMIT = { maxRequests: 120, windowMs: 60_000 } as const;

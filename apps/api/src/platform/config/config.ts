@@ -297,9 +297,9 @@ const environmentSchema = z.object({
   // The environment controller's own token; never the worker token.
   STUDIO_CONTROLLER_TOKEN: bearerTokenSchema,
   // How long a claimed Preview operation may go without a heartbeat before it fails as controller_lost.
+  STUDIO_CONTROLLER_LEASE_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
   // Emergency switch: while false (the default) every API token is refused.
   STUDIO_API_TOKENS_ENABLED: z.enum(['true', 'false']).default('false'),
-  STUDIO_CONTROLLER_LEASE_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
   // Limits copied onto every Preview build, within the controller protocol's bounds.
   STUDIO_PREVIEW_MEMORY_MB: previewLimit(PREVIEW_LIMIT_BOUNDS.memoryMiB, 1024),
   STUDIO_PREVIEW_CPU_PERCENT: previewLimit(PREVIEW_LIMIT_BOUNDS.cpuPercent, 100),
