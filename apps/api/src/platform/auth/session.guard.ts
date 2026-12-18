@@ -8,10 +8,14 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { KeyObject } from 'node:crypto';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import { verifyBearerToken } from './bearer-token.js';
+import { API_TOKEN_ROUTE_SCOPE } from './api-token-route.js';
+import { ApiTokenAuthenticator } from './api-tokens/api-token-authenticator.js';
+import type { ApiTokenScope } from './api-tokens/api-token-store.js';
+import { claimsApiToken, verifyBearerToken } from './bearer-token.js';
 import { IS_CONTROLLER_ROUTE } from './controller-route.js';
 import type { HttpRequest } from './http-types.js';
 import { IS_PUBLIC } from './public.decorator.js';
+import { Reach } from './reach.js';
 import { SessionCookie } from './session-cookie.js';
 import { SessionStore } from './session-store.js';
 import { IS_WORKER_ROUTE } from './worker-route.js';
@@ -20,9 +24,8 @@ import { IS_WORKER_ROUTE } from './worker-route.js';
 export const NOT_AUTHENTICATED = 'Not authenticated.';
 
 /**
- * Denies every route unless marked {@link Public}. A worker route is authenticated by the
- * worker token alone and a controller route by the controller token alone: the cookie grants
- * nothing there, and neither token grants anything elsewhere.
+ * Denies every route unless marked {@link Public}. Worker and controller routes take their own
+ * token only. An API token works only on a route marked `ApiTokenRoute`, never beside a cookie.
  */
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -31,6 +34,7 @@ export class SessionGuard implements CanActivate {
     private readonly cookie: SessionCookie,
     private readonly sessions: SessionStore,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly apiTokens: ApiTokenAuthenticator,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -47,8 +51,32 @@ export class SessionGuard implements CanActivate {
       return true;
     }
     const sessionId = this.cookie.read(request);
+    if (claimsApiToken(request.headers.authorization)) {
+      const scope = this.reflector.getAllAndOverride<ApiTokenScope | undefined>(
+        API_TOKEN_ROUTE_SCOPE,
+        targets,
+      );
+      return this.requireApiToken(request, sessionId, scope);
+    }
     if (sessionId && (await this.sessions.touch(sessionId))) {
+      request.callerReach = Reach.all();
       return true;
+    }
+    throw new UnauthorizedException(NOT_AUTHENTICATED);
+  }
+
+  /** One identity per request: a cookie beside an API token, or a route without a scope, is refused. */
+  private async requireApiToken(
+    request: HttpRequest,
+    sessionId: string | undefined,
+    scope: ApiTokenScope | undefined,
+  ): Promise<true> {
+    if (sessionId === undefined && scope !== undefined) {
+      const reach = await this.apiTokens.authenticate(request.headers.authorization, scope);
+      if (reach !== null) {
+        request.callerReach = reach;
+        return true;
+      }
     }
     throw new UnauthorizedException(NOT_AUTHENTICATED);
   }

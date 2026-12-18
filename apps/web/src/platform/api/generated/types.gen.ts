@@ -54,7 +54,7 @@ export type CreatedApiTokenOutput = {
     createdAt: string;
     expiresAt: string;
     /**
-     * Null: tokens are not accepted yet.
+     * Null until the token is first used; then at most a minute old.
      */
     lastUsedAt: string | null;
     /**
@@ -94,7 +94,7 @@ export type ApiTokenOutput = {
     createdAt: string;
     expiresAt: string;
     /**
-     * Null: tokens are not accepted yet.
+     * Null until the token is first used; then at most a minute old.
      */
     lastUsedAt: string | null;
     /**
@@ -109,6 +109,10 @@ export type ApiTokenOutput = {
 
 export type ApiTokenListOutput = {
     items: Array<ApiTokenOutput>;
+    /**
+     * False while STUDIO_API_TOKENS_ENABLED is off: every token is then refused.
+     */
+    accessEnabled: boolean;
 };
 
 export type RevokeAllApiTokensResultOutput = {

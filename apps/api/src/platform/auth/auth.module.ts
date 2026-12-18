@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ApiTokenAccessModule } from './api-tokens/api-token-access.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { LoginRateLimiter } from './login-rate-limiter.js';
@@ -12,9 +13,10 @@ import { SessionGuard } from './session.guard.js';
 
 /**
  * Operator login/session/logout, plus the global guards, which run in this order: the
- * mutation-origin check, then the deny-by-default session check.
+ * mutation-origin check, then the deny-by-default check of the session or API token.
  */
 @Module({
+  imports: [ApiTokenAccessModule],
   controllers: [AuthController],
   providers: [
     redisClientProvider,

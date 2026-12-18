@@ -4,6 +4,7 @@ import {
   FieldProblemException,
   ProblemException,
 } from '../../http/problem-details.js';
+import { API_TOKEN_CLOCK, type Clock } from './api-token-clock.js';
 import { checkExpiry } from './api-token-expiry.js';
 import {
   API_TOKEN_NAME_MAX,
@@ -26,9 +27,6 @@ import {
 } from './api-token-store.js';
 import { type ApiTokenStatus, statusOf } from './api-token-status.js';
 import { generateApiTokenValue, hashApiTokenValue, prefixOf } from './api-token-value.js';
-
-export const API_TOKEN_CLOCK = Symbol('API_TOKEN_CLOCK');
-export type Clock = () => Date;
 
 export type ApiTokenReach =
   { kind: 'all' } | { kind: 'listed'; projects: { id: string; name: string }[] };
@@ -81,7 +79,7 @@ export class ApiTokensService {
       if (projectIds.length === 0) {
         errors.push({ path: 'projects', message: PROJECTS_REQUIRED });
       } else {
-        names = await this.projects.namesOf(projectIds);
+        names = await this.projects.projectNames(projectIds);
         if (projectIds.some((id) => !names.has(id))) {
           errors.push({ path: 'projects', message: PROJECT_MISSING });
         }
@@ -122,7 +120,9 @@ export class ApiTokensService {
   async list(): Promise<ApiTokenView[]> {
     const now = this.clock();
     const tokens = await this.store.list();
-    const names = await this.projects.namesOf([...new Set(tokens.flatMap((t) => t.projectIds))]);
+    const names = await this.projects.projectNames([
+      ...new Set(tokens.flatMap((t) => t.projectIds)),
+    ]);
     return tokens.map((token) => view(token, names, now));
   }
 
@@ -137,7 +137,7 @@ export class ApiTokensService {
         detail: 'No API token has this id.',
       });
     }
-    const names = await this.projects.namesOf(token.projectIds);
+    const names = await this.projects.projectNames(token.projectIds);
     return view(token, names, now);
   }
 

@@ -81,7 +81,8 @@ export const zApiTokenOutput = z.object({
 });
 
 export const zApiTokenListOutput = z.object({
-    items: z.array(zApiTokenOutput)
+    items: z.array(zApiTokenOutput),
+    accessEnabled: z.boolean()
 });
 
 export const zRevokeAllApiTokensResultOutput = z.object({

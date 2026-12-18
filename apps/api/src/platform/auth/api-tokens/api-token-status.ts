@@ -6,7 +6,7 @@ export interface ApiTokenLifetime {
   expiresAt: Date;
 }
 
-/** Revoked wins over expired. The one rule of "active" the stores and the list share. */
+/** Revoked wins over expired. The rule of "active" the in-memory store, the list and the guard share. */
 export function statusOf(token: ApiTokenLifetime, now: Date): ApiTokenStatus {
   if (token.revokedAt !== null) return 'revoked';
   return token.expiresAt > now ? 'active' : 'expired';

@@ -59,7 +59,10 @@ export const apiTokenResponseSchema = z
     reach: reachSchema,
     createdAt: z.iso.datetime(),
     expiresAt: z.iso.datetime(),
-    lastUsedAt: z.iso.datetime().nullable().describe('Null: tokens are not accepted yet.'),
+    lastUsedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe('Null until the token is first used; then at most a minute old.'),
     revokedAt: z.iso
       .datetime()
       .nullable()
@@ -74,7 +77,12 @@ export class ApiTokenResponseDto extends createZodDto(apiTokenResponseSchema) {}
 
 /** `GET /api/api-tokens` response, newest first. */
 export const apiTokenListResponseSchema = z
-  .object({ items: z.array(apiTokenResponseSchema) })
+  .object({
+    items: z.array(apiTokenResponseSchema),
+    accessEnabled: z
+      .boolean()
+      .describe('False while STUDIO_API_TOKENS_ENABLED is off: every token is then refused.'),
+  })
   .meta({ id: 'ApiTokenList' });
 
 export class ApiTokenListResponseDto extends createZodDto(apiTokenListResponseSchema) {}

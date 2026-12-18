@@ -21,7 +21,6 @@ import type { GetRepositoryRemoteHandler } from '../../../application/features/g
 import type { PublishDefinitionsHandler } from '../../../application/features/publish-definitions/handler.js';
 import { ProjectDefinitionsRepository } from '../definitions-repository.js';
 import { ProjectDefinitionsPublish } from '../definitions-publish.js';
-import { ProjectApiTokenLookup } from '../api-token-project-lookup.js';
 import { ProjectProjectDirectory } from '../project-directory.js';
 import { ProjectProjectRepositories } from '../project-repositories.js';
 
@@ -63,13 +62,16 @@ function projectRepositories(answers: {
   );
 }
 
-function projectDirectory(answers: { defaultAgent?: unknown }) {
+function projectDirectory(answers: {
+  defaultAgent?: unknown;
+  names?: ReadonlyMap<string, string>;
+}) {
   return new ProjectProjectDirectory(
     handler<GetProjectKindHandler>(null),
     handler<GetDefinitionsProjectIdHandler>(null),
     handler<GetProjectDefaultAgentHandler>(answers.defaultAgent),
     handler<GetRunMergeMethodHandler>(null),
-    handler<GetProjectNamesHandler>(new Map()),
+    handler<GetProjectNamesHandler>(answers.names ?? new Map()),
   );
 }
 
@@ -238,20 +240,12 @@ describe('the repository remote of the Project repositories adapter', () => {
   });
 });
 
-describe('the API token lookup adapter', () => {
-  it('answers the names the Project directory knows, and no entry for an unknown id', async () => {
-    const names = new Map([['p1', 'Alpha']]);
-    const lookup = new ProjectApiTokenLookup(
-      new ProjectProjectDirectory(
-        handler<GetProjectKindHandler>(null),
-        handler<GetDefinitionsProjectIdHandler>(null),
-        handler<GetProjectDefaultAgentHandler>(null),
-        handler<GetRunMergeMethodHandler>(null),
-        handler<GetProjectNamesHandler>(names),
-      ),
-    );
-
-    const result = await lookup.namesOf(['p1', 'p2']);
+describe('the project names of the Project directory adapter', () => {
+  it('answers the names the handler knows, and no entry for an unknown id', async () => {
+    const result = await projectDirectory({ names: new Map([['p1', 'Alpha']]) }).projectNames([
+      'p1',
+      'p2',
+    ]);
 
     expect(result.get('p1')).toBe('Alpha');
     expect(result.has('p2')).toBe(false);

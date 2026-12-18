@@ -10,6 +10,11 @@ import type {
 /** A transaction-scoped advisory lock serialises the creates. */
 const CREATE_LOCK = 'studio.api-tokens.create';
 
+/** The one database form of {@link isActive}: not revoked and not expired at `now`. */
+function activeAt(now: Date) {
+  return { revokedAt: null, expiresAt: { gt: now } };
+}
+
 interface Row {
   id: string;
   name: string;
@@ -36,15 +41,10 @@ export class PrismaApiTokenStore implements ApiTokenStore {
   async createIfAllowed(token: NewApiToken, now: Date, maxActive: number): Promise<CreateOutcome> {
     return this.db.$transaction(async (tx): Promise<CreateOutcome> => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${CREATE_LOCK}))`;
-      const active = { revokedAt: null, expiresAt: { gt: now } };
-      if ((await tx.apiToken.count({ where: active })) >= maxActive) {
-        return { status: 'limit_reached' };
-      }
-      const same = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id::text AS id FROM api_tokens
-        WHERE revoked_at IS NULL AND expires_at > ${now} AND lower(name) = lower(${token.name})
-        LIMIT 1`;
-      if (same.length > 0) return { status: 'name_taken' };
+      const active = await tx.apiToken.findMany({ where: activeAt(now), select: { name: true } });
+      if (active.length >= maxActive) return { status: 'limit_reached' };
+      const wanted = token.name.toLowerCase();
+      if (active.some((row) => row.name.toLowerCase() === wanted)) return { status: 'name_taken' };
       const row = await tx.apiToken.create({ data: token });
       return { status: 'created', token: toStored(row) };
     });
@@ -57,9 +57,22 @@ export class PrismaApiTokenStore implements ApiTokenStore {
     return rows.map(toStored);
   }
 
+  async findByHash(tokenHash: string): Promise<StoredApiToken | null> {
+    const row = await this.db.apiToken.findUnique({ where: { tokenHash } });
+    return row === null ? null : toStored(row);
+  }
+
+  async touchLastUsed(id: string, now: Date, minIntervalMs: number): Promise<void> {
+    const staleBefore = new Date(now.getTime() - minIntervalMs);
+    await this.db.apiToken.updateMany({
+      where: { id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: staleBefore } }] },
+      data: { lastUsedAt: now },
+    });
+  }
+
   async revoke(id: string, now: Date): Promise<StoredApiToken | undefined> {
     await this.db.apiToken.updateMany({
-      where: { id, revokedAt: null, expiresAt: { gt: now } },
+      where: { id, ...activeAt(now) },
       data: { revokedAt: now },
     });
     const row = await this.db.apiToken.findUnique({ where: { id } });
@@ -68,7 +81,7 @@ export class PrismaApiTokenStore implements ApiTokenStore {
 
   async revokeAllActive(now: Date): Promise<number> {
     const { count } = await this.db.apiToken.updateMany({
-      where: { revokedAt: null, expiresAt: { gt: now } },
+      where: activeAt(now),
       data: { revokedAt: now },
     });
     return count;

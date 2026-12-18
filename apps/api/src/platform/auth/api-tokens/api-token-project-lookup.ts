@@ -6,5 +6,5 @@ export const API_TOKEN_PROJECT_LOOKUP = Symbol('API_TOKEN_PROJECT_LOOKUP');
  */
 export interface ApiTokenProjectLookup {
   /** The names by id; an id that names no Project, or is not a UUID, has no entry. */
-  namesOf(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  projectNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

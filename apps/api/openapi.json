@@ -195,7 +195,7 @@
         ]
       },
       "get": {
-        "description": "The API tokens, newest first, without their values.",
+        "description": "The API tokens, newest first, without their values, and whether token access is switched on.",
         "operationId": "listApiTokens",
         "parameters": [],
         "responses": {
@@ -5492,7 +5492,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null: tokens are not accepted yet."
+            "description": "Null until the token is first used; then at most a minute old."
           },
           "revokedAt": {
             "anyOf": [
@@ -5629,7 +5629,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null: tokens are not accepted yet."
+            "description": "Null until the token is first used; then at most a minute old."
           },
           "revokedAt": {
             "anyOf": [
@@ -5676,10 +5676,15 @@
             "items": {
               "$ref": "#/components/schemas/ApiToken_Output"
             }
+          },
+          "accessEnabled": {
+            "type": "boolean",
+            "description": "False while STUDIO_API_TOKENS_ENABLED is off: every token is then refused."
           }
         },
         "required": [
-          "items"
+          "items",
+          "accessEnabled"
         ],
         "additionalProperties": false
       },

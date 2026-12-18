@@ -1,6 +1,17 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
+import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { ApiProblemResponses } from '../../http/problem-details.js';
 import {
   ApiTokenListResponseDto,
@@ -36,7 +47,10 @@ function toResponse(token: ApiTokenView): z.infer<typeof apiTokenResponseSchema>
 @ApiTags('api-tokens')
 @Controller('api-tokens')
 export class ApiTokensController {
-  constructor(private readonly tokens: ApiTokensService) {}
+  constructor(
+    private readonly tokens: ApiTokensService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -64,11 +78,15 @@ export class ApiTokensController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     operationId: 'listApiTokens',
-    description: 'The API tokens, newest first, without their values.',
+    description:
+      'The API tokens, newest first, without their values, and whether token access is switched on.',
   })
   @ZodResponse({ status: 200, type: ApiTokenListResponseDto })
   async list() {
-    return { items: (await this.tokens.list()).map(toResponse) };
+    return {
+      items: (await this.tokens.list()).map(toResponse),
+      accessEnabled: this.config.apiTokensEnabled,
+    };
   }
 
   @Post('revoke-all')

@@ -297,6 +297,8 @@ const environmentSchema = z.object({
   // The environment controller's own token; never the worker token.
   STUDIO_CONTROLLER_TOKEN: bearerTokenSchema,
   // How long a claimed Preview operation may go without a heartbeat before it fails as controller_lost.
+  // Emergency switch: while false (the default) every API token is refused.
+  STUDIO_API_TOKENS_ENABLED: z.enum(['true', 'false']).default('false'),
   STUDIO_CONTROLLER_LEASE_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
   // Limits copied onto every Preview build, within the controller protocol's bounds.
   STUDIO_PREVIEW_MEMORY_MB: previewLimit(PREVIEW_LIMIT_BOUNDS.memoryMiB, 1024),
@@ -471,6 +473,8 @@ export interface AppConfig {
   controllerToken: KeyObject | null;
   /** Seconds a claimed Preview operation may go without a heartbeat before `controller_lost`. */
   controllerLeaseSeconds: number;
+  /** `STUDIO_API_TOKENS_ENABLED`, default off: while off every API token is refused. */
+  apiTokensEnabled: boolean;
   /** Limits copied onto every new Preview build. */
   previewLimits: PreviewLimitsConfig;
   /** Bytes of Preview operation log kept per operation; later lines are dropped. */
@@ -562,6 +566,7 @@ export function loadConfig(
     workerLeaseSeconds: result.data.STUDIO_WORKER_LEASE_SECONDS,
     controllerToken: result.data.STUDIO_CONTROLLER_TOKEN,
     controllerLeaseSeconds: result.data.STUDIO_CONTROLLER_LEASE_SECONDS,
+    apiTokensEnabled: result.data.STUDIO_API_TOKENS_ENABLED === 'true',
     previewLimits: {
       memoryMiB: result.data.STUDIO_PREVIEW_MEMORY_MB,
       cpuPercent: result.data.STUDIO_PREVIEW_CPU_PERCENT,

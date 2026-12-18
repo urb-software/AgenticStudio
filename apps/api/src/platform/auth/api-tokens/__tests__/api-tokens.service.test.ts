@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FieldProblemException, ProblemException } from '../../../http/problem-details.js';
+import { MAX_ACTIVE_TOKENS } from '../api-token-limits.js';
 import { ApiTokensService } from '../api-tokens.service.js';
 import { InMemoryApiTokenStore, FixedProjects } from './in-memory-api-token-store.js';
 import { hashApiTokenValue } from '../api-token-value.js';
@@ -241,13 +242,31 @@ describe('revoking API tokens', () => {
     expect(await later.revokeAll()).toEqual({ revoked: 0 });
   });
 
-  it('gives a revoked token its name back, and a revoked token frees a place in the limit', async () => {
+  it('gives a revoked token its name back', async () => {
     const { service, one } = await twoTokens();
     await service.revoke(one.id);
 
     const again = await service.create({ name: 'ONE', projects: 'all', expiresAt: inDays(30) });
 
     expect(again.token.name).toBe('ONE');
+  });
+
+  it('frees a place in the limit when a token is revoked', async () => {
+    const { service } = setup();
+    const created = [];
+    for (let index = 0; index < MAX_ACTIVE_TOKENS; index += 1) {
+      created.push(
+        await service.create({ name: `t${index}`, projects: 'all', expiresAt: inDays(30) }),
+      );
+    }
+    await expect(
+      service.create({ name: 'over', projects: 'all', expiresAt: inDays(30) }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    await service.revoke(created[0]!.token.id);
+
+    const next = await service.create({ name: 'over', projects: 'all', expiresAt: inDays(30) });
+    expect(next.token.name).toBe('over');
   });
 });
 

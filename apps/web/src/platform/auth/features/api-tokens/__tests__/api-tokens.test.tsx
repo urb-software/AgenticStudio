@@ -94,6 +94,24 @@ describe('the API tokens screen', () => {
       expect(within(row).getByText('expired')).toBeTruthy();
     });
 
+    it('says token access is switched off, with or without tokens, and not while it is on', async () => {
+      fakeApiTokensApi([token('CI')], false);
+      const first = renderScreen();
+      expect(await screen.findByText('Token access is switched off')).toBeTruthy();
+      expect(screen.getByRole('table', { name: 'API tokens' })).toBeTruthy();
+      first.unmount();
+
+      fakeApiTokensApi([], false);
+      const second = renderScreen();
+      expect(await screen.findByText('Token access is switched off')).toBeTruthy();
+      second.unmount();
+
+      fakeApiTokensApi([token('CI')], true);
+      renderScreen();
+      await screen.findByRole('table', { name: 'API tokens' });
+      expect(screen.queryByText('Token access is switched off')).toBeNull();
+    });
+
     it('offers a retry when the list cannot be loaded', async () => {
       fakeApiTokensApi().failList();
       renderScreen();
