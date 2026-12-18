@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { bearerValue } from '../bearer-token.js';
 import { Reach } from '../reach.js';
+import type { DenialReason } from './audit/api-token-audit.js';
 import { API_TOKEN_CLOCK, type Clock } from './api-token-clock.js';
 import { isActive } from './api-token-status.js';
 import {
@@ -10,6 +11,7 @@ import {
   type ApiTokenStore,
   type StoredApiToken,
 } from './api-token-store.js';
+import { ApiTokenRateLimitedError } from '../rate-limit-errors.js';
 import { ApiTokenRateLimiter } from './api-token-rate-limiter.js';
 import { hashApiTokenValue } from './api-token-value.js';
 
@@ -18,16 +20,6 @@ const WELL_FORMED = /^sat_[A-Za-z0-9_-]{43}$/;
 
 /** A token's last-used time moves at most this often. */
 export const LAST_USED_INTERVAL_MS = 60_000;
-
-/** An authenticated token is over its rate limit; carries only the display prefix. */
-export class ApiTokenRateLimitedError extends Error {
-  constructor(
-    readonly prefix: string,
-    readonly retryAfterSeconds: number,
-  ) {
-    super('API token rate limit reached.');
-  }
-}
 
 /**
  * Whether a presented API token may call a route that needs `scope`: its Reach, or `null` for
@@ -47,14 +39,52 @@ export class ApiTokenAuthenticator {
     authorization: string | undefined,
     scope: ApiTokenScope,
   ): Promise<Reach | null> {
+    return (await this.admit(authorization, scope))?.reach ?? null;
+  }
+
+  /** Like {@link authenticate}, and also names the token, for the audit of what it does next. */
+  async admit(
+    authorization: string | undefined,
+    scope: ApiTokenScope,
+  ): Promise<{ reach: Reach; tokenId: string } | null> {
     const found = await this.find(authorization, scope);
     if (found === null) return null;
     const decision = await this.limiter.hit(found.token.id);
     if (!decision.allowed) {
-      throw new ApiTokenRateLimitedError(found.token.prefix, decision.retryAfterSeconds);
+      throw new ApiTokenRateLimitedError(
+        found.token.id,
+        found.token.prefix,
+        decision.retryAfterSeconds,
+      );
     }
     await this.store.touchLastUsed(found.token.id, found.now, LAST_USED_INTERVAL_MS);
-    return found.token.allProjects ? Reach.all() : Reach.listed(found.token.projectIds);
+    const { allProjects, projectIds } = found.token;
+    return {
+      reach: allProjects ? Reach.all() : Reach.listed(projectIds),
+      tokenId: found.token.id,
+    };
+  }
+
+  /**
+   * Why a refused request was refused, for the audit only (the caller always gets the same 401):
+   * the token's id, or `null` when no token matches, and the reason. `scope` is `undefined` on a
+   * route not open to tokens. It neither counts against the rate limit nor touches last use.
+   */
+  async diagnose(
+    authorization: string | undefined,
+    scope: ApiTokenScope | undefined,
+  ): Promise<{ tokenId: string | null; reason: DenialReason }> {
+    if (!this.config.apiTokensEnabled) return { tokenId: null, reason: 'tokens_disabled' };
+    const value = bearerValue(authorization);
+    const token =
+      value === undefined || !WELL_FORMED.test(value)
+        ? null
+        : await this.store.findByHash(hashApiTokenValue(value));
+    if (token === null) return { tokenId: null, reason: 'unknown_token' };
+    const { id: tokenId } = token;
+    if (token.revokedAt !== null) return { tokenId, reason: 'revoked' };
+    if (token.expiresAt.getTime() <= this.clock().getTime()) return { tokenId, reason: 'expired' };
+    return { tokenId, reason: scope === undefined ? 'route_not_open' : 'missing_scope' };
   }
 
   /**

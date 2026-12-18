@@ -53,7 +53,9 @@ describe('claimsApiToken', () => {
     ['a value without the prefix', 'Bearer abc'],
     ['leading whitespace', ' Bearer sat_abc'],
     ['no scheme', 'sat_abc'],
-    ['two headers joined by Node (duplicate Authorization)', 'Bearer abc, Bearer sat_abc'],
+    // Node keeps the first of two Authorization headers, so a joined value never arrives; it is
+    // still not claimed.
+    ['a comma-joined value', 'Bearer abc, Bearer sat_abc'],
   ])('does not claim a token for %s', (_case, header) => {
     expect(claimsApiToken(header)).toBe(false);
   });

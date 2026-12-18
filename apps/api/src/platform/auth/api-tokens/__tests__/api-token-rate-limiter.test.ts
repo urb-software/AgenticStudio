@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ApiTokenRateLimiter, RateLimitUnavailableError } from '../api-token-rate-limiter.js';
+import { ApiTokenRateLimiter } from '../api-token-rate-limiter.js';
+import { RateLimitUnavailableError } from '../../rate-limit-errors.js';
 import { API_TOKEN_RATE_LIMIT } from '../api-token-limits.js';
 import { FakeRedis } from './fake-redis.js';
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FieldProblemException, ProblemException } from '../../../http/problem-details.js';
 import { MAX_ACTIVE_TOKENS } from '../api-token-limits.js';
+import type { AuditOrigin } from '../audit/api-token-audit.js';
 import { ApiTokensService } from '../api-tokens.service.js';
 import { InMemoryApiTokenStore, FixedProjects } from './in-memory-api-token-store.js';
 import { hashApiTokenValue } from '../api-token-value.js';
@@ -10,9 +11,28 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const inDays = (days: number) => new Date(NOW.getTime() + days * 86_400_000);
 
+const ORIGIN: AuditOrigin = {
+  ip: '203.0.113.9',
+  correlationId: '33333333-3333-4333-8333-333333333333',
+  route: 'POST /api/api-tokens/:id/revoke',
+};
+
+/** The service as the controller drives it, every call from the same request origin. */
+function serviceOver(store: InMemoryApiTokenStore, projects: FixedProjects, clock: () => Date) {
+  const service = new ApiTokensService(store, store.audit, projects, clock);
+  return {
+    create: (input: Parameters<ApiTokensService['create']>[0]) => service.create(input, ORIGIN),
+    list: () => service.list(),
+    revoke: (id: string) => service.revoke(id, ORIGIN),
+    revokeAll: () => service.revokeAll(ORIGIN),
+    history: (id: string, query?: Parameters<ApiTokensService['history']>[1]) =>
+      service.history(id, query ?? {}),
+  };
+}
+
 function setup(names: Record<string, string> = { [A]: 'Alpha', [B]: 'Beta' }) {
   const store = new InMemoryApiTokenStore();
-  const service = new ApiTokensService(store, new FixedProjects(names), () => NOW);
+  const service = serviceOver(store, new FixedProjects(names), () => NOW);
   return { store, service };
 }
 
@@ -166,7 +186,7 @@ describe('listing API tokens', () => {
     const { store, service } = setup({ [A]: 'Alpha' });
     await service.create({ name: 'CI', projects: [A], expiresAt: inDays(7) });
 
-    const afterDelete = new ApiTokensService(store, new FixedProjects({}), () => NOW);
+    const afterDelete = serviceOver(store, new FixedProjects({}), () => NOW);
 
     expect((await afterDelete.list())[0]!.reach).toEqual({ kind: 'listed', projects: [] });
   });
@@ -184,7 +204,7 @@ describe('revoking API tokens', () => {
 
   it('revokes one token and lists it as revoked with its time', async () => {
     const { store, one, two } = await twoTokens();
-    const later = new ApiTokensService(store, new FixedProjects({}), () => LATER);
+    const later = serviceOver(store, new FixedProjects({}), () => LATER);
 
     const revoked = await later.revoke(one.id);
 
@@ -199,9 +219,9 @@ describe('revoking API tokens', () => {
 
   it('answers a repeated revoke with the same view and keeps the first time', async () => {
     const { store, one } = await twoTokens();
-    const first = new ApiTokensService(store, new FixedProjects({}), () => LATER);
+    const first = serviceOver(store, new FixedProjects({}), () => LATER);
     await first.revoke(one.id);
-    const again = new ApiTokensService(store, new FixedProjects({}), () => inDays(1));
+    const again = serviceOver(store, new FixedProjects({}), () => inDays(1));
 
     const repeated = await again.revoke(one.id);
 
@@ -231,7 +251,7 @@ describe('revoking API tokens', () => {
     await service.create({ name: 'three', projects: 'all', expiresAt: inDays(30) });
     store.rows.find((row) => row.id === one.id)!.expiresAt = inDays(-1);
     await service.revoke(two.id);
-    const later = new ApiTokensService(store, new FixedProjects({}), () => LATER);
+    const later = serviceOver(store, new FixedProjects({}), () => LATER);
 
     const result = await later.revokeAll();
 
@@ -281,5 +301,185 @@ describe('the name limit', () => {
     });
 
     expect(created.token.name).toHaveLength(100);
+  });
+});
+
+describe('the audit of token lifecycle events', () => {
+  it('records a created token with the operator, the origin and no Project', async () => {
+    const { store, service } = setup();
+
+    const { token } = await service.create({ name: 'CI', projects: [A], expiresAt: inDays(7) });
+
+    expect(store.audit.rows).toEqual([
+      expect.objectContaining({
+        occurredAt: NOW,
+        actor: 'operator',
+        tokenId: token.id,
+        action: 'token.created',
+        projectId: null,
+        result: 'ok',
+        reason: null,
+        ip: ORIGIN.ip,
+        correlationId: ORIGIN.correlationId,
+        route: ORIGIN.route,
+      }),
+    ]);
+  });
+
+  it('records nothing for a create that is refused', async () => {
+    const { store, service } = setup();
+
+    await service.create({ name: '', projects: [A], expiresAt: inDays(7) }).catch(() => null);
+
+    expect(store.audit.rows).toEqual([]);
+  });
+
+  it('records a revoke once, and nothing for a repeat, an expired or an unknown token', async () => {
+    const { store, service } = setup();
+    const { token } = await service.create({ name: 'CI', projects: 'all', expiresAt: inDays(7) });
+
+    await service.revoke(token.id);
+    await service.revoke(token.id);
+    await service.revoke('00000000-0000-4000-8000-0000000000ff').catch(() => null);
+
+    expect(store.audit.rows.map((row) => [row.action, row.tokenId])).toEqual([
+      ['token.created', token.id],
+      ['token.revoked', token.id],
+    ]);
+  });
+
+  it('records revoke-all as one row per revoked token, sharing one correlation id', async () => {
+    const { store, service } = setup();
+    const one = await service.create({ name: 'one', projects: 'all', expiresAt: inDays(7) });
+    const two = await service.create({ name: 'two', projects: 'all', expiresAt: inDays(7) });
+    const gone = await service.create({ name: 'gone', projects: 'all', expiresAt: inDays(7) });
+    await service.revoke(gone.token.id);
+
+    await service.revokeAll();
+
+    const rows = store.audit.rows.filter((row) => row.action === 'token.revoke_all');
+    expect(rows.map((row) => row.tokenId).sort()).toEqual([one.token.id, two.token.id].sort());
+    expect(new Set(rows.map((row) => row.correlationId))).toEqual(new Set([ORIGIN.correlationId]));
+    expect(rows.every((row) => row.result === 'ok' && row.actor === 'operator')).toBe(true);
+  });
+
+  it('records nothing for a revoke-all that finds no active token', async () => {
+    const { store, service } = setup();
+
+    await service.revokeAll();
+
+    expect(store.audit.rows).toEqual([]);
+  });
+
+  it('never stores the value, its hash or its prefix in an audit row', async () => {
+    const { store, service } = setup();
+    const { value, token } = await service.create({
+      name: 'CI',
+      projects: 'all',
+      expiresAt: inDays(7),
+    });
+    await service.revoke(token.id);
+
+    const text = JSON.stringify(store.audit.rows);
+    expect(text).not.toContain(value);
+    expect(text).not.toContain(hashApiTokenValue(value));
+    expect(text).not.toContain(value.slice(0, 8));
+  });
+});
+
+describe('the history of a token', () => {
+  const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+
+  it("lists the token's rows newest first with the Project name when there is one", async () => {
+    const { store, service } = setup();
+    const { token } = await service.create({ name: 'CI', projects: [A], expiresAt: inDays(7) });
+    const base = {
+      actor: 'operator',
+      tokenId: token.id,
+      action: 'request.denied',
+      result: 'denied' as const,
+      reason: 'not_found_or_outside_reach' as const,
+      ip: '203.0.113.7',
+      correlationId: 'c',
+      route: 'GET /api/projects/:id',
+    };
+    await store.audit.append({ ...base, occurredAt: at(5), projectId: B });
+    await store.audit.append({ ...base, occurredAt: at(9), projectId: null, reason: 'revoked' });
+
+    const history = await service.history(token.id);
+
+    expect(history.items.map((item) => [item.action, item.reason])).toEqual([
+      ['request.denied', 'revoked'],
+      ['request.denied', 'not_found_or_outside_reach'],
+      ['token.created', null],
+    ]);
+    expect(history.items[1]!.project).toEqual({ id: B, name: 'Beta' });
+    expect(history.items[0]!.project).toBeNull();
+    expect(history.nextCursor).toBeNull();
+  });
+
+  it("never shows another token's rows in a token's history", async () => {
+    const { store, service } = setup();
+    const a = await service.create({ name: 'A', projects: 'all', expiresAt: inDays(7) });
+    const b = await service.create({ name: 'B', projects: 'all', expiresAt: inDays(7) });
+    await service.revoke(b.token.id);
+    await store.audit.append({
+      occurredAt: at(3),
+      actor: 'operator',
+      tokenId: b.token.id,
+      action: 'request.denied',
+      projectId: null,
+      result: 'denied',
+      reason: 'expired',
+      ip: '203.0.113.7',
+      correlationId: 'only-b',
+      route: 'GET /api/projects',
+    });
+
+    const forA = await service.history(a.token.id);
+    const forB = await service.history(b.token.id);
+
+    expect(forA.items.map((item) => item.tokenId)).toEqual([a.token.id]);
+    expect(forB.items.map((item) => item.tokenId)).toEqual([b.token.id, b.token.id, b.token.id]);
+    expect(forA.items.map((item) => item.correlationId)).not.toContain('only-b');
+  });
+
+  it('pages with a cursor and never repeats or skips a row', async () => {
+    const { store, service } = setup();
+    const { token } = await service.create({ name: 'CI', projects: 'all', expiresAt: inDays(7) });
+    for (let i = 1; i <= 6; i += 1) {
+      await store.audit.append({
+        occurredAt: at(i),
+        actor: 'operator',
+        tokenId: token.id,
+        action: 'request.denied',
+        projectId: null,
+        result: 'denied',
+        reason: 'revoked',
+        ip: '203.0.113.7',
+        correlationId: `c${i}`,
+        route: 'GET /api/projects',
+      });
+    }
+
+    const first = await service.history(token.id, { limit: 3 });
+    const second = await service.history(token.id, { limit: 3, before: first.nextCursor! });
+    const third = await service.history(token.id, { limit: 3, before: second.nextCursor! });
+
+    expect(first.items.map((item) => item.correlationId)).toEqual(['c6', 'c5', 'c4']);
+    expect(second.items.map((item) => item.correlationId)).toEqual(['c3', 'c2', 'c1']);
+    expect(third.items.map((item) => item.action)).toEqual(['token.created']);
+    expect(third.nextCursor).toBeNull();
+  });
+
+  it('answers 404 for an unknown token and 400 for a cursor it did not write', async () => {
+    const { service } = setup();
+    const { token } = await service.create({ name: 'CI', projects: 'all', expiresAt: inDays(7) });
+
+    expect(
+      (await refusal(service.history('00000000-0000-4000-8000-0000000000ff'))).getStatus(),
+    ).toBe(404);
+    expect((await refusal(service.history('not-a-uuid'))).getStatus()).toBe(404);
+    expect((await refusal(service.history(token.id, { before: 'junk' }))).getStatus()).toBe(400);
   });
 });

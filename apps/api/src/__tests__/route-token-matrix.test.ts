@@ -13,6 +13,7 @@ import { API_TOKEN_ROUTE_SCOPE } from '../platform/auth/api-token-route.js';
 import { ApiTokenAuthenticator } from '../platform/auth/api-tokens/api-token-authenticator.js';
 import { InMemoryApiTokenStore } from '../platform/auth/api-tokens/__tests__/in-memory-api-token-store.js';
 import type { ApiTokenRateLimiter } from '../platform/auth/api-tokens/api-token-rate-limiter.js';
+import type { ApiTokenDenials } from '../platform/auth/api-tokens/audit/api-token-denials.js';
 import { hashApiTokenValue } from '../platform/auth/api-tokens/api-token-value.js';
 import { IS_CONTROLLER_ROUTE } from '../platform/auth/controller-route.js';
 import type { HttpRequest } from '../platform/auth/http-types.js';
@@ -56,7 +57,8 @@ await tokenStore.createIfAllowed(
 const apiTokens = new ApiTokenAuthenticator(tokenStore, config, () => new Date(), {
   hit: async () => ({ allowed: true }),
 } as unknown as ApiTokenRateLimiter);
-const sessionGuard = new SessionGuard(reflector, cookie, sessions, config, apiTokens);
+const denials = { record: async () => {} } as unknown as ApiTokenDenials;
+const sessionGuard = new SessionGuard(reflector, cookie, sessions, config, apiTokens, denials);
 const originGuard = new MutationOriginGuard(config, reflector);
 
 type Controller = new (...args: never[]) => object;
@@ -156,6 +158,7 @@ async function outcome(
 ): Promise<number> {
   const request = {
     method: route.method,
+    ip: '203.0.113.7',
     headers: {
       'content-type': 'application/json',
       ...CREDENTIAL_HEADERS[credential],
@@ -315,6 +318,7 @@ describe('token matrix over every route', () => {
     'PUT /api/projects/:id/preview/settings',
     'DELETE /api/projects/:id/preview/settings',
     'GET /api/api-tokens',
+    'GET /api/api-tokens/:id/history',
     'POST /api/api-tokens',
     'POST /api/api-tokens/:id/revoke',
     'POST /api/api-tokens/revoke-all',
@@ -399,6 +403,7 @@ describe('token matrix over every route', () => {
     const tokenRoutes = routes.filter((route) => route.label.includes(' /api/api-tokens'));
     expect(tokenRoutes.map((route) => route.label).sort()).toEqual([
       'GET /api/api-tokens',
+      'GET /api/api-tokens/:id/history',
       'POST /api/api-tokens',
       'POST /api/api-tokens/:id/revoke',
       'POST /api/api-tokens/revoke-all',
@@ -415,8 +420,18 @@ describe('token matrix over every route', () => {
     }
   });
 
+  it('has no route that edits or deletes an audit row: the token routes only create, read and revoke', () => {
+    const tokenRoutes = routes.filter((route) => route.label.includes(' /api/api-tokens'));
+    expect(
+      tokenRoutes.filter((route) => ['PUT', 'PATCH', 'DELETE'].includes(route.method)),
+    ).toEqual([]);
+    expect(
+      tokenRoutes.filter((route) => route.label.includes('history')).map((route) => route.label),
+    ).toEqual(['GET /api/api-tokens/:id/history']);
+  });
+
   it('fails closed on controller routes while no controller token is configured', async () => {
-    const closed = new SessionGuard(reflector, cookie, sessions, testConfig(), apiTokens);
+    const closed = new SessionGuard(reflector, cookie, sessions, testConfig(), apiTokens, denials);
     const route = controllerRoutes[0]!;
     const request = {
       method: route.method,

@@ -1,3 +1,5 @@
+import type { AuditOrigin } from './audit/api-token-audit.js';
+
 export const API_TOKEN_STORE = Symbol('API_TOKEN_STORE');
 
 /** The only scope of an API token for now. */
@@ -32,9 +34,18 @@ export type CreateOutcome =
 export interface ApiTokenStore {
   /**
    * Inserts the token unless `maxActive` tokens are active at `now` or an active token has the
-   * name (case aside). The checks and the insert are one decision.
+   * name (case aside). The checks and the insert are one decision. A created token's audit row is
+   * written in the same transaction.
    */
-  createIfAllowed(token: NewApiToken, now: Date, maxActive: number): Promise<CreateOutcome>;
+  createIfAllowed(
+    token: NewApiToken,
+    now: Date,
+    maxActive: number,
+    origin: AuditOrigin,
+  ): Promise<CreateOutcome>;
+
+  /** The token with this id, or `null`. */
+  findById(id: string): Promise<StoredApiToken | null>;
 
   /** Every token, newest first. */
   list(): Promise<StoredApiToken[]>;
@@ -50,10 +61,14 @@ export interface ApiTokenStore {
 
   /**
    * Sets `revokedAt` to `now` when the token is active at `now`; otherwise changes nothing.
-   * Returns the token as it is afterwards, or `undefined` for an unknown id.
+   * Returns the token as it is afterwards, or `undefined` for an unknown id. A change writes its
+   * audit row in the same transaction; a no-op writes none.
    */
-  revoke(id: string, now: Date): Promise<StoredApiToken | undefined>;
+  revoke(id: string, now: Date, origin: AuditOrigin): Promise<StoredApiToken | undefined>;
 
-  /** Revokes every token active at `now` with that one time; returns how many. */
-  revokeAllActive(now: Date): Promise<number>;
+  /**
+   * Revokes every token active at `now` with that one time; returns how many. One audit row per
+   * revoked token is written in the same transaction.
+   */
+  revokeAllActive(now: Date, origin: AuditOrigin): Promise<number>;
 }

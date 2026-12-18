@@ -90,6 +90,7 @@ describe('route and guard inventory', () => {
         "GET /api/agents/definitions-repository/files [session]",
         "GET /api/agents/definitions-repository/files/content [session]",
         "GET /api/api-tokens [session]",
+        "GET /api/api-tokens/:id/history [session]",
         "GET /api/controller/operations/:operationId/source [controller-token]",
         "GET /api/mcp/servers [session]",
         "GET /api/previews [session]",

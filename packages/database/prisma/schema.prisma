@@ -970,3 +970,29 @@ model ApiToken {
 
   @@map("api_tokens")
 }
+
+/// Append-only audit of API tokens (shared platform auth code): lifecycle events and denied
+/// requests. Never holds a token value, its hash or a prefix of it. No foreign keys: history
+/// outlives the token and the Project. Rows older than 90 days are deleted daily. `action` is an
+/// open set of strings (`token.created`, `request.denied`, later `run.started`).
+model ApiTokenAudit {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  occurredAt    DateTime @default(dbgenerated("now()")) @map("occurred_at") @db.Timestamptz(6)
+  /// `operator`, or later `operator via token`.
+  actor         String   @db.VarChar(32)
+  /// Null for a request with an unknown token.
+  tokenId       String?  @map("token_id") @db.Uuid
+  action        String   @db.VarChar(64)
+  projectId     String?  @map("project_id") @db.Uuid
+  /// ok or denied.
+  result        String   @db.VarChar(8)
+  reason        String?  @db.VarChar(64)
+  ip            String   @db.VarChar(64)
+  correlationId String   @map("correlation_id") @db.VarChar(64)
+  /// Method and route pattern, never the raw URL or its query.
+  route         String   @db.VarChar(200)
+
+  @@index([tokenId, occurredAt(sort: Desc)], map: "api_token_audit_token_id_occurred_at_idx")
+  @@index([occurredAt], map: "api_token_audit_occurred_at_idx")
+  @@map("api_token_audit")
+}

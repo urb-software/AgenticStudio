@@ -4,6 +4,15 @@ import {
   FieldProblemException,
   ProblemException,
 } from '../../http/problem-details.js';
+import {
+  API_TOKEN_AUDIT_STORE,
+  HISTORY_PAGE_SIZE,
+  UUID_PATTERN,
+  type ApiTokenAuditStore,
+  type AuditOrigin,
+  type StoredAuditEntry,
+} from './audit/api-token-audit.js';
+import { decodeCursor, encodeCursor } from './audit/api-token-audit-cursor.js';
 import { API_TOKEN_CLOCK, type Clock } from './api-token-clock.js';
 import { checkExpiry } from './api-token-expiry.js';
 import {
@@ -50,6 +59,22 @@ export interface CreateApiToken {
   expiresAt: Date;
 }
 
+export interface HistoryQuery {
+  limit?: number;
+  /** The `nextCursor` of the page before. */
+  before?: string;
+}
+
+export type ApiTokenHistoryItem = StoredAuditEntry & {
+  /** The Project the row names; `name` is null once the Project is gone. */
+  project: { id: string; name: string | null } | null;
+};
+
+export interface ApiTokenHistoryPage {
+  items: ApiTokenHistoryItem[];
+  nextCursor: string | null;
+}
+
 /** The problem `type` of the limit refusal. */
 export const API_TOKEN_LIMIT_PROBLEM = 'urn:agentic-studio:problem:api-token-limit';
 
@@ -58,12 +83,16 @@ export const API_TOKEN_LIMIT_PROBLEM = 'urn:agentic-studio:problem:api-token-lim
 export class ApiTokensService {
   constructor(
     @Inject(API_TOKEN_STORE) private readonly store: ApiTokenStore,
+    @Inject(API_TOKEN_AUDIT_STORE) private readonly audit: ApiTokenAuditStore,
     @Inject(API_TOKEN_PROJECT_LOOKUP) private readonly projects: ApiTokenProjectLookup,
     @Inject(API_TOKEN_CLOCK) private readonly clock: Clock,
   ) {}
 
   /** Creates the token. The value is in the answer and nowhere else, and is never stored. */
-  async create(input: CreateApiToken): Promise<{ value: string; token: ApiTokenView }> {
+  async create(
+    input: CreateApiToken,
+    origin: AuditOrigin,
+  ): Promise<{ value: string; token: ApiTokenView }> {
     const now = this.clock();
     const name = input.name.trim();
     const projectIds = input.projects === 'all' ? [] : [...new Set(input.projects)];
@@ -102,6 +131,7 @@ export class ApiTokensService {
       },
       now,
       MAX_ACTIVE_TOKENS,
+      origin,
     );
     if (outcome.status === 'name_taken') {
       const message = NAME_TAKEN;
@@ -127,27 +157,58 @@ export class ApiTokensService {
   }
 
   /** Revokes the token if it is active; a revoked or expired one is returned as it is. */
-  async revoke(id: string): Promise<ApiTokenView> {
+  async revoke(id: string, origin: AuditOrigin): Promise<ApiTokenView> {
     const now = this.clock();
-    const token = UUID.test(id) ? await this.store.revoke(id, now) : undefined;
-    if (token === undefined) {
-      throw new ProblemException(HttpStatus.NOT_FOUND, {
-        type: 'about:blank',
-        title: 'Token not found',
-        detail: 'No API token has this id.',
-      });
-    }
+    const token = UUID_PATTERN.test(id) ? await this.store.revoke(id, now, origin) : undefined;
+    if (token === undefined) throw tokenNotFound();
     const names = await this.projects.projectNames(token.projectIds);
     return view(token, names, now);
   }
 
   /** Revokes every active token at one time. Expired tokens stay expired. */
-  async revokeAll(): Promise<{ revoked: number }> {
-    return { revoked: await this.store.revokeAllActive(this.clock()) };
+  async revokeAll(origin: AuditOrigin): Promise<{ revoked: number }> {
+    return { revoked: await this.store.revokeAllActive(this.clock(), origin) };
+  }
+
+  /** The token's audit rows, newest first, a page at a time. */
+  async history(id: string, query: HistoryQuery = {}): Promise<ApiTokenHistoryPage> {
+    if (!UUID_PATTERN.test(id) || (await this.store.findById(id)) === null) throw tokenNotFound();
+    const after = query.before === undefined ? undefined : decodeCursor(query.before);
+    if (query.before !== undefined && after === undefined) {
+      throw new FieldProblemException(HttpStatus.BAD_REQUEST, 'The request is invalid.', [
+        { path: 'before', message: 'This page marker is not valid.' },
+      ]);
+    }
+    const limit = query.limit ?? HISTORY_PAGE_SIZE;
+    const rows = await this.audit.history(id, limit + 1, after);
+    const page = rows.slice(0, limit);
+    const names = await this.projects.projectNames([
+      ...new Set(page.flatMap((row) => (row.projectId === null ? [] : [row.projectId]))),
+    ]);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => ({
+        ...row,
+        project:
+          row.projectId === null
+            ? null
+            : { id: row.projectId, name: names.get(row.projectId) ?? null },
+      })),
+      nextCursor:
+        rows.length > limit && last !== undefined
+          ? encodeCursor({ occurredAt: last.occurredAt, id: last.id })
+          : null,
+    };
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function tokenNotFound(): ProblemException {
+  return new ProblemException(HttpStatus.NOT_FOUND, {
+    type: 'about:blank',
+    title: 'Token not found',
+    detail: 'No API token has this id.',
+  });
+}
 
 function view(token: StoredApiToken, names: ReadonlyMap<string, string>, now: Date): ApiTokenView {
   return {

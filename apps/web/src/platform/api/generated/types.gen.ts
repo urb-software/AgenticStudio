@@ -122,6 +122,45 @@ export type RevokeAllApiTokensResultOutput = {
     revoked: number;
 };
 
+export type ApiTokenHistoryItemOutput = {
+    id: string;
+    occurredAt: string;
+    /**
+     * `operator`, or later `operator via token`.
+     */
+    actor: string;
+    /**
+     * An open set: `token.created`, `request.denied`, ...
+     */
+    action: string;
+    result: 'ok' | 'denied';
+    /**
+     * Why a request was denied; null otherwise.
+     */
+    reason: 'unknown_token' | 'tokens_disabled' | 'revoked' | 'expired' | 'missing_scope' | 'route_not_open' | 'rate_limited' | 'not_found_or_outside_reach' | 'too_many_streams' | null;
+    /**
+     * The Project the row names, if any; the name is null once it is deleted.
+     */
+    project: {
+        id: string;
+        name: string | null;
+    } | null;
+    ip: string;
+    /**
+     * Method and route pattern, never the raw URL.
+     */
+    route: string;
+    correlationId: string;
+};
+
+export type ApiTokenHistoryOutput = {
+    items: Array<ApiTokenHistoryItemOutput>;
+    /**
+     * Pass as `before` for older rows; null at the end.
+     */
+    nextCursor: string | null;
+};
+
 export type CreateProjectRequest = {
     name: string;
     /**
@@ -2490,6 +2529,47 @@ export type RevokeApiTokenResponses = {
 };
 
 export type RevokeApiTokenResponse = RevokeApiTokenResponses[keyof RevokeApiTokenResponses];
+
+export type ListApiTokenHistoryData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        /**
+         * Rows per page, at most 100; 50 when left out.
+         */
+        limit?: number;
+        /**
+         * The `nextCursor` of the page before, to read the older rows.
+         */
+        before?: string;
+    };
+    url: '/api/api-tokens/{id}/history';
+};
+
+export type ListApiTokenHistoryErrors = {
+    /**
+     * The page marker is not valid
+     */
+    400: ProblemDetails;
+    /**
+     * No token has this id
+     */
+    404: ProblemDetails;
+    /**
+     * Error (RFC 9457 problem details)
+     */
+    default: ProblemDetails;
+};
+
+export type ListApiTokenHistoryError = ListApiTokenHistoryErrors[keyof ListApiTokenHistoryErrors];
+
+export type ListApiTokenHistoryResponses = {
+    200: ApiTokenHistoryOutput;
+};
+
+export type ListApiTokenHistoryResponse = ListApiTokenHistoryResponses[keyof ListApiTokenHistoryResponses];
 
 export type ListProjectsData = {
     body?: never;

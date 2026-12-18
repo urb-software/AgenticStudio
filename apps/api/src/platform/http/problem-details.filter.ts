@@ -34,7 +34,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const { httpAdapter } = this.adapterHost;
     const response: unknown = host.switchToHttp().getResponse();
-    const correlationId = randomUUID();
+    // The id a guard or interceptor already put in the audit rows, so the answer matches them.
+    const request = host.switchToHttp().getRequest<{ correlationId?: string } | undefined>();
+    const correlationId = request?.correlationId ?? randomUUID();
     const problem = this.toProblem(exception, correlationId);
 
     if (

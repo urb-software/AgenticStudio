@@ -1,7 +1,13 @@
 'use client';
 
-import { KeyRoundIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  KeyRoundIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+} from 'lucide-react';
+import { Fragment, useRef, useState } from 'react';
 import { Badge } from '@/shared/components/badge';
 import { Banner } from '@/shared/components/banner';
 import { EmptyState } from '@/shared/components/empty-state';
@@ -14,6 +20,7 @@ import { useApiTokens } from './api-tokens-queries';
 import { CreateTokenDialog } from './create-token-dialog';
 import { expiresInLabel } from './expiry';
 import { RevokeAllDialog, RevokeTokenDialog } from './revoke-token-dialogs';
+import { TokenHistory } from './token-history';
 
 const TITLE_ID = 'api-tokens-title';
 
@@ -24,6 +31,18 @@ function reachLabel(token: ApiTokenOutput): string {
   const names = token.reach.projects.map((project) => project.name);
   return names.length > 0 ? names.join(', ') : 'No Project left';
 }
+
+const COLUMNS = [
+  'Name',
+  'Token',
+  'Scope',
+  'Reach',
+  'Created',
+  'Expires',
+  'Last used',
+  'Status',
+  'Actions',
+] as const;
 
 const STATUS_LABEL = { active: 'Active', expired: 'Expired', revoked: 'Revoked' } as const;
 
@@ -36,57 +55,86 @@ function TokenRow({
   now: Date;
   onRevoke: (token: ApiTokenOutput) => void;
 }) {
+  const [showHistory, setShowHistory] = useState(false);
   const expiresAt = new Date(token.expiresAt);
   const createdAt = new Date(token.createdAt);
+  const historyId = `api-token-history-${token.id}`;
   return (
-    <tr className="border-b border-border last:border-b-0">
-      <th scope="row" className={`${CELL} font-semibold break-words`}>
-        {token.name}
-      </th>
-      <td className={`${CELL} font-mono text-code`}>{token.prefix}…</td>
-      <td className={CELL}>{token.scope}</td>
-      <td className={`${CELL} break-words`}>{reachLabel(token)}</td>
-      <td className={`${CELL} whitespace-nowrap`}>
-        <time dateTime={token.createdAt} title={formatExactTime(createdAt)}>
-          {formatTimeAgo(createdAt, now.getTime())}
-        </time>
-      </td>
-      <td className={`${CELL} whitespace-nowrap`}>
-        <time dateTime={token.expiresAt} title={formatExactTime(expiresAt)}>
-          {expiresInLabel(expiresAt, now)}
-        </time>
-      </td>
-      <td className={`${CELL} whitespace-nowrap`}>
-        {token.lastUsedAt ? (
-          <time dateTime={token.lastUsedAt} title={formatExactTime(new Date(token.lastUsedAt))}>
-            {formatTimeAgo(new Date(token.lastUsedAt), now.getTime())}
+    <Fragment>
+      <tr className="border-b border-border last:border-b-0">
+        <th scope="row" className={`${CELL} font-semibold break-words`}>
+          {token.name}
+        </th>
+        <td className={`${CELL} font-mono text-code`}>{token.prefix}…</td>
+        <td className={CELL}>{token.scope}</td>
+        <td className={`${CELL} break-words`}>{reachLabel(token)}</td>
+        <td className={`${CELL} whitespace-nowrap`}>
+          <time dateTime={token.createdAt} title={formatExactTime(createdAt)}>
+            {formatTimeAgo(createdAt, now.getTime())}
           </time>
-        ) : (
-          <span aria-label="Never used" className="text-text-dim">
-            —
-          </span>
-        )}
-      </td>
-      <td className={CELL}>
-        <Badge>{STATUS_LABEL[token.status]}</Badge>
-        {token.revokedAt ? (
-          <time
-            dateTime={token.revokedAt}
-            title={formatExactTime(new Date(token.revokedAt))}
-            className="ml-2 text-text-muted"
-          >
-            {formatTimeAgo(new Date(token.revokedAt), now.getTime())}
+        </td>
+        <td className={`${CELL} whitespace-nowrap`}>
+          <time dateTime={token.expiresAt} title={formatExactTime(expiresAt)}>
+            {expiresInLabel(expiresAt, now)}
           </time>
-        ) : null}
-      </td>
-      <td className={CELL}>
-        {token.status === 'active' ? (
-          <Button size="sm" variant="ghost" onClick={() => onRevoke(token)}>
-            Revoke
-          </Button>
-        ) : null}
-      </td>
-    </tr>
+        </td>
+        <td className={`${CELL} whitespace-nowrap`}>
+          {token.lastUsedAt ? (
+            <time dateTime={token.lastUsedAt} title={formatExactTime(new Date(token.lastUsedAt))}>
+              {formatTimeAgo(new Date(token.lastUsedAt), now.getTime())}
+            </time>
+          ) : (
+            <span aria-label="Never used" className="text-text-dim">
+              —
+            </span>
+          )}
+        </td>
+        <td className={CELL}>
+          <Badge>{STATUS_LABEL[token.status]}</Badge>
+          {token.revokedAt ? (
+            <time
+              dateTime={token.revokedAt}
+              title={formatExactTime(new Date(token.revokedAt))}
+              className="ml-2 text-text-muted"
+            >
+              {formatTimeAgo(new Date(token.revokedAt), now.getTime())}
+            </time>
+          ) : null}
+        </td>
+        <td className={CELL}>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={showHistory ? ChevronDownIcon : ChevronRightIcon}
+              aria-expanded={showHistory}
+              aria-controls={historyId}
+              aria-label={`History of ${token.name}`}
+              onClick={() => setShowHistory((open) => !open)}
+            >
+              History
+            </Button>
+            {token.status === 'active' ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Revoke ${token.name}`}
+                onClick={() => onRevoke(token)}
+              >
+                Revoke
+              </Button>
+            ) : null}
+          </div>
+        </td>
+      </tr>
+      {showHistory ? (
+        <tr id={historyId} className="border-b border-border last:border-b-0">
+          <td colSpan={COLUMNS.length} className={`${CELL} bg-surface-muted`}>
+            <TokenHistory tokenId={token.id} tokenName={token.name} />
+          </td>
+        </tr>
+      ) : null}
+    </Fragment>
   );
 }
 
@@ -197,17 +245,7 @@ export function ApiTokens() {
               <caption className="sr-only">API tokens</caption>
               <thead>
                 <tr className="border-b border-border text-caption text-text-muted">
-                  {[
-                    'Name',
-                    'Token',
-                    'Scope',
-                    'Reach',
-                    'Created',
-                    'Expires',
-                    'Last used',
-                    'Status',
-                    'Actions',
-                  ].map((column) => (
+                  {COLUMNS.map((column) => (
                     <th key={column} scope="col" className={`${CELL} font-medium`}>
                       {column}
                     </th>
@@ -227,6 +265,7 @@ export function ApiTokens() {
       {revoking ? (
         <RevokeTokenDialog
           token={revoking}
+          returnFocusTo={createButton}
           onOpenChange={(open) => {
             if (!open) setRevoking(null);
           }}
@@ -235,6 +274,7 @@ export function ApiTokens() {
       {revokingAll !== null ? (
         <RevokeAllDialog
           count={revokingAll}
+          returnFocusTo={createButton}
           onOpenChange={(open) => {
             if (!open) setRevokingAll(null);
           }}

@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DATABASE_CLIENT, type DatabaseClient } from '../../database/database.module.js';
+import type { AuditOrigin } from './audit/api-token-audit.js';
+import { lifecycleEntry, toAuditData } from './audit/audit-row.js';
 import type {
   ApiTokenStore,
   CreateOutcome,
@@ -38,7 +40,12 @@ function toStored(row: Row): StoredApiToken {
 export class PrismaApiTokenStore implements ApiTokenStore {
   constructor(@Inject(DATABASE_CLIENT) private readonly db: DatabaseClient) {}
 
-  async createIfAllowed(token: NewApiToken, now: Date, maxActive: number): Promise<CreateOutcome> {
+  async createIfAllowed(
+    token: NewApiToken,
+    now: Date,
+    maxActive: number,
+    origin: AuditOrigin,
+  ): Promise<CreateOutcome> {
     return this.db.$transaction(async (tx): Promise<CreateOutcome> => {
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${CREATE_LOCK}))`;
       const active = await tx.apiToken.findMany({ where: activeAt(now), select: { name: true } });
@@ -46,8 +53,16 @@ export class PrismaApiTokenStore implements ApiTokenStore {
       const wanted = token.name.toLowerCase();
       if (active.some((row) => row.name.toLowerCase() === wanted)) return { status: 'name_taken' };
       const row = await tx.apiToken.create({ data: token });
+      await tx.apiTokenAudit.create({
+        data: toAuditData(lifecycleEntry('token.created', row.id, origin, now)),
+      });
       return { status: 'created', token: toStored(row) };
     });
+  }
+
+  async findById(id: string): Promise<StoredApiToken | null> {
+    const row = await this.db.apiToken.findUnique({ where: { id } });
+    return row === null ? null : toStored(row);
   }
 
   async list(): Promise<StoredApiToken[]> {
@@ -70,20 +85,34 @@ export class PrismaApiTokenStore implements ApiTokenStore {
     });
   }
 
-  async revoke(id: string, now: Date): Promise<StoredApiToken | undefined> {
-    await this.db.apiToken.updateMany({
-      where: { id, ...activeAt(now) },
-      data: { revokedAt: now },
+  async revoke(id: string, now: Date, origin: AuditOrigin): Promise<StoredApiToken | undefined> {
+    return this.db.$transaction(async (tx) => {
+      const { count } = await tx.apiToken.updateMany({
+        where: { id, ...activeAt(now) },
+        data: { revokedAt: now },
+      });
+      if (count > 0) {
+        await tx.apiTokenAudit.create({
+          data: toAuditData(lifecycleEntry('token.revoked', id, origin, now)),
+        });
+      }
+      const row = await tx.apiToken.findUnique({ where: { id } });
+      return row === null ? undefined : toStored(row);
     });
-    const row = await this.db.apiToken.findUnique({ where: { id } });
-    return row === null ? undefined : toStored(row);
   }
 
-  async revokeAllActive(now: Date): Promise<number> {
-    const { count } = await this.db.apiToken.updateMany({
-      where: activeAt(now),
-      data: { revokedAt: now },
+  async revokeAllActive(now: Date, origin: AuditOrigin): Promise<number> {
+    return this.db.$transaction(async (tx) => {
+      const revoked = await tx.$queryRaw<{ id: string }[]>`
+        UPDATE api_tokens SET revoked_at = ${now}
+        WHERE revoked_at IS NULL AND expires_at > ${now}
+        RETURNING id::text AS id`;
+      await tx.apiTokenAudit.createMany({
+        data: revoked.map(({ id }) =>
+          toAuditData(lifecycleEntry('token.revoke_all', id, origin, now)),
+        ),
+      });
+      return revoked.length;
     });
-    return count;
   }
 }

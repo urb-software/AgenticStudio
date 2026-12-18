@@ -19,6 +19,7 @@ import type {
   CancelRunResponseOutput,
   ClosePullRequestResponseOutput,
   ConnectRepositoryRequest,
+  ApiTokenHistoryOutput,
   ApiTokenListOutput,
   ApiTokenOutput,
   RevokeAllApiTokensResultOutput,
@@ -109,6 +110,8 @@ export type {
   CancelRunResponseOutput,
   ClosePullRequestResponseOutput,
   ConnectRepositoryRequest,
+  ApiTokenHistoryItemOutput,
+  ApiTokenHistoryOutput,
   ApiTokenListOutput,
   ApiTokenOutput,
   RevokeAllApiTokensResultOutput,
@@ -298,6 +301,8 @@ export const api = {
     unwrap(sdk.revokeApiToken({ path: { id } })),
   revokeAllApiTokens: (): Promise<RevokeAllApiTokensResultOutput> =>
     unwrap(sdk.revokeAllApiTokens()),
+  listApiTokenHistory: (id: string, before?: string): Promise<ApiTokenHistoryOutput> =>
+    unwrap(sdk.listApiTokenHistory({ path: { id }, query: { before } })),
   listMcpServers: (): Promise<McpServerListOutput> => unwrap(sdk.listMcpServers()),
   createMcpServer: (body: CreateMcpServerRequest): Promise<McpServerOutput> =>
     unwrap(sdk.createMcpServer({ body })),

@@ -11,6 +11,7 @@ import {
   PROJECTS_REQUIRED,
   PROJECTS_TOO_MANY,
 } from './api-token-limits.js';
+import { DENIAL_REASONS, HISTORY_PAGE_MAX, HISTORY_PAGE_SIZE } from './audit/api-token-audit.js';
 
 /** `POST /api/api-tokens` body; an unknown field is a 400. */
 export const createApiTokenRequestSchema = z
@@ -100,3 +101,52 @@ export const revokeAllApiTokensResponseSchema = z
   .meta({ id: 'RevokeAllApiTokensResult' });
 
 export class RevokeAllApiTokensResponseDto extends createZodDto(revokeAllApiTokensResponseSchema) {}
+
+/** `GET /api/api-tokens/:id/history` query. */
+export const apiTokenHistoryQuerySchema = z
+  .strictObject({
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(HISTORY_PAGE_MAX)
+      .optional()
+      .describe(`Rows per page, at most ${HISTORY_PAGE_MAX}; ${HISTORY_PAGE_SIZE} when left out.`),
+    before: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe('The `nextCursor` of the page before, to read the older rows.'),
+  })
+  .meta({ id: 'ApiTokenHistoryQuery' });
+
+export class ApiTokenHistoryQueryDto extends createZodDto(apiTokenHistoryQuerySchema) {}
+
+const historyItemSchema = z
+  .object({
+    id: z.uuid(),
+    occurredAt: z.iso.datetime(),
+    actor: z.string().describe('`operator`, or later `operator via token`.'),
+    action: z.string().describe('An open set: `token.created`, `request.denied`, ...'),
+    result: z.enum(['ok', 'denied']),
+    reason: z.enum(DENIAL_REASONS).nullable().describe('Why a request was denied; null otherwise.'),
+    project: z
+      .object({ id: z.uuid(), name: z.string().nullable() })
+      .nullable()
+      .describe('The Project the row names, if any; the name is null once it is deleted.'),
+    ip: z.string(),
+    route: z.string().describe('Method and route pattern, never the raw URL.'),
+    correlationId: z.string(),
+  })
+  .meta({ id: 'ApiTokenHistoryItem' });
+
+/** `GET /api/api-tokens/:id/history` response, newest first. */
+export const apiTokenHistoryResponseSchema = z
+  .object({
+    items: z.array(historyItemSchema),
+    nextCursor: z.string().nullable().describe('Pass as `before` for older rows; null at the end.'),
+  })
+  .meta({ id: 'ApiTokenHistory' });
+
+export class ApiTokenHistoryResponseDto extends createZodDto(apiTokenHistoryResponseSchema) {}

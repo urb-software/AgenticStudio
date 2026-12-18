@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { testConfig } from '../../../../__tests__/test-config.js';
-import { ApiTokenAuthenticator, ApiTokenRateLimitedError } from '../api-token-authenticator.js';
+import { ApiTokenAuthenticator } from '../api-token-authenticator.js';
+import { ApiTokenRateLimitedError } from '../../rate-limit-errors.js';
 import { ApiTokenRateLimiter } from '../api-token-rate-limiter.js';
 import { statusOf } from '../api-token-status.js';
 import { generateApiTokenValue, hashApiTokenValue, prefixOf } from '../api-token-value.js';
@@ -219,18 +220,21 @@ describe('ApiTokenAuthenticator', () => {
       const refused = await authenticator.authenticate(header(value), 'read').catch((e) => e);
 
       expect(refused).toBeInstanceOf(ApiTokenRateLimitedError);
-      expect(refused).toMatchObject({ prefix: row.prefix, retryAfterSeconds: 60 });
+      expect(refused).toMatchObject({ prefix: row.prefix, tokenId: row.id, retryAfterSeconds: 60 });
       expect(JSON.stringify(refused)).not.toContain(value);
       expect(row.lastUsedAt).toBeNull();
     });
 
     it('does not count unknown, revoked, expired or wrong-scope tokens', async () => {
-      const { authenticator, issue, redis } = setup();
+      const { authenticator, issue, redis, setNow } = setup();
       const revoked = await issue();
       revoked.row.revokedAt = NOW;
+      const expired = await issue({ expiresAt: at(1000) });
+      setNow(at(2000));
 
       await authenticator.authenticate(header(generateApiTokenValue()), 'read');
       await authenticator.authenticate(header(revoked.value), 'read');
+      await authenticator.authenticate(header(expired.value), 'read');
       await authenticator.authenticate(header((await issue()).value), 'write' as never);
 
       expect(redis.evals).toHaveLength(0);
@@ -245,6 +249,76 @@ describe('ApiTokenAuthenticator', () => {
       }
 
       expect(await authenticator.authenticate(header(second.value), 'read')).not.toBeNull();
+    });
+  });
+
+  describe('admit and diagnose, for the audit', () => {
+    it('admit answers the reach and the token id of an accepted token', async () => {
+      const { authenticator, issue } = setup();
+      const { value, row } = await issue({ projectIds: [A] });
+
+      const admitted = await authenticator.admit(header(value), 'read');
+
+      expect(admitted?.tokenId).toBe(row.id);
+      expect(admitted?.reach.allows(A)).toBe(true);
+      expect(await authenticator.admit(header(generateApiTokenValue()), 'read')).toBeNull();
+    });
+
+    it('names why each kind of token is refused, with the token id when there is one', async () => {
+      const { authenticator, issue, setNow } = setup();
+      const revoked = await issue();
+      revoked.row.revokedAt = NOW;
+      const expired = await issue({ expiresAt: at(1000) });
+      const valid = await issue();
+      setNow(at(2000));
+      const diagnose = (authorization: string | undefined, scope: 'read' | undefined) =>
+        authenticator.diagnose(authorization, scope);
+
+      expect(await diagnose(header(generateApiTokenValue()), 'read')).toEqual({
+        tokenId: null,
+        reason: 'unknown_token',
+      });
+      expect(await diagnose('Bearer sat_short', 'read')).toEqual({
+        tokenId: null,
+        reason: 'unknown_token',
+      });
+      expect(await diagnose(undefined, 'read')).toEqual({ tokenId: null, reason: 'unknown_token' });
+      expect(await diagnose(header(revoked.value), 'read')).toEqual({
+        tokenId: revoked.row.id,
+        reason: 'revoked',
+      });
+      expect(await diagnose(header(expired.value), 'read')).toEqual({
+        tokenId: expired.row.id,
+        reason: 'expired',
+      });
+      expect(await diagnose(header(valid.value), undefined)).toEqual({
+        tokenId: valid.row.id,
+        reason: 'route_not_open',
+      });
+      expect(await diagnose(header(valid.value), 'write' as 'read')).toEqual({
+        tokenId: valid.row.id,
+        reason: 'missing_scope',
+      });
+    });
+
+    it('names a switched-off env without looking the token up', async () => {
+      const off = setup(false);
+      const { value } = await off.issue();
+
+      expect(await off.authenticator.diagnose(header(value), 'read')).toEqual({
+        tokenId: null,
+        reason: 'tokens_disabled',
+      });
+    });
+
+    it('diagnosing neither counts against the rate limit nor moves last used', async () => {
+      const { authenticator, issue, redis } = setup();
+      const { value, row } = await issue();
+
+      await authenticator.diagnose(header(value), undefined);
+
+      expect(redis.evals).toHaveLength(0);
+      expect(row.lastUsedAt).toBeNull();
     });
   });
 });
