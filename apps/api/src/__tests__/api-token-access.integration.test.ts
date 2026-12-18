@@ -179,7 +179,7 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
       expect(list.body.items.map((item: { id: string }) => item.id)).toEqual([alpha]);
       expect(inside.status).toBe(200);
       expect(outside.status).toBe(404);
-      const sameBody = ({ correlationId: _id, ...rest }: Record<string, unknown>) => rest;
+      const sameBody = (body: Record<string, unknown>) => ({ ...body, correlationId: undefined });
       expect(sameBody(outside.body)).toEqual(sameBody(missing.body));
       expect(sameBody(outside.body)).toEqual(sameBody(operatorMissing.body));
     });
