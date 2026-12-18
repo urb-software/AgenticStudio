@@ -39,4 +39,13 @@ export interface ApiTokenStore {
 
   /** Every token, newest first. */
   list(): Promise<StoredApiToken[]>;
+
+  /** The token whose value hashes to `tokenHash` (hex), revoked or expired ones included. */
+  findByHash(tokenHash: string): Promise<StoredApiToken | null>;
+
+  /**
+   * Sets the token's last-used time to `now` unless it was set less than `minIntervalMs` before:
+   * one conditional statement, so a busy token costs at most one write per interval.
+   */
+  touchLastUsed(id: string, now: Date, minIntervalMs: number): Promise<void>;
 }

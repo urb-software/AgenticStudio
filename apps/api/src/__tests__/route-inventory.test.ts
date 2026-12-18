@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { type DynamicModule, RequestMethod } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module.js';
+import { API_TOKEN_ROUTE_SCOPE } from '../platform/auth/api-token-route.js';
 import { IS_CONTROLLER_ROUTE } from '../platform/auth/controller-route.js';
 import { IS_PUBLIC } from '../platform/auth/public.decorator.js';
 import { IS_WORKER_ROUTE } from '../platform/auth/worker-route.js';
@@ -35,8 +36,12 @@ function routes(controllers: Controller[]): string[] {
         const worker = flag(IS_WORKER_ROUTE, handler, controller);
         const environmentController = flag(IS_CONTROLLER_ROUTE, handler, controller);
         const isPublic = flag(IS_PUBLIC, handler, controller);
+        const apiScope: unknown =
+          Reflect.getMetadata(API_TOKEN_ROUTE_SCOPE, handler) ??
+          Reflect.getMetadata(API_TOKEN_ROUTE_SCOPE, controller);
         const flags = [
           environmentController ? 'controller-token' : worker ? 'worker-token' : 'session',
+          ...(typeof apiScope === 'string' ? [`api-token:${apiScope}`] : []),
           ...(isPublic ? ['public'] : []),
           ...guards(controller).map((guard) => `class-guard:${guard}`),
           ...guards(handler).map((guard) => `guard:${guard}`),
@@ -51,7 +56,7 @@ function routes(controllers: Controller[]): string[] {
 describe('route and guard inventory', () => {
   it('lists every route of projects, agents, workflows, executions, environments and mcp with its authentication and guards', () => {
     // Reached through the composition root: nothing outside a module imports its internals.
-    // Only the six business modules are listed; the platform's controllers are not.
+    // The six business modules and the API token endpoints; the other platform controllers are not.
     const modules = (AppModule.register(testConfig()).imports ?? []).filter(
       (entry): entry is DynamicModule =>
         'module' in entry &&
@@ -62,9 +67,10 @@ describe('route and guard inventory', () => {
           'ExecutionsModule',
           'EnvironmentsModule',
           'McpModule',
+          'ApiTokensModule',
         ].includes(entry.module.name),
     );
-    expect(modules).toHaveLength(6);
+    expect(modules).toHaveLength(7);
     const controllers = modules.flatMap((entry) => entry.controllers ?? []);
     expect(routes(controllers as Controller[])).toMatchInlineSnapshot(`
       [
@@ -83,11 +89,12 @@ describe('route and guard inventory', () => {
         "GET /api/agents/definitions-repository/draft/files/content [session]",
         "GET /api/agents/definitions-repository/files [session]",
         "GET /api/agents/definitions-repository/files/content [session]",
+        "GET /api/api-tokens [session]",
         "GET /api/controller/operations/:operationId/source [controller-token]",
         "GET /api/mcp/servers [session]",
         "GET /api/previews [session]",
-        "GET /api/projects [session]",
-        "GET /api/projects/:id [session]",
+        "GET /api/projects [session, api-token:read]",
+        "GET /api/projects/:id [session, api-token:read]",
         "GET /api/projects/:id/environment-file [session]",
         "GET /api/projects/:id/issues [session]",
         "GET /api/projects/:id/issues/:number [session]",
@@ -120,6 +127,7 @@ describe('route and guard inventory', () => {
         "POST /api/agents/definitions-repository/draft/files/move [session]",
         "POST /api/agents/definitions-repository/draft/files/revert [session]",
         "POST /api/agents/definitions-repository/draft/publish [session]",
+        "POST /api/api-tokens [session]",
         "POST /api/controller/operations/:operationId/log [controller-token]",
         "POST /api/controller/operations/:operationId/state [controller-token]",
         "POST /api/controller/operations/claim [controller-token]",

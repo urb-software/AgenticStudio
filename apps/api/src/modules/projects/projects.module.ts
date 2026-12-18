@@ -22,7 +22,6 @@ import { ProjectEnvironmentFiles } from './entry-points/contracts/environment-fi
 import { PublishDefinitionsHandler } from './application/features/publish-definitions/handler.js';
 import { GetDefinitionsProjectIdHandler } from './application/features/get-definitions-project-id/handler.js';
 import { GetProjectKindHandler } from './application/features/get-project-kind/handler.js';
-import { ProjectApiTokenLookup } from './entry-points/contracts/api-token-project-lookup.js';
 import { ProjectProjectDirectory } from './entry-points/contracts/project-directory.js';
 import { ProjectProjectRepositories } from './entry-points/contracts/project-repositories.js';
 import { GetProjectNamesHandler } from './application/features/get-project-names/handler.js';
@@ -294,7 +293,7 @@ export class ProjectsModule {
         PublishDefinitionsHandler,
         { provide: DEFINITIONS_PUBLISH, useClass: ProjectDefinitionsPublish },
         { provide: PROJECT_DIRECTORY, useClass: ProjectProjectDirectory },
-        { provide: API_TOKEN_PROJECT_LOOKUP, useClass: ProjectApiTokenLookup },
+        { provide: API_TOKEN_PROJECT_LOOKUP, useExisting: PROJECT_DIRECTORY },
         { provide: PROJECT_REPOSITORIES, useClass: ProjectProjectRepositories },
       ],
       exports: [

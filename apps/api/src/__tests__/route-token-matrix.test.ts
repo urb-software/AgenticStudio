@@ -9,6 +9,10 @@ import {
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module.js';
+import { API_TOKEN_ROUTE_SCOPE } from '../platform/auth/api-token-route.js';
+import { ApiTokenAuthenticator } from '../platform/auth/api-tokens/api-token-authenticator.js';
+import { InMemoryApiTokenStore } from '../platform/auth/api-tokens/__tests__/in-memory-api-token-store.js';
+import { hashApiTokenValue } from '../platform/auth/api-tokens/api-token-value.js';
 import { IS_CONTROLLER_ROUTE } from '../platform/auth/controller-route.js';
 import type { HttpRequest } from '../platform/auth/http-types.js';
 import { IS_PUBLIC } from '../platform/auth/public.decorator.js';
@@ -23,16 +27,33 @@ import { testConfig } from './test-config.js';
 const WORKER_TOKEN = randomBytes(32).toString('base64');
 const CONTROLLER_TOKEN = randomBytes(32).toString('base64');
 const API_TOKEN = `sat_${randomBytes(32).toString('base64url')}`;
+const UNKNOWN_API_TOKEN = `sat_${randomBytes(32).toString('base64url')}`;
 const digest = (token: string) => createSecretKey(createHash('sha256').update(token).digest());
 
 const config = testConfig({
   workerToken: digest(WORKER_TOKEN),
   controllerToken: digest(CONTROLLER_TOKEN),
+  apiTokensEnabled: true,
 });
 const cookie = new SessionCookie(config);
 const sessions = { touch: async (id: string) => id === 'valid-session' } as unknown as SessionStore;
 const reflector = new Reflector();
-const sessionGuard = new SessionGuard(reflector, cookie, sessions, config);
+const tokenStore = new InMemoryApiTokenStore();
+await tokenStore.createIfAllowed(
+  {
+    name: 'matrix',
+    prefix: API_TOKEN.slice(0, 8),
+    tokenHash: hashApiTokenValue(API_TOKEN),
+    scope: 'read',
+    allProjects: true,
+    projectIds: [],
+    expiresAt: new Date(Date.now() + 86_400_000),
+  },
+  new Date(),
+  20,
+);
+const apiTokens = new ApiTokenAuthenticator(tokenStore, config, () => new Date());
+const sessionGuard = new SessionGuard(reflector, cookie, sessions, config, apiTokens);
 const originGuard = new MutationOriginGuard(config, reflector);
 
 type Controller = new (...args: never[]) => object;
@@ -44,11 +65,20 @@ interface Route {
   method: string;
   controller: Controller;
   handler: (...args: never[]) => unknown;
+  /** The scope an API token needs here; set only on a route that opted in. */
+  apiScope: string | undefined;
 }
 
 function flag(key: symbol, handler: object, controller: object): boolean {
   const onMethod: unknown = Reflect.getMetadata(key, handler);
   return (onMethod ?? Reflect.getMetadata(key, controller)) === true;
+}
+
+function scopeOf(handler: object, controller: object): string | undefined {
+  const scope: unknown =
+    Reflect.getMetadata(API_TOKEN_ROUTE_SCOPE, handler) ??
+    Reflect.getMetadata(API_TOKEN_ROUTE_SCOPE, controller);
+  return typeof scope === 'string' ? scope : undefined;
 }
 
 function controllersOf(entry: unknown): Controller[] {
@@ -90,19 +120,22 @@ function allRoutes(): Route[] {
           method: verb,
           controller,
           handler: handler as Route['handler'],
+          apiScope: scopeOf(handler, controller),
         },
       ];
     });
   });
 }
 
-type Credential = 'controller token' | 'worker token' | 'api token' | 'session' | 'nothing';
+type Credential =
+  'controller token' | 'worker token' | 'api token' | 'unknown api token' | 'session' | 'nothing';
 
 const CREDENTIAL_HEADERS: Record<Credential, Record<string, string>> = {
   'controller token': { authorization: `Bearer ${CONTROLLER_TOKEN}` },
   'worker token': { authorization: `Bearer ${WORKER_TOKEN}` },
-  // No route accepts it yet: it must get 401 on every route, the token routes included.
+  // Valid and switched on: only a route that opted in accepts it, every other answers 401.
   'api token': { authorization: `Bearer ${API_TOKEN}` },
+  'unknown api token': { authorization: `Bearer ${UNKNOWN_API_TOKEN}` },
   session: { cookie: `${cookie.name}=valid-session`, origin: config.studioOrigin },
   nothing: {},
 };
@@ -113,10 +146,18 @@ const ACCEPTED: Record<Kind, Credential> = {
   operator: 'session',
 };
 
-async function outcome(route: Route, credential: Credential): Promise<number> {
+async function outcome(
+  route: Route,
+  credential: Credential,
+  extraHeaders: Record<string, string> = {},
+): Promise<number> {
   const request = {
     method: route.method,
-    headers: { 'content-type': 'application/json', ...CREDENTIAL_HEADERS[credential] },
+    headers: {
+      'content-type': 'application/json',
+      ...CREDENTIAL_HEADERS[credential],
+      ...extraHeaders,
+    },
   } as unknown as HttpRequest;
   const context = {
     getHandler: () => route.handler,
@@ -159,8 +200,11 @@ describe('token matrix over every route', () => {
       for (const route of routes.filter((candidate) => candidate.kind === kind)) {
         for (const credential of Object.keys(CREDENTIAL_HEADERS) as Credential[]) {
           const status = await outcome(route, credential);
-          if (credential === ACCEPTED[kind]) {
+          const apiToken = credential === 'api token' && route.apiScope !== undefined;
+          if (credential === ACCEPTED[kind] || apiToken) {
             expect(status, `${route.label} with ${credential}`).toBe(200);
+          } else if (credential.includes('api token')) {
+            expect(status, `${route.label} with ${credential}`).toBe(401);
           } else {
             expect([401, 403], `${route.label} with ${credential}`).toContain(status);
           }
@@ -168,6 +212,73 @@ describe('token matrix over every route', () => {
       }
     },
   );
+
+  it('opts in exactly the two Projects reads to API tokens', () => {
+    expect(
+      routes
+        .filter((route) => route.apiScope !== undefined)
+        .map((route) => `${route.label} ${route.apiScope}`)
+        .sort(),
+    ).toEqual(['GET /api/projects read', 'GET /api/projects/:id read']);
+    for (const route of routes.filter((candidate) => candidate.apiScope !== undefined)) {
+      expect(route.kind, route.label).toBe('operator');
+    }
+  });
+
+  it('refuses a cookie together with an API token on every route, an opted-in one included', async () => {
+    for (const route of routes) {
+      const both = { cookie: `${cookie.name}=valid-session`, origin: config.studioOrigin };
+      expect(await outcome(route, 'api token', both), route.label).toBe(401);
+    }
+  });
+
+  it('answers an unknown token like a missing credential on an opted-in route', async () => {
+    for (const route of routes.filter((candidate) => candidate.apiScope !== undefined)) {
+      expect(await outcome(route, 'unknown api token'), route.label).toBe(401);
+      expect(await outcome(route, 'nothing'), route.label).toBe(401);
+    }
+  });
+
+  // Never through an API token (Epic decisions): each is pinned by name, so a later opt-in on
+  // one of them fails here. Merge approval and merge; secrets and Deploy keys; Environment
+  // files; Preview settings; token management; publishing definitions.
+  const NEVER_THROUGH_A_TOKEN = [
+    'POST /api/runs/:runId/merge',
+    'POST /api/runs/:runId/merge-review',
+    'POST /api/runs/:runId/pull-request/close',
+    'PUT /api/projects/:id/merge-method',
+    'POST /api/projects/:id/repository',
+    'POST /api/projects/:id/repository/verify',
+    'DELETE /api/projects/:id/repository',
+    'POST /api/mcp/servers',
+    'GET /api/projects/:id/environment-file',
+    'PUT /api/projects/:id/environment-file',
+    'DELETE /api/projects/:id/environment-file',
+    'PUT /api/projects/:id/preview/settings',
+    'DELETE /api/projects/:id/preview/settings',
+    'GET /api/api-tokens',
+    'POST /api/api-tokens',
+    'POST /api/agents/definitions-repository/draft/publish',
+    'PUT /api/agents/definitions-repository/draft/files',
+    'POST /api/agents/definitions-repository/draft/files/move',
+    'POST /api/agents/definitions-repository/draft/files/revert',
+    'DELETE /api/agents/definitions-repository/draft/files',
+    'DELETE /api/agents/definitions-repository/draft',
+  ];
+  // Never-list routes that no endpoint serves today: a new one must be pinned above.
+  const NOT_SERVED_TODAY = (label: string) =>
+    label === 'DELETE /api/projects/:id' || /passw/i.test(label);
+
+  it.each(NEVER_THROUGH_A_TOKEN)('refuses every API token on %s', async (label) => {
+    const route = routes.find((candidate) => candidate.label === label);
+    expect(route, `${label} exists`).toBeDefined();
+    expect(route!.apiScope).toBeUndefined();
+    expect(await outcome(route!, 'api token')).toBe(401);
+  });
+
+  it('serves no route that deletes a Project or sets a Preview password', () => {
+    expect(routes.filter((route) => NOT_SERVED_TODAY(route.label))).toEqual([]);
+  });
 
   it('answers 401 on every controller route to the worker token, a session or nothing', async () => {
     for (const route of controllerRoutes) {
@@ -232,12 +343,8 @@ describe('token matrix over every route', () => {
     ]);
     for (const route of tokenRoutes) {
       expect(route.kind).toBe('operator');
-      for (const credential of [
-        'api token',
-        'worker token',
-        'controller token',
-        'nothing',
-      ] as const) {
+      expect(await outcome(route, 'api token'), `${route.label} with an API token`).toBe(401);
+      for (const credential of ['worker token', 'controller token', 'nothing'] as const) {
         expect([401, 403], `${route.label} with ${credential}`).toContain(
           await outcome(route, credential),
         );
@@ -247,7 +354,7 @@ describe('token matrix over every route', () => {
   });
 
   it('fails closed on controller routes while no controller token is configured', async () => {
-    const closed = new SessionGuard(reflector, cookie, sessions, testConfig());
+    const closed = new SessionGuard(reflector, cookie, sessions, testConfig(), apiTokens);
     const route = controllerRoutes[0]!;
     const request = {
       method: route.method,

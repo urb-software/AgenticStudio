@@ -3,6 +3,7 @@
 import { KeyRoundIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Badge } from '@/shared/components/badge';
+import { Banner } from '@/shared/components/banner';
 import { EmptyState } from '@/shared/components/empty-state';
 import { formatExactTime, formatTimeAgo } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
@@ -79,6 +80,13 @@ export function ApiTokens() {
       Create token
     </Button>
   );
+  const switchedOff = data?.accessEnabled === false;
+  const notice = switchedOff ? (
+    <Banner tone="warning" title="Token access is switched off">
+      Every API token is refused until STUDIO_API_TOKENS_ENABLED is set to true on the server. You
+      can still create tokens meanwhile.
+    </Banner>
+  ) : null;
   const dialog = creating ? (
     <CreateTokenDialog open onOpenChange={setCreating} returnFocusTo={createButton} />
   ) : null;
@@ -127,10 +135,11 @@ export function ApiTokens() {
     return (
       <>
         {heading}
+        {notice}
         <EmptyState
           icon={KeyRoundIcon}
           title="No API tokens yet"
-          description="An API token lets one of your own agents or scripts read Studio for the Projects you choose, until it expires. Nothing accepts a token yet."
+          description="An API token lets one of your own agents or scripts read Studio for the Projects you choose, until it expires."
           action={createAction}
         />
         {dialog}
@@ -141,6 +150,7 @@ export function ApiTokens() {
   return (
     <>
       {heading}
+      {notice}
       <Card aria-labelledby={TITLE_ID}>
         <CardHeader>
           <CardTitle id={TITLE_ID}>Your tokens</CardTitle>

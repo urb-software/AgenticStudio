@@ -4,6 +4,7 @@ import {
   FieldProblemException,
   ProblemException,
 } from '../../http/problem-details.js';
+import { API_TOKEN_CLOCK, type Clock } from './api-token-clock.js';
 import { checkExpiry } from './api-token-expiry.js';
 import {
   API_TOKEN_PROJECT_LOOKUP,
@@ -21,9 +22,6 @@ import { generateApiTokenValue, hashApiTokenValue, prefixOf } from './api-token-
 export const MAX_ACTIVE_TOKENS = 20;
 
 export const API_TOKEN_NAME_MAX = 100;
-
-export const API_TOKEN_CLOCK = Symbol('API_TOKEN_CLOCK');
-export type Clock = () => Date;
 
 export type ApiTokenReach =
   { kind: 'all' } | { kind: 'listed'; projects: { id: string; name: string }[] };

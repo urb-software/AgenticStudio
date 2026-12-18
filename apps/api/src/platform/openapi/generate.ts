@@ -37,6 +37,7 @@ const app = await buildApp(
       workerLeaseSeconds: 60,
       controllerToken: null,
       controllerLeaseSeconds: 60,
+      apiTokensEnabled: false,
       previewLimits: { memoryMiB: 1024, cpuPercent: 100, tasksMax: 512, buildMinutes: 20 },
       previewLogMaxBytes: 2 * 1024 * 1024,
       previewUnclaimedMinutes: 5,

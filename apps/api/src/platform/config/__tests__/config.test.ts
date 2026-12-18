@@ -69,6 +69,7 @@ describe('loadConfig', () => {
       sshKnownHosts: [],
       workerLeaseSeconds: 60,
       controllerLeaseSeconds: 60,
+      apiTokensEnabled: false,
       previewLimits: { memoryMiB: 1024, cpuPercent: 100, tasksMax: 512, buildMinutes: 20 },
       previewLogMaxBytes: 2 * 1024 * 1024,
       previewUnclaimedMinutes: 5,
@@ -545,6 +546,25 @@ describe('loadConfig', () => {
         expect(error.message).toMatch(/STUDIO_CONTROLLER_LEASE_SECONDS/);
       },
     );
+  });
+
+  describe('STUDIO_API_TOKENS_ENABLED', () => {
+    it('is off by default and on only for "true"', () => {
+      expect(loadConfig(requiredEnv).apiTokensEnabled).toBe(false);
+      expect(
+        loadConfig({ ...requiredEnv, STUDIO_API_TOKENS_ENABLED: 'false' }).apiTokensEnabled,
+      ).toBe(false);
+      expect(
+        loadConfig({ ...requiredEnv, STUDIO_API_TOKENS_ENABLED: 'true' }).apiTokensEnabled,
+      ).toBe(true);
+    });
+
+    it.each([['1'], ['yes'], ['TRUE'], ['']])('refuses %j instead of guessing', (value) => {
+      const error = captureError(() =>
+        loadConfig({ ...requiredEnv, STUDIO_API_TOKENS_ENABLED: value }),
+      );
+      expect(error.message).toMatch(/STUDIO_API_TOKENS_ENABLED/);
+    });
   });
 
   describe('Preview limits', () => {

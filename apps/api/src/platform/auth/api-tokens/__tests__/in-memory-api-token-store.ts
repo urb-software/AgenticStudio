@@ -32,6 +32,20 @@ export class InMemoryApiTokenStore implements ApiTokenStore {
   async list(): Promise<StoredApiToken[]> {
     return [...this.rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
+
+  async findByHash(tokenHash: string): Promise<StoredApiToken | null> {
+    return this.rows.find((row) => row.tokenHash === tokenHash) ?? null;
+  }
+
+  async touchLastUsed(id: string, now: Date, minIntervalMs: number): Promise<void> {
+    const row = this.rows.find((candidate) => candidate.id === id);
+    if (
+      row &&
+      (row.lastUsedAt === null || row.lastUsedAt.getTime() <= now.getTime() - minIntervalMs)
+    ) {
+      row.lastUsedAt = now;
+    }
+  }
 }
 
 /** The Projects that exist, by id. */

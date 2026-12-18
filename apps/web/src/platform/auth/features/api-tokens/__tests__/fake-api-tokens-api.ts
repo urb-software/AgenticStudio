@@ -43,7 +43,7 @@ function json(status: number, body: unknown): Response {
 }
 
 /** A fake `/api/api-tokens` and `/api/projects` behind `fetch`, so the real client runs. */
-export function fakeApiTokensApi(initial: ApiTokenOutput[] = []) {
+export function fakeApiTokensApi(initial: ApiTokenOutput[] = [], accessEnabled = true) {
   const tokens = [...initial];
   const created: { name: string; projects: unknown; expiresAt: string }[] = [];
   let refusal: { status: number; body: ProblemDetails } | undefined;
@@ -61,7 +61,9 @@ export function fakeApiTokensApi(initial: ApiTokenOutput[] = []) {
     }
     if (pathname !== '/api/api-tokens') return json(404, problem(404, 'Not found'));
     if (request.method === 'GET') {
-      return listFails ? json(500, problem(500, 'boom')) : json(200, { items: [...tokens] });
+      return listFails
+        ? json(500, problem(500, 'boom'))
+        : json(200, { items: [...tokens], accessEnabled });
     }
     const body = (await request.json()) as { name: string; projects: unknown; expiresAt: string };
     created.push(body);

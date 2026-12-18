@@ -56,4 +56,17 @@ export class PrismaApiTokenStore implements ApiTokenStore {
     });
     return rows.map(toStored);
   }
+
+  async findByHash(tokenHash: string): Promise<StoredApiToken | null> {
+    const row = await this.db.apiToken.findUnique({ where: { tokenHash } });
+    return row === null ? null : toStored(row);
+  }
+
+  async touchLastUsed(id: string, now: Date, minIntervalMs: number): Promise<void> {
+    const staleBefore = new Date(now.getTime() - minIntervalMs);
+    await this.db.apiToken.updateMany({
+      where: { id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lte: staleBefore } }] },
+      data: { lastUsedAt: now },
+    });
+  }
 }

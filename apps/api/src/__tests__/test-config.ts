@@ -77,6 +77,8 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     // No controller token: controller routes reject unless a suite sets one.
     controllerToken: null,
     controllerLeaseSeconds: 60,
+    // API tokens off unless a suite switches them on.
+    apiTokensEnabled: false,
     previewLimits: { memoryMiB: 1024, cpuPercent: 100, tasksMax: 512, buildMinutes: 20 },
     previewLogMaxBytes: 2 * 1024 * 1024,
     previewUnclaimedMinutes: 5,
