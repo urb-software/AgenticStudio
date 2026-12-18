@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { testConfig } from '../../../../__tests__/test-config.js';
-import { ApiTokenAuthenticator } from '../api-token-authenticator.js';
+import { ApiTokenAuthenticator, ApiTokenRateLimitedError } from '../api-token-authenticator.js';
+import { ApiTokenRateLimiter } from '../api-token-rate-limiter.js';
 import { statusOf } from '../api-token-status.js';
 import { generateApiTokenValue, hashApiTokenValue, prefixOf } from '../api-token-value.js';
 import type { NewApiToken } from '../api-token-store.js';
+import { FakeRedis } from './fake-redis.js';
 import { InMemoryApiTokenStore } from './in-memory-api-token-store.js';
 
 const NOW = new Date('2026-12-17T10:00:00.000Z');
@@ -13,11 +15,13 @@ const at = (offsetMs: number) => new Date(NOW.getTime() + offsetMs);
 
 function setup(enabled = true) {
   const store = new InMemoryApiTokenStore();
+  const redis = new FakeRedis();
   let now = NOW;
   const authenticator = new ApiTokenAuthenticator(
     store,
     testConfig({ apiTokensEnabled: enabled }),
     () => now,
+    new ApiTokenRateLimiter(redis.asRedis()),
   );
   async function issue(overrides: Partial<NewApiToken> = {}) {
     const value = generateApiTokenValue();
@@ -38,7 +42,7 @@ function setup(enabled = true) {
     if (created.status !== 'created') throw new Error('not created');
     return { value, row: created.token };
   }
-  return { store, authenticator, issue, setNow: (value: Date) => (now = value) };
+  return { store, redis, authenticator, issue, setNow: (value: Date) => (now = value) };
 }
 
 const header = (value: string) => `Bearer ${value}`;
@@ -149,5 +153,43 @@ describe('ApiTokenAuthenticator', () => {
 
     expect(row.lastUsedAt).toBeNull();
     expect(wrongScope.row.lastUsedAt).toBeNull();
+  });
+  describe('rate limit', () => {
+    it('refuses the 121st request with the token prefix and the wait, before last used moves', async () => {
+      const { authenticator, issue } = setup();
+      const { value, row } = await issue();
+      for (let i = 0; i < 120; i += 1) await authenticator.authenticate(header(value), 'read');
+      row.lastUsedAt = null;
+
+      const refused = await authenticator.authenticate(header(value), 'read').catch((e) => e);
+
+      expect(refused).toBeInstanceOf(ApiTokenRateLimitedError);
+      expect(refused).toMatchObject({ prefix: row.prefix, retryAfterSeconds: 60 });
+      expect(JSON.stringify(refused)).not.toContain(value);
+      expect(row.lastUsedAt).toBeNull();
+    });
+
+    it('does not count unknown, revoked, expired or wrong-scope tokens', async () => {
+      const { authenticator, issue, redis } = setup();
+      const revoked = await issue();
+      revoked.row.revokedAt = NOW;
+
+      await authenticator.authenticate(header(generateApiTokenValue()), 'read');
+      await authenticator.authenticate(header(revoked.value), 'read');
+      await authenticator.authenticate(header((await issue()).value), 'write' as never);
+
+      expect(redis.evals).toHaveLength(0);
+    });
+
+    it('counts a token on its own', async () => {
+      const { authenticator, issue } = setup();
+      const first = await issue();
+      const second = await issue();
+      for (let i = 0; i < 121; i += 1) {
+        await authenticator.authenticate(header(first.value), 'read').catch(() => null);
+      }
+
+      expect(await authenticator.authenticate(header(second.value), 'read')).not.toBeNull();
+    });
   });
 });
