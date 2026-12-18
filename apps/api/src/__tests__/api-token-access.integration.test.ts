@@ -179,8 +179,9 @@ describe('API tokens as a credential (PostgreSQL + Redis via Testcontainers)', (
       expect(list.body.items.map((item: { id: string }) => item.id)).toEqual([alpha]);
       expect(inside.status).toBe(200);
       expect(outside.status).toBe(404);
-      expect(outside.body).toEqual(missing.body);
-      expect(outside.body).toEqual(operatorMissing.body);
+      const sameBody = ({ correlationId: _id, ...rest }: Record<string, unknown>) => rest;
+      expect(sameBody(outside.body)).toEqual(sameBody(missing.body));
+      expect(sameBody(outside.body)).toEqual(sameBody(operatorMissing.body));
     });
 
     it('reaches a Project created after an all-Projects token, and not after a listed one', async () => {
