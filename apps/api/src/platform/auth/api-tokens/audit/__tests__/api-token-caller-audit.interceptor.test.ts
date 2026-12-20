@@ -49,6 +49,41 @@ describe('ApiTokenCallerAuditInterceptor', () => {
     );
   });
 
+  it('records outside_reach with no Project id when the denied id is not a UUID', async () => {
+    const { record, handle } = run(listed, () => {
+      recordReachDenial('not-a-uuid');
+      throw new NotFoundException();
+    });
+
+    await expect(handle()).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(record).toHaveBeenCalledWith({ tokenId: TOKEN, reason: 'outside_reach' }, origin);
+  });
+
+  it('rethrows at once, without waiting for the audit write, and survives a failing write', async () => {
+    const error = new NotFoundException();
+    const record = vi.fn(() => new Promise<void>(() => {}));
+    const interceptor = new ApiTokenCallerAuditInterceptor({
+      record,
+    } as unknown as ApiTokenDenials);
+    const context = {
+      switchToHttp: () => ({ getRequest: () => ({ apiTokenCaller: listed }) as HttpRequest }),
+    } as unknown as ExecutionContext;
+    const handler = {
+      handle: () =>
+        defer(() => {
+          recordReachDenial(PROJECT);
+          return throwError(() => error);
+        }),
+    };
+
+    await expect(lastValueFrom(interceptor.intercept(context, handler))).rejects.toBe(error);
+    expect(record).toHaveBeenCalledTimes(1);
+
+    record.mockImplementation(() => Promise.reject(new Error('down')));
+    await expect(lastValueFrom(interceptor.intercept(context, handler))).rejects.toBe(error);
+  });
+
   it('records nothing for a genuine 404 that carries no reach marker', async () => {
     const { record, handle } = run(listed, () => {
       throw new NotFoundException();

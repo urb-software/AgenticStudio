@@ -6,7 +6,7 @@ import {
   Injectable,
   type NestInterceptor,
 } from '@nestjs/common';
-import { catchError, from, mergeMap, Observable, throwError } from 'rxjs';
+import { catchError, Observable, throwError } from 'rxjs';
 import type { HttpRequest } from '../../http-types.js';
 import { type ReachMark, trackReachDenials } from '../../reach-denials.js';
 import { type Denial, ApiTokenDenials } from './api-token-denials.js';
@@ -30,15 +30,19 @@ export class ApiTokenCallerAuditInterceptor implements NestInterceptor {
       catchError((error: unknown) => {
         const status = error instanceof HttpException ? error.getStatus() : 0;
         const denial: Denial | undefined =
-          status === HttpStatus.NOT_FOUND && mark.deniedProjectId !== undefined
-            ? { tokenId: caller.tokenId, reason: 'outside_reach', projectId: mark.deniedProjectId }
+          status === HttpStatus.NOT_FOUND && mark.denied === true
+            ? {
+                tokenId: caller.tokenId,
+                reason: 'outside_reach',
+                ...(mark.projectId === undefined ? {} : { projectId: mark.projectId }),
+              }
             : status === HttpStatus.TOO_MANY_REQUESTS
               ? { tokenId: caller.tokenId, reason: 'too_many_streams' }
               : undefined;
         if (denial === undefined) return throwError(() => error);
-        return from(this.denials.record(denial, caller.origin)).pipe(
-          mergeMap(() => throwError(() => error)),
-        );
+        // The write never delays the answer; `record` does not reject, the catch is a backstop.
+        void this.denials.record(denial, caller.origin).catch(() => undefined);
+        return throwError(() => error);
       }),
     );
   }

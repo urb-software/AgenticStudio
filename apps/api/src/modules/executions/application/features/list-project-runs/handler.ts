@@ -5,7 +5,7 @@ import {
   PROJECT_REPOSITORIES,
   type ProjectRepositories,
 } from '../../../../projects/contracts/index.js';
-import { isWithinReach } from '../../within-reach.js';
+import { admitWithinReach } from '../../within-reach.js';
 import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { runView, type RunView } from '../../run-view.js';
 import {
@@ -43,7 +43,7 @@ export class ListProjectRunsHandler {
   ) {}
 
   async execute(input: ListProjectRunsInput): Promise<ListProjectRunsResult> {
-    if (!isWithinReach(input.reachableProjects, input.projectId))
+    if (!admitWithinReach(input.reachableProjects, input.projectId))
       throw new RunProjectNotFoundError();
     if ((await this.projectDirectory.kindOf(input.projectId)) === 'definitions') {
       throw new DefinitionsProjectRunError();

@@ -1,9 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-/** What one request learned about reach: the Project it was denied on, if any. */
+/** What one request learned about reach: that it was denied, and on which Project if known. */
 export interface ReachMark {
-  deniedProjectId?: string;
+  denied?: true;
+  /** Only a canonical lower-case UUID; any other id is not kept. */
+  projectId?: string;
 }
+
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const current = new AsyncLocalStorage<ReachMark>();
 
@@ -14,7 +18,9 @@ const current = new AsyncLocalStorage<ReachMark>();
  */
 export function recordReachDenial(projectId: string): void {
   const mark = current.getStore();
-  if (mark !== undefined) mark.deniedProjectId ??= projectId;
+  if (mark === undefined || mark.denied) return;
+  mark.denied = true;
+  if (CANONICAL_UUID.test(projectId)) mark.projectId = projectId;
 }
 
 /** Runs `work` so that {@link recordReachDenial} calls made inside it land in `mark`. */
