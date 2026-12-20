@@ -38,6 +38,12 @@ const ROW_RESULT_CONTRACT_FAIL =
   "A handler result type is, aliases, extends or refers to a type (or a value, by `typeof`) from its own module's `contracts/`" as const;
 const ROW_CONTRACT_HANDLER_FAIL =
   'Two contract methods of one module call the same handler' as const;
+const ROW_CONTRACT_HANDLER_PASSED_FAIL =
+  'A contract adapter passes, returns or stores an injected handler instead of calling `execute` on it' as const;
+const ROW_CONTRACT_TOKEN_PASS =
+  'A `contracts/` token is provided by a class under `entry-points/contracts/` (any depth) or by a pinned collaborator' as const;
+const ROW_CONTRACT_TOKEN_FAIL =
+  'A `contracts/` token has no provider, or only a factory, value or class outside `entry-points/contracts/`, and is not pinned' as const;
 const ROW_INPUT_FAIL =
   'A handler input refers to a class from `domain/`, directly or by extending it' as const;
 
@@ -1523,6 +1529,46 @@ describeGate('api', apiGate, 'apps/api', [
     fixture: 'contract-pinned-handler-gains-another-adapter',
     expected: ['api-contract-methods-own-handlers'],
     qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-nested-adapter-own-handlers',
+    expected: [],
+    qualityRow: 'Each contract method of a module calls its own handler',
+  },
+  {
+    fixture: 'contract-nested-adapter-shares-handler',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-element-access',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-handler-passed-to-function',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_PASSED_FAIL,
+  },
+  {
+    fixture: 'contract-token-pinned-collaborator',
+    expected: [],
+    qualityRow: ROW_CONTRACT_TOKEN_PASS,
+  },
+  {
+    fixture: 'contract-token-without-adapter',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-outside-adapter-folder',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-by-factory',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
   },
   {
     fixture: 'reference-module',

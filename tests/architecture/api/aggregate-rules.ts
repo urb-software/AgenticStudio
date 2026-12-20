@@ -66,7 +66,7 @@ const VALUE_OBJECT_FILE = /^src\/modules\/([^/]+)\/domain\/value-objects\//;
 const ID_TYPE_NAME = /Id$/;
 const HANDLER_SUFFIX = /Handler$/;
 const CONTRACT_ADAPTER_FILE =
-  /^src\/modules\/([^/]+)\/entry-points\/contracts\/(?!.*__tests__\/)[^/]+\.ts$/;
+  /^src\/modules\/([^/]+)\/entry-points\/contracts\/(?!(?:.*\/)?__tests__\/).+\.ts$/;
 
 export function aggregateViolations(baseDir: string): Violation[] {
   return listDirectories(baseDir, 'src/modules').flatMap((module) => {
@@ -241,6 +241,7 @@ function handlerResultContractViolations(
  */
 function contractHandlerViolations(baseDir: string, adapters: string[]): Violation[] {
   const callers = new Map<string, { path: string; method: string }[]>();
+  const misuses: Violation[] = [];
   for (const path of adapters) {
     const source = parse(baseDir, path);
     for (const declaration of source.statements.filter(ts.isClassDeclaration)) {
@@ -253,6 +254,11 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
         const helpers = new Set<string>();
         const aliases = new Map<string, string>();
         const visit = (node: ts.Node): void => {
+          const used = handlerUse(node, fieldTypes, aliases);
+          if (used !== undefined && !isExecuteCallee(node)) {
+            const to = `${declaration.name?.text ?? 'class'}.${member.name!.getText()} uses ${used} other than by calling execute on it; call execute directly`;
+            misuses.push({ rule: 'api-contract-methods-own-handlers', from: path, to });
+          }
           if (ts.isVariableDeclaration(node) && node.initializer) {
             const init = node.initializer;
             if (ts.isIdentifier(node.name) && isThisField(init)) {
@@ -268,18 +274,16 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
               }
             }
           }
-          if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+          if (ts.isCallExpression(node)) {
             const callee = node.expression;
-            if (callee.name.text === 'execute') {
-              const target = callee.expression;
-              const field = isThisField(target)
-                ? target.name.text
-                : ts.isIdentifier(target)
-                  ? aliases.get(target.text)
-                  : undefined;
-              const handler = field === undefined ? undefined : fieldTypes.get(field);
-              if (handler) direct.add(handler);
-            } else if (callee.expression.kind === ts.SyntaxKind.ThisKeyword) {
+            if (isExecuteAccess(callee)) {
+              const handler = handlerField(callee.expression, aliases);
+              const type = handler === undefined ? undefined : fieldTypes.get(handler);
+              if (type) direct.add(type);
+            } else if (
+              ts.isPropertyAccessExpression(callee) &&
+              callee.expression.kind === ts.SyntaxKind.ThisKeyword
+            ) {
               helpers.add(callee.name.text);
             }
           }
@@ -310,7 +314,7 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
       }
     }
   }
-  return [...callers.entries()]
+  const shared = [...callers.entries()]
     .filter(([, methods]) => methods.length > 1)
     .filter(([handler, methods]) => !isPinned(handler, methods))
     .map(([handler, methods]) => ({
@@ -318,6 +322,65 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
       from: methods[0]!.path,
       to: `${handler} is called by ${methods.map((entry) => entry.method).join(' and ')}`,
     }));
+  const unique = misuses.filter(
+    (entry, index) =>
+      misuses.findIndex((other) => other.from === entry.from && other.to === entry.to) === index,
+  );
+  return [...shared, ...unique];
+}
+
+/** `x.execute` or `x['execute']`, the access a handler call is made through. */
+function isExecuteAccess(
+  node: ts.Node,
+): node is ts.PropertyAccessExpression | ts.ElementAccessExpression {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text === 'execute';
+  return (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression) &&
+    node.argumentExpression.text === 'execute'
+  );
+}
+
+/** The injected field a handler expression reads: `this.h`, or an alias of it. */
+function handlerField(node: ts.Node, aliases: Map<string, string>): string | undefined {
+  if (isThisField(node)) return node.name.text;
+  return ts.isIdentifier(node) ? aliases.get(node.text) : undefined;
+}
+
+/**
+ * The handler class a node reads when it is `this.h` or an alias of an injected handler field
+ * (a field typed `…Handler`), other than where the alias or the field is declared.
+ */
+function handlerUse(
+  node: ts.Node,
+  fieldTypes: Map<string, string>,
+  aliases: Map<string, string>,
+): string | undefined {
+  const parent = node.parent;
+  if (ts.isIdentifier(node) && parent) {
+    const isName =
+      (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+      ((ts.isVariableDeclaration(parent) ||
+        ts.isBindingElement(parent) ||
+        ts.isPropertyAssignment(parent)) &&
+        parent.name === node) ||
+      (ts.isBindingElement(parent) && parent.propertyName === node);
+    if (isName) return undefined;
+  } else if (!isThisField(node)) return undefined;
+  if (ts.isVariableDeclaration(parent) && parent.initializer === node) return undefined;
+  const type = fieldTypes.get(handlerField(node, aliases) ?? '');
+  return type !== undefined && HANDLER_SUFFIX.test(type) ? type : undefined;
+}
+
+/** The node is the object of `.execute(…)` or `['execute'](…)`: the only use a handler has. */
+function isExecuteCallee(node: ts.Node): boolean {
+  const access = node.parent;
+  return (
+    isExecuteAccess(access) &&
+    access.expression === node &&
+    ts.isCallExpression(access.parent) &&
+    access.parent.expression === access
+  );
 }
 
 /** The callers are exactly the methods a pin names, in the pinned file. */

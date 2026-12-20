@@ -456,6 +456,21 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
+    row: 'A contract adapter passes, returns or stores an injected handler instead of calling `execute` on it',
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
+    row: 'A `contracts/` token is provided by a class under `entry-points/contracts/` (any depth) or by a pinned collaborator',
+    expected: 'PASS',
+    gate: 'api',
+  },
+  {
+    row: 'A `contracts/` token has no provider, or only a factory, value or class outside `entry-points/contracts/`, and is not pinned',
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
     row: 'A handler has one public method, `execute`',
     expected: 'PASS',
     gate: 'api',
