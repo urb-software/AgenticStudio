@@ -7,7 +7,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { LoginRateLimiter } from './login-rate-limiter.js';
 import { MutationOriginGuard } from './mutation-origin.guard.js';
-import { OperatorSessionCheck } from './operator-session-check.js';
+import { CallerCheck } from './caller-check.js';
 import { RedisModule } from './redis.module.js';
 import { SessionCookie } from './session-cookie.js';
 import { SessionStore } from './session-store.js';
@@ -25,13 +25,13 @@ import { SessionGuard } from './session.guard.js';
     LoginRateLimiter,
     SessionCookie,
     AuthService,
-    OperatorSessionCheck,
+    CallerCheck,
     { provide: APP_GUARD, useClass: MutationOriginGuard },
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_INTERCEPTOR, useClass: ApiTokenCallerAuditInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ApiTokenRequestLogInterceptor },
   ],
   // Read-only, so a long-lived response can notice logout or expiry; never the session store.
-  exports: [OperatorSessionCheck],
+  exports: [CallerCheck],
 })
 export class AuthModule {}

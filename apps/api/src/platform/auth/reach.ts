@@ -30,8 +30,4 @@ export class Reach {
   limitToProjects(): readonly string[] | null {
     return this.ids === 'all' ? null : [...this.ids];
   }
-
-  filter(projectIds: readonly string[]): string[] {
-    return projectIds.filter((id) => this.allows(id));
-  }
 }

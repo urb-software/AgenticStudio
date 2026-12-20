@@ -31,7 +31,7 @@ afterEach(async () => {
 /** Runs the interceptor in front of a real response and answers `outcome` like Nest would. */
 async function call(
   apiTokenCaller: ApiTokenCaller | undefined,
-  outcome: 'ok' | 'denied' | 'stream',
+  outcome: 'ok' | 'denied' | 'stream' | 'implicit',
 ) {
   const lines: string[] = [];
   for (const level of ['error', 'warn', 'log', 'debug', 'verbose'] as const) {
@@ -40,7 +40,7 @@ async function call(
     });
   }
   const interceptor = new ApiTokenRequestLogInterceptor();
-  let afterOpen: () => number = () => lines.length;
+  let linesWhenOpen = -1;
   server = createServer((request, response) => {
     const req = request as HttpRequest;
     req.apiTokenCaller = apiTokenCaller;
@@ -55,9 +55,11 @@ async function call(
         if (outcome === 'stream') {
           response.writeHead(200, { 'Content-Type': 'text/event-stream' });
           response.write(': connected\n\n');
-          afterOpen = () => lines.length;
           // The stream stays open: the line must exist before it ends.
-          setTimeout(() => response.end(), 50);
+          setTimeout(() => response.end(), 200);
+        } else if (outcome === 'implicit') {
+          response.statusCode = 200;
+          response.end('{}');
         } else {
           response.writeHead(200);
           response.end('{}');
@@ -72,8 +74,13 @@ async function call(
   await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
   const response = await fetch(`http://127.0.0.1:${port}/api/runs/xyz?secret=1`);
-  await response.text();
-  return { lines, afterOpen: () => afterOpen() };
+  if (outcome === 'stream') {
+    // The first chunk has arrived, so the stream is open and not yet closed.
+    await response.body!.getReader().read();
+    linesWhenOpen = lines.length;
+  }
+  await response.text().catch(() => '');
+  return { lines, linesWhenOpen };
 }
 
 describe('ApiTokenRequestLogInterceptor', () => {
@@ -87,7 +94,15 @@ describe('ApiTokenRequestLogInterceptor', () => {
   });
 
   it('logs a stream once, when it opens', async () => {
-    const { lines } = await call(caller, 'stream');
+    const { lines, linesWhenOpen } = await call(caller, 'stream');
+
+    expect(linesWhenOpen).toBe(1);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('status=200');
+  });
+
+  it('logs a response written without an explicit writeHead', async () => {
+    const { lines } = await call(caller, 'implicit');
 
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('status=200');

@@ -45,4 +45,19 @@ describe('LogStreamSlots', () => {
     held[0]!();
     expect(limit.acquire('another', 5)).not.toBeNull();
   });
+
+  it('counts the slots of two API tokens apart, by token id, and frees them on release', () => {
+    const limit = slots(2, 20);
+    const first = Array.from({ length: 5 }, () => limit.acquire('api-token:id-1', 5)!);
+    expect(limit.acquire('api-token:id-1', 5)).toBeNull();
+    const second = Array.from({ length: 5 }, () => limit.acquire('api-token:id-2', 5)!);
+    expect(limit.acquire('api-token:id-2', 5)).toBeNull();
+
+    first.forEach((release) => release());
+    first.forEach((release) => release());
+    expect(limit.acquire('api-token:id-1', 5)).not.toBeNull();
+    expect(limit.acquire('api-token:id-2', 5)).toBeNull();
+    second.forEach((release) => release());
+    expect(limit.acquire('api-token:id-2', 5)).not.toBeNull();
+  });
 });

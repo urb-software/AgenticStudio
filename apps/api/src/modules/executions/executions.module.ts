@@ -141,7 +141,7 @@ import {
 } from './application/ports/environment-file-snapshots.js';
 import { GitHubMergeHost } from './infrastructure/adapters/github-merge-host.js';
 import { InProcessRunLogSignal } from './infrastructure/adapters/in-process-run-log-signal.js';
-import { PlatformOperatorSessions } from './infrastructure/adapters/platform-operator-sessions.js';
+import { PlatformStreamCallers } from './infrastructure/adapters/platform-stream-callers.js';
 import { PrismaRunDiffRepository } from './infrastructure/repositories/prisma-run-diff-repository.js';
 import { PrismaRunLog } from './infrastructure/repositories/prisma-run-log.js';
 import { PrismaRunTransactions } from './infrastructure/adapters/prisma-run-transactions.js';
@@ -157,7 +157,7 @@ import {
   MERGE_REVIEW_LIMITS,
   type MergeReviewLimitsSetting,
 } from './application/ports/merge-review-limits.js';
-import { OPERATOR_SESSIONS } from './application/ports/operator-sessions.js';
+import { STREAM_CALLERS } from './application/ports/stream-callers.js';
 import { MERGE_HOST, type MergeHost } from './application/ports/merge-host.js';
 import { MERGE_SETTINGS, type MergeSettings } from './application/ports/merge-settings.js';
 import { RUN_LOG_SETTINGS, type RunLogSettings } from './application/ports/run-log-settings.js';
@@ -271,7 +271,7 @@ export class ExecutionsModule {
         { provide: PREPARED_FOLLOW_UP_REPOSITORY, useClass: PrismaPreparedFollowUpRepository },
         { provide: REVIEW_COMMENT_REPOSITORY, useClass: PrismaReviewCommentRepository },
         { provide: RUN_LOG_SIGNAL, useClass: InProcessRunLogSignal },
-        { provide: OPERATOR_SESSIONS, useClass: PlatformOperatorSessions },
+        { provide: STREAM_CALLERS, useClass: PlatformStreamCallers },
         options.secretValues
           ? { provide: RUN_SECRET_VALUES, useValue: options.secretValues }
           : {
