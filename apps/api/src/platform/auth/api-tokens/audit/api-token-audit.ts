@@ -21,7 +21,10 @@ export interface AuditOrigin {
   route: string;
 }
 
-/** Why a request with an API token was refused. */
+/**
+ * Why a request with an API token was refused. `not_found_or_outside_reach` is only read: older
+ * rows hold it, new ones say `outside_reach`.
+ */
 export const DENIAL_REASONS = [
   'unknown_token',
   'tokens_disabled',
@@ -30,6 +33,7 @@ export const DENIAL_REASONS = [
   'missing_scope',
   'route_not_open',
   'rate_limited',
+  'outside_reach',
   'not_found_or_outside_reach',
   'too_many_streams',
 ] as const;

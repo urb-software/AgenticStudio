@@ -1,8 +1,8 @@
 import { createHash, createSecretKey, randomBytes } from 'node:crypto';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiTokenDenials } from '../platform/auth/api-tokens/audit/api-token-denials.js';
 import { ApiTokenAuditCleanup } from '../platform/auth/api-tokens/audit/api-token-audit-cleanup.js';
 import {
@@ -49,13 +49,13 @@ const LOOPBACK = /^(::ffff:)?127\.0\.0\.1$|^::1$/;
 function expectDenied(
   row: AuditRow,
   answer: { body: { correlationId?: string } },
-  expected: { tokenId: string | null; reason: string; route: string },
+  expected: { tokenId: string | null; reason: string; route: string; projectId?: string },
 ) {
   expect(row).toMatchObject({
     actor: 'operator',
     action: 'request.denied',
     result: 'denied',
-    project_id: null,
+    project_id: expected.projectId ?? null,
     token_id: expected.tokenId,
     reason: expected.reason,
     route: expected.route,
@@ -63,6 +63,12 @@ function expectDenied(
   });
   expect(row.ip).toMatch(LOOPBACK);
   expect(row.occurred_at.getTime()).toBeGreaterThan(Date.now() - 60_000);
+}
+
+/** Every header of an answer except the ones that differ for each request. */
+function sameAnswerHeaders(headers: Record<string, unknown>) {
+  const perRequest = new Set(['date', 'etag', 'x-request-id', 'x-correlation-id', 'set-cookie']);
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !perRequest.has(name)));
 }
 
 describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
@@ -77,6 +83,19 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
   const bearer = (value: string) => ({ Authorization: `Bearer ${value}` });
   const rows = () =>
     db().$queryRaw<AuditRow[]>`SELECT * FROM api_token_audit ORDER BY occurred_at, id`;
+  /** The audit write runs after the answer is sent, so wait for the rows to show up. */
+  const rowsAfterWrite = async (count: number) => {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const found = await rows();
+      if (found.length >= count) return found;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return rows();
+  };
+  const noRowsAfterWrite = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return rows();
+  };
   const makeProject = async (name: string) => {
     const response = await asOperator(http().post('/api/projects')).send({ name });
     expect(response.status).toBe(201);
@@ -266,24 +285,96 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
       });
     });
 
-    it("records a Project outside the token's reach as not_found_or_outside_reach, with the 404 unchanged", async () => {
+    it("records a Project outside the token's reach as outside_reach with its id, and a listed Project that no longer exists not at all, with identical answers", async () => {
+      const alpha = await makeProject('Alpha');
+      const beta = await makeProject('Beta');
+      const missing = await makeProject('Gone');
+      const { value, id } = await makeToken([alpha, missing]);
+      await db().$executeRaw`DELETE FROM projects WHERE id = ${missing}::uuid`;
+      await db().$executeRaw`TRUNCATE TABLE api_token_audit`;
+
+      const inside = await http().get(`/api/projects/${alpha}`).set(bearer(value));
+      const outside = await http().get(`/api/projects/${beta}`).set(bearer(value));
+      const outsideRows = await rowsAfterWrite(1);
+      await db().$executeRaw`TRUNCATE TABLE api_token_audit`;
+      const absent = await http().get(`/api/projects/${missing}`).set(bearer(value));
+      const absentRows = await noRowsAfterWrite();
+
+      expect(inside.status).toBe(200);
+      expect(outside.status).toBe(404);
+      expect(absent.status).toBe(outside.status);
+      const withoutCorrelation = (body: Record<string, unknown>) => ({
+        ...body,
+        correlationId: null,
+      });
+      expect(withoutCorrelation(absent.body)).toEqual(withoutCorrelation(outside.body));
+      expect(sameAnswerHeaders(absent.headers)).toEqual(sameAnswerHeaders(outside.headers));
+      expect(outsideRows).toHaveLength(1);
+      expectDenied(outsideRows[0]!, outside, {
+        tokenId: id,
+        reason: 'outside_reach',
+        route: 'GET /api/projects/:id',
+        projectId: beta,
+      });
+      expect(absentRows).toEqual([]);
+    });
+
+    it('lists the Runs of a Project outside the token reach as outside_reach with the Project id', async () => {
       const alpha = await makeProject('Alpha');
       const beta = await makeProject('Beta');
       const { value, id } = await makeToken([alpha]);
       await db().$executeRaw`TRUNCATE TABLE api_token_audit`;
 
-      const inside = await http().get(`/api/projects/${alpha}`).set(bearer(value));
-      const outside = await http().get(`/api/projects/${beta}`).set(bearer(value));
+      const outside = await http().get(`/api/projects/${beta}/runs`).set(bearer(value));
 
-      expect(inside.status).toBe(200);
       expect(outside.status).toBe(404);
-      const found = await rows();
+      const found = await rowsAfterWrite(1);
       expect(found).toHaveLength(1);
       expectDenied(found[0]!, outside, {
         tokenId: id,
-        reason: 'not_found_or_outside_reach',
-        route: 'GET /api/projects/:id',
+        reason: 'outside_reach',
+        route: 'GET /api/projects/:id/runs',
+        projectId: beta,
       });
+    });
+
+    it('records nothing for a session caller that asks for a missing Project', async () => {
+      const answer = await asOperator(
+        http().get('/api/projects/9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d'),
+      );
+
+      expect(answer.status).toBe(404);
+      expect(await noRowsAfterWrite()).toEqual([]);
+    });
+
+    it('records an id that is not a UUID as outside_reach with no Project id, and logs no error', async () => {
+      const alpha = await makeProject('Alpha');
+      const gone = await makeProject('Gone');
+      const { value, id } = await makeToken([alpha, gone]);
+      await db().$executeRaw`DELETE FROM projects WHERE id = ${gone}::uuid`;
+      await db().$executeRaw`TRUNCATE TABLE api_token_audit`;
+      const missing = await http().get(`/api/projects/${gone}`).set(bearer(value));
+      const logged = vi.spyOn(Logger.prototype, 'error');
+      try {
+        const odd = await http().get('/api/projects/not-a-uuid').set(bearer(value));
+
+        expect(odd.status).toBe(404);
+        expect(sameAnswerHeaders(odd.headers)).toEqual(sameAnswerHeaders(missing.headers));
+        expect({ ...odd.body, correlationId: null }).toEqual({
+          ...missing.body,
+          correlationId: null,
+        });
+        const found = await rowsAfterWrite(1);
+        expect(found).toHaveLength(1);
+        expectDenied(found[0]!, odd, {
+          tokenId: id,
+          reason: 'outside_reach',
+          route: 'GET /api/projects/:id',
+        });
+        expect(logged).not.toHaveBeenCalled();
+      } finally {
+        logged.mockRestore();
+      }
     });
 
     it('does not record a 404 for a token that reaches every Project', async () => {
@@ -295,7 +386,7 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
         .set(bearer(value));
 
       expect(missing.status).toBe(404);
-      expect(await rows()).toEqual([]);
+      expect(await noRowsAfterWrite()).toEqual([]);
     });
 
     it('records a rate-limited token as rate_limited, with the 429 and Retry-After unchanged', async () => {

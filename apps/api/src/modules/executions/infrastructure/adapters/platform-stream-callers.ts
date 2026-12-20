@@ -4,21 +4,21 @@ import type { StreamCallers } from '../../application/ports/stream-callers.js';
 
 @Injectable()
 export class PlatformStreamCallers implements StreamCallers {
-  constructor(private readonly sessions: CallerCheck) {}
+  constructor(private readonly callers: CallerCheck) {}
 
   idOf(request: unknown): string | undefined {
-    return this.sessions.idOf(request);
+    return this.callers.idOf(request);
   }
 
   isActive(sessionId: string): Promise<boolean> {
-    return this.sessions.isActive(sessionId);
+    return this.callers.isActive(sessionId);
   }
 
   apiTokenIdOf(request: unknown): string | undefined {
-    return this.sessions.apiTokenIdOf(request);
+    return this.callers.apiTokenIdOf(request);
   }
 
   isApiTokenActive(request: unknown): Promise<boolean> {
-    return this.sessions.isApiTokenActive(request);
+    return this.callers.isApiTokenActive(request);
   }
 }

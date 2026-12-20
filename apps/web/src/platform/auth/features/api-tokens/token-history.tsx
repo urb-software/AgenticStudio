@@ -27,6 +27,7 @@ const REASON_LABEL: Record<NonNullable<ApiTokenHistoryItemOutput['reason']>, str
   missing_scope: 'Scope missing',
   route_not_open: 'Endpoint not open to tokens',
   rate_limited: 'Rate limit reached',
+  outside_reach: "Outside the token's reach",
   not_found_or_outside_reach: "Not found, or outside the token's reach",
   too_many_streams: 'Too many live streams',
 };

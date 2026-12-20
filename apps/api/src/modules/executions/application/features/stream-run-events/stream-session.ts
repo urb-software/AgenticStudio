@@ -21,7 +21,7 @@ export interface StreamCaller {
 @Injectable()
 export class StreamSession {
   constructor(
-    @Inject(STREAM_CALLERS) private readonly sessions: StreamCallers,
+    @Inject(STREAM_CALLERS) private readonly callers: StreamCallers,
     @Inject(RUN_LOG_SETTINGS) private readonly settings: RunLogSettings,
   ) {}
 
@@ -31,20 +31,20 @@ export class StreamSession {
 
   /** The caller the global guard admitted; one with neither a token nor a session is never active. */
   callerOf(request: unknown): StreamCaller {
-    const tokenKey = this.sessions.apiTokenIdOf(request);
-    if (tokenKey !== undefined) {
+    const tokenId = this.callers.apiTokenIdOf(request);
+    if (tokenId !== undefined) {
       return {
-        key: `api-token:${tokenKey}`,
+        key: `api-token:${tokenId}`,
         limit: STREAMS_PER_API_TOKEN,
-        isActive: () => this.sessions.isApiTokenActive(request),
+        isActive: () => this.callers.isApiTokenActive(request),
       };
     }
-    const sessionId = this.sessions.idOf(request);
+    const sessionId = this.callers.idOf(request);
     return {
       key: `session:${sessionId ?? ''}`,
       limit: this.settings.streamsPerSession,
       isActive: () =>
-        sessionId === undefined ? Promise.resolve(false) : this.sessions.isActive(sessionId),
+        sessionId === undefined ? Promise.resolve(false) : this.callers.isActive(sessionId),
     };
   }
 }
