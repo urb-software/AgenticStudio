@@ -117,10 +117,12 @@ function provisionsOf(baseDir: string, path: string): Provision[] {
   const source = parse(baseDir, path);
   const imported = new Map<string, { file: string; name: string }>();
   for (const statement of source.statements.filter(ts.isImportDeclaration)) {
-    const bindings = statement.importClause?.namedBindings;
+    const clause = statement.importClause;
+    const bindings = clause?.namedBindings;
     const from = ts.isStringLiteral(statement.moduleSpecifier)
       ? target(path, statement.moduleSpecifier.text)
       : undefined;
+    if (from && clause?.name) imported.set(clause.name.text, { file: from, name: 'default' });
     if (!from || !bindings || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       imported.set(element.name.text, {
@@ -159,7 +161,7 @@ function provisionsOf(baseDir: string, path: string): Provision[] {
 }
 
 /** The file declares the class and exports that binding: a decoy or an alias does not count. */
-function declaresClass(baseDir: string, path: string, name: string): boolean {
+export function declaresClass(baseDir: string, path: string, name: string): boolean {
   try {
     const source = parse(baseDir, path);
     const later = source.statements.some(

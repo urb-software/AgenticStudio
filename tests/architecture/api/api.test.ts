@@ -1643,6 +1643,31 @@ describeGate('api', apiGate, 'apps/api', [
     qualityRow: ROW_CONTRACT_TOKEN_FAIL,
   },
   {
+    fixture: 'contract-adapter-extends-reexported-base',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-assign-destructured-this',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-pass-this-as-argument',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-put-this-in-array',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-copy-this-into-variable',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
     fixture: 'reference-module',
     expected: [],
     qualityRow: 'The reference module fixture (the complete approved layout)',

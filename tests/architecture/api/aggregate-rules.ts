@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { listDirectories, listFiles, type Violation } from '../harness';
+import { declaresClass } from './contract-token-rules';
 import {
   exportedClasses,
   exportedLater,
@@ -246,7 +247,7 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
     const source = parse(baseDir, path);
     for (const declaration of source.statements.filter(ts.isClassDeclaration)) {
       const fieldTypes = fieldClassNames(declaration);
-      if (!extendsOnlyAdapters(path, source, declaration)) {
+      if (!extendsOnlyAdapters(baseDir, path, source, declaration)) {
         misuses.push({
           rule: 'api-contract-methods-own-handlers',
           from: path,
@@ -294,6 +295,9 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
                 );
               }
             }
+          }
+          if (node.kind === ts.SyntaxKind.ThisKeyword && !isAllowedThis(node)) {
+            report('uses this as a value; read a field as this.h, or destructure it as { h }');
           }
           if (
             ts.isElementAccessExpression(node) &&
@@ -359,6 +363,7 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
 
 /** The class has no `extends`, or extends a class of this file or of another adapter file. */
 function extendsOnlyAdapters(
+  baseDir: string,
   path: string,
   source: ts.SourceFile,
   declaration: ts.ClassDeclaration,
@@ -373,18 +378,33 @@ function extendsOnlyAdapters(
   );
   if (local) return true;
   return source.statements.filter(ts.isImportDeclaration).some((statement) => {
-    const clause = statement.importClause;
-    const names = [
-      clause?.name?.text,
-      ...(clause?.namedBindings && ts.isNamedImports(clause.namedBindings)
-        ? clause.namedBindings.elements.map((element) => element.name.text)
-        : []),
-    ];
+    const bindings = statement.importClause?.namedBindings;
+    const element =
+      bindings && ts.isNamedImports(bindings)
+        ? bindings.elements.find((candidate) => candidate.name.text === base.text)
+        : undefined;
     const from = ts.isStringLiteral(statement.moduleSpecifier)
       ? target(path, statement.moduleSpecifier.text)
       : undefined;
-    return names.includes(base.text) && from !== undefined && CONTRACT_ADAPTER_FILE.test(from);
+    return (
+      element !== undefined &&
+      from !== undefined &&
+      CONTRACT_ADAPTER_FILE.test(from) &&
+      declaresClass(baseDir, from, (element.propertyName ?? element.name).text)
+    );
   });
+}
+
+/** `this.x`, `this['x']`, or the initializer of `const { … } = this`: the only uses of `this`. */
+function isAllowedThis(node: ts.Node): boolean {
+  const parent = node.parent;
+  return (
+    ((ts.isPropertyAccessExpression(parent) || ts.isElementAccessExpression(parent)) &&
+      parent.expression === node) ||
+    (ts.isVariableDeclaration(parent) &&
+      parent.initializer === node &&
+      ts.isObjectBindingPattern(parent.name))
+  );
 }
 
 /** `x.execute` or `x['execute']`, the access a handler call is made through. */
