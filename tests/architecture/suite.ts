@@ -446,6 +446,16 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
+    row: "A handler result carries a type from another module's `contracts/` as it is: a property type, a list element, a union member or the whole result",
+    expected: 'PASS',
+    gate: 'api',
+  },
+  {
+    row: "A handler result type extends, intersects or wraps in `Omit`, `Pick`, `Partial` or `Required` a type from another module's `contracts/`",
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
     row: 'Each contract method of a module calls its own handler',
     expected: 'PASS',
     gate: 'api',
