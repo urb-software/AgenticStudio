@@ -1,11 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
-// The API token lifecycle from the Tokens screen: create a token for one of two Projects, use it
-// against the API, revoke it. The value lives only in a variable of this test: it is never
-// logged, never in a title, a step name or an assertion message (assertions compare booleans and
-// status codes). Its Playwright project keeps no trace, screenshot or video, which would hold
-// the dialog and the request headers (playwright.config.ts).
+// Create a token for one of two Projects, use it against the API, revoke it. The value stays in
+// a variable: never logged or put in a title, step name or message. Its project records nothing
+// (playwright.config.ts), and a failed request is rethrown without Playwright's call log.
 test('an API token created on the Tokens screen reads its Project, then is revoked', async ({
   page,
   request,
@@ -55,15 +53,24 @@ test('an API token created on the Tokens screen reads its Project, then is revok
   await expect(shown).toHaveCount(0);
 
   // `request` is a context of its own: no session cookie, only the bearer token authenticates.
-  const withToken = (id: string) =>
-    request.get(`/api/projects/${id}`, { headers: { Authorization: `Bearer ${value}` } });
-  expect((await withToken(inReachId)).status()).toBe(200);
-  expect((await withToken(outsideId)).status()).toBe(404);
+  const statusWithToken = async (id: string, step: string) => {
+    try {
+      const response = await request.get(`/api/projects/${id}`, {
+        headers: { Authorization: `Bearer ${value}` },
+      });
+      return response.status();
+    } catch {
+      // The original message carries the request headers, so only the step is named.
+      throw new Error(`token read of ${step} failed`);
+    }
+  };
+  expect(await statusWithToken(inReachId, 'the in-reach Project')).toBe(200);
+  expect(await statusWithToken(outsideId, 'the outside Project')).toBe(404);
 
   await page.getByRole('button', { name: `Revoke ${tokenName}` }).click();
   const revoke = page.getByRole('alertdialog', { name: 'Revoke this token?' });
   await revoke.getByRole('button', { name: 'Revoke token' }).click();
   await expect(revoke).toHaveCount(0);
   await expect(page.getByRole('row', { name: new RegExp(tokenName) })).toContainText('Revoked');
-  expect((await withToken(inReachId)).status()).toBe(401);
+  expect(await statusWithToken(inReachId, 'the revoked token')).toBe(401);
 });

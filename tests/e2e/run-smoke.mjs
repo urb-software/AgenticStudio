@@ -331,7 +331,7 @@ function assertTestRan(report, title, onlyProjects) {
   const expected = projects.map((name) => `${name}:passed`).sort();
   if (JSON.stringify(checked.sort()) !== JSON.stringify(expected)) {
     throw new Error(
-      `the smoke test "${title}" must pass in ${projects.join(' and ')} on Linux; ` +
+      `the smoke test "${title}" must pass in ${projects.join(' and ')}; ` +
         `got ${outcomes.length > 0 ? outcomes.join(', ') : 'no run'}`,
     );
   }
