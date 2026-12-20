@@ -78,8 +78,15 @@ const LINUX_TESTS = [
   'operator starts runs and follows them to their result',
   'a Run started from an Issue: the chooser, the Task and the link on the Run page, in both themes',
 ];
+/** Titles of desktop-only smoke tests that run on every platform (checked by the guard). */
+const DESKTOP_TESTS = [
+  'an API token created on the Tokens screen reads its Project, then is revoked',
+];
 /** Smoke tests that run at desktop width only; they are skipped in the other projects. */
-const DESKTOP_ONLY_TESTS = ['operator starts runs and follows them to their result'];
+const DESKTOP_ONLY_TESTS = [
+  'operator starts runs and follows them to their result',
+  ...DESKTOP_TESTS,
+];
 /** Fixture Repositories per Playwright project: the repository test's, the Run test's and the Issues test's. */
 const FIXTURE_PREFIXES = ['', 'run-', 'issues-'];
 
@@ -303,6 +310,12 @@ async function assertLinuxTestsRan(reportPath) {
   for (const title of LINUX_TESTS) assertTestRan(report, title);
 }
 
+/** The tests that run on every platform must have passed too, not been skipped. */
+async function assertDesktopTestsRan(reportPath) {
+  const report = JSON.parse(await readFile(reportPath, 'utf8'));
+  for (const title of DESKTOP_TESTS) assertTestRan(report, title);
+}
+
 function assertTestRan(report, title) {
   const outcomes = [];
   const visit = (suite) => {
@@ -421,6 +434,8 @@ async function main() {
     // (accepted only under NODE_ENV=test).
     STUDIO_MERGE_TOKEN: mergeToken,
     STUDIO_MERGE_GITHUB_API_URL: `http://127.0.0.1:${GITHUB_STUB_PORT}`,
+    // On for this run only (the default is off): the API token test needs tokens to be accepted.
+    STUDIO_API_TOKENS_ENABLED: 'true',
   };
 
   startServer('api', process.execPath, ['apps/api/dist/main.js'], serverEnv);
@@ -526,6 +541,7 @@ async function main() {
       PLAYWRIGHT_JSON_OUTPUT_NAME: reportPath,
     },
   );
+  await assertDesktopTestsRan(reportPath);
   if (LINUX) await assertLinuxTestsRan(reportPath);
   if (LINUX) {
     await runAgentPhase({
