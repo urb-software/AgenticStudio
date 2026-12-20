@@ -65,9 +65,9 @@ export function contractTokenViolations(baseDir: string): Violation[] {
           from: index,
           to: `${token} is provided ${
             provision.useClass
-              ? `by ${provision.file}`
-              : `by no class declared in ${provision.file}`
-          }, not by an adapter in entry-points/contracts/`,
+              ? `by ${provision.file}, not under entry-points/contracts/`
+              : `by ${provision.file}, which is not a named, exported class declared in its own file under entry-points/contracts/`
+          }`,
         }));
     });
   });
@@ -158,11 +158,28 @@ function provisionsOf(baseDir: string, path: string): Provision[] {
   return found;
 }
 
-/** The file itself declares the class: a re-export of a class declared elsewhere does not count. */
+/** The file declares the class and exports that binding: a decoy or an alias does not count. */
 function declaresClass(baseDir: string, path: string, name: string): boolean {
   try {
-    return parse(baseDir, path).statements.some(
-      (statement) => ts.isClassDeclaration(statement) && statement.name?.text === name,
+    const source = parse(baseDir, path);
+    const later = source.statements.some(
+      (statement) =>
+        ts.isExportDeclaration(statement) &&
+        !statement.moduleSpecifier &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.some(
+          (element) =>
+            element.name.text === name && (element.propertyName ?? element.name).text === name,
+        ),
+    );
+    return source.statements.some(
+      (statement) =>
+        ts.isClassDeclaration(statement) &&
+        statement.name?.text === name &&
+        (later ||
+          (hasExportModifier(statement) &&
+            !statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword))),
     );
   } catch {
     return false;

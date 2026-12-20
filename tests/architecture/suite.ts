@@ -461,12 +461,17 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
+    row: 'A contract adapter destructures `this` other than as `{ h }` or `{ h: a }`, indexes it with a non-literal key, or extends a class declared outside `entry-points/contracts/`',
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
     row: 'A `contracts/` token is provided by a class under `entry-points/contracts/` (any depth) or by a pinned collaborator',
     expected: 'PASS',
     gate: 'api',
   },
   {
-    row: 'A `contracts/` token has no provider, or only a factory, value or class outside `entry-points/contracts/`, and is not pinned',
+    row: 'A `contracts/` token has no provider, or only a factory, value, class outside `entry-points/contracts/` or adapter that is not a named, exported class of its own file, and is not pinned',
     expected: 'FAIL',
     gate: 'api',
   },

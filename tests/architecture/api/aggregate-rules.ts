@@ -246,6 +246,13 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
     const source = parse(baseDir, path);
     for (const declaration of source.statements.filter(ts.isClassDeclaration)) {
       const fieldTypes = fieldClassNames(declaration);
+      if (!extendsOnlyAdapters(path, source, declaration)) {
+        misuses.push({
+          rule: 'api-contract-methods-own-handlers',
+          from: path,
+          to: `${declaration.name?.text ?? 'class'} extends a class declared outside entry-points/contracts/`,
+        });
+      }
       const units = new Map<string, { direct: Set<string>; helpers: Set<string>; open: boolean }>();
       for (const member of declaration.members) {
         const body = memberBody(member);
@@ -253,11 +260,14 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
         const direct = new Set<string>();
         const helpers = new Set<string>();
         const aliases = new Map<string, string>();
+        const report = (what: string): void => {
+          const to = `${declaration.name?.text ?? 'class'}.${member.name!.getText()} ${what}`;
+          misuses.push({ rule: 'api-contract-methods-own-handlers', from: path, to });
+        };
         const visit = (node: ts.Node): void => {
           const used = handlerUse(node, fieldTypes, aliases);
           if (used !== undefined && !isExecuteCallee(node)) {
-            const to = `${declaration.name?.text ?? 'class'}.${member.name!.getText()} uses ${used} other than by calling execute on it; call execute directly`;
-            misuses.push({ rule: 'api-contract-methods-own-handlers', from: path, to });
+            report(`uses ${used} other than by calling execute on it; call execute directly`);
           }
           if (ts.isVariableDeclaration(node) && node.initializer) {
             const init = node.initializer;
@@ -269,11 +279,28 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
               init.kind === ts.SyntaxKind.ThisKeyword
             ) {
               for (const element of node.name.elements) {
-                if (!ts.isIdentifier(element.name)) continue;
-                const field = element.propertyName?.getText() ?? element.name.text;
-                aliases.set(element.name.text, field);
+                const plain =
+                  !element.dotDotDotToken &&
+                  !element.initializer &&
+                  ts.isIdentifier(element.name) &&
+                  (!element.propertyName || ts.isIdentifier(element.propertyName));
+                if (!plain || !ts.isIdentifier(element.name)) {
+                  report('destructures this other than as { h } or { h: a }');
+                  continue;
+                }
+                aliases.set(
+                  element.name.text,
+                  element.propertyName?.getText() ?? element.name.text,
+                );
               }
             }
+          }
+          if (
+            ts.isElementAccessExpression(node) &&
+            node.expression.kind === ts.SyntaxKind.ThisKeyword &&
+            !ts.isStringLiteralLike(node.argumentExpression)
+          ) {
+            report('indexes this with a key that is not a string literal');
           }
           if (ts.isCallExpression(node)) {
             const callee = node.expression;
@@ -328,6 +355,36 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
       misuses.findIndex((other) => other.from === entry.from && other.to === entry.to) === index,
   );
   return [...shared, ...unique];
+}
+
+/** The class has no `extends`, or extends a class of this file or of another adapter file. */
+function extendsOnlyAdapters(
+  path: string,
+  source: ts.SourceFile,
+  declaration: ts.ClassDeclaration,
+): boolean {
+  const base = declaration.heritageClauses?.find(
+    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+  )?.types[0]?.expression;
+  if (!base) return true;
+  if (!ts.isIdentifier(base)) return false;
+  const local = source.statements.some(
+    (statement) => ts.isClassDeclaration(statement) && statement.name?.text === base.text,
+  );
+  if (local) return true;
+  return source.statements.filter(ts.isImportDeclaration).some((statement) => {
+    const clause = statement.importClause;
+    const names = [
+      clause?.name?.text,
+      ...(clause?.namedBindings && ts.isNamedImports(clause.namedBindings)
+        ? clause.namedBindings.elements.map((element) => element.name.text)
+        : []),
+    ];
+    const from = ts.isStringLiteral(statement.moduleSpecifier)
+      ? target(path, statement.moduleSpecifier.text)
+      : undefined;
+    return names.includes(base.text) && from !== undefined && CONTRACT_ADAPTER_FILE.test(from);
+  });
 }
 
 /** `x.execute` or `x['execute']`, the access a handler call is made through. */
