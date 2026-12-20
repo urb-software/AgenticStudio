@@ -36,6 +36,8 @@ const ROW_SINGLE_EXECUTE_FAIL =
   'A handler has a second public method, or its one public method is not named `execute`' as const;
 const ROW_RESULT_CONTRACT_FAIL =
   "A handler result type is, aliases, extends or refers to a type (or a value, by `typeof`) from its own module's `contracts/`" as const;
+const ROW_RESULT_FOREIGN_AS_IS_PASS =
+  "A handler result carries a type from another module's `contracts/` as it is: a property type, a list element, a union member or the whole result" as const;
 const ROW_RESULT_FOREIGN_RESHAPE_FAIL =
   "A handler result type extends, intersects or wraps in `Omit`, `Pick`, `Partial` or `Required` a type from another module's `contracts/`" as const;
 const ROW_CONTRACT_HANDLER_FAIL =
@@ -1454,8 +1456,7 @@ describeGate('api', apiGate, 'apps/api', [
   {
     fixture: 'handler-result-uses-foreign-contract',
     expected: [],
-    qualityRow:
-      "A handler result carries a type from another module's `contracts/` as it is: a property type, a list element, a union member or the whole result",
+    qualityRow: ROW_RESULT_FOREIGN_AS_IS_PASS,
   },
   {
     fixture: 'handler-result-extends-foreign-contract',
@@ -1469,6 +1470,26 @@ describeGate('api', apiGate, 'apps/api', [
   },
   {
     fixture: 'handler-result-intersects-foreign-contract',
+    expected: ['api-handler-result-own-types'],
+    qualityRow: ROW_RESULT_FOREIGN_RESHAPE_FAIL,
+  },
+  {
+    fixture: 'handler-result-is-foreign-contract',
+    expected: [],
+    qualityRow: ROW_RESULT_FOREIGN_AS_IS_PASS,
+  },
+  {
+    fixture: 'handler-result-reshapes-aliased-foreign-extends',
+    expected: ['api-handler-result-own-types'],
+    qualityRow: ROW_RESULT_FOREIGN_RESHAPE_FAIL,
+  },
+  {
+    fixture: 'handler-result-reshapes-aliased-foreign-omit',
+    expected: ['api-handler-result-own-types'],
+    qualityRow: ROW_RESULT_FOREIGN_RESHAPE_FAIL,
+  },
+  {
+    fixture: 'handler-result-reshapes-aliased-foreign-intersect',
     expected: ['api-handler-result-own-types'],
     qualityRow: ROW_RESULT_FOREIGN_RESHAPE_FAIL,
   },
