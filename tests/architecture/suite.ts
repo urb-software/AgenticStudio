@@ -466,6 +466,11 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
+    row: "A contract adapter's constructor has a body or a parameter that is not a parameter property, or a field has an initializer that is not an arrow function",
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
     row: 'A `contracts/` token is provided by a class under `entry-points/contracts/` (any depth) or by a pinned collaborator',
     expected: 'PASS',
     gate: 'api',

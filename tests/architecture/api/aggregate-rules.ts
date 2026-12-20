@@ -254,6 +254,7 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
           to: `${declaration.name?.text ?? 'class'} extends a class declared outside entry-points/contracts/`,
         });
       }
+      misuses.push(...adapterShapeViolations(path, source, declaration));
       const units = new Map<string, { direct: Set<string>; helpers: Set<string>; open: boolean }>();
       for (const member of declaration.members) {
         const body = memberBody(member);
@@ -295,9 +296,6 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
                 );
               }
             }
-          }
-          if (node.kind === ts.SyntaxKind.ThisKeyword && !isAllowedThis(node)) {
-            report('uses this as a value; read a field as this.h, or destructure it as { h }');
           }
           if (
             ts.isElementAccessExpression(node) &&
@@ -391,6 +389,66 @@ function extendsOnlyAdapters(
       from !== undefined &&
       CONTRACT_ADAPTER_FILE.test(from) &&
       declaresClass(baseDir, from, (element.propertyName ?? element.name).text)
+    );
+  });
+}
+
+/**
+ * An adapter stays trivial: `this` only as a field read, a constructor of parameter properties
+ * with an empty body, and no field initializer but an arrow function or `new Logger(…)`.
+ */
+function adapterShapeViolations(
+  path: string,
+  source: ts.SourceFile,
+  declaration: ts.ClassDeclaration,
+): Violation[] {
+  const name = declaration.name?.text ?? 'class';
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (node.kind === ts.SyntaxKind.ThisKeyword && !isAllowedThis(node)) {
+      found.push(
+        `${name} uses this as a value; read a field as this.h, or destructure it as { h }`,
+      );
+    }
+    node.forEachChild(visit);
+  };
+  declaration.members.forEach(visit);
+  for (const member of declaration.members) {
+    if (ts.isConstructorDeclaration(member)) {
+      const plain = member.parameters.every((parameter) =>
+        ts.isParameterPropertyDeclaration(parameter, member),
+      );
+      if (!plain || (member.body && member.body.statements.length > 0)) {
+        found.push(
+          `${name} constructor may hold only parameter properties and must have an empty body`,
+        );
+      }
+    } else if (
+      ts.isPropertyDeclaration(member) &&
+      member.initializer &&
+      !ts.isArrowFunction(member.initializer) &&
+      !isNestLogger(source, member.initializer)
+    ) {
+      found.push(
+        `${name}.${member.name.getText()} has an initializer that is not an arrow function`,
+      );
+    }
+  }
+  return found.map((to) => ({ rule: 'api-contract-methods-own-handlers', from: path, to }));
+}
+
+/** `new Logger(…)` with `Logger` imported from `@nestjs/common`: the one non-arrow initializer. */
+function isNestLogger(source: ts.SourceFile, node: ts.Expression): boolean {
+  if (!ts.isNewExpression(node) || !ts.isIdentifier(node.expression)) return false;
+  if (node.expression.text !== 'Logger') return false;
+  return source.statements.filter(ts.isImportDeclaration).some((statement) => {
+    const bindings = statement.importClause?.namedBindings;
+    return (
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === '@nestjs/common' &&
+      bindings !== undefined &&
+      ts.isNamedImports(bindings) &&
+      bindings.elements.some((element) => element.name.text === 'Logger' && !element.propertyName)
     );
   });
 }
