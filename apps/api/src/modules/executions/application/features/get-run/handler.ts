@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ProjectReach } from '../../../domain/value-objects/project-reach.js';
+import { isWithinReach } from '../../within-reach.js';
 import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import { runView, stepUsageView, type RunUsageView, type RunView } from '../../run-view.js';
@@ -91,7 +91,7 @@ export class GetRunHandler {
   async execute(input: GetRunInput): Promise<GetRunResult> {
     const { runId } = input;
     const run = isRunId(runId) ? await this.runs.findById(runId) : null;
-    if (!run || !ProjectReach.of(input.reachableProjects).allows(run.projectId))
+    if (!run || !isWithinReach(input.reachableProjects, run.projectId))
       throw new RunNotFoundError();
     const now = this.clock.now();
     const over =

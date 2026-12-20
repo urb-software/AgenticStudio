@@ -103,6 +103,7 @@ export const zApiTokenHistoryItemOutput = z.object({
         'missing_scope',
         'route_not_open',
         'rate_limited',
+        'outside_reach',
         'not_found_or_outside_reach',
         'too_many_streams'
     ]).nullable(),

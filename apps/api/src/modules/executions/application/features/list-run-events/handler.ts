@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ProjectReach } from '../../../domain/value-objects/project-reach.js';
+import { isWithinReach } from '../../within-reach.js';
 import type { ReachableProjects } from '../../../domain/value-objects/reachable-projects.js';
 import { isRunId } from '../../../domain/value-objects/run-id.js';
 import type { RunEvent } from '../../../domain/value-objects/run-event.js';
@@ -35,7 +35,7 @@ export class ListRunEventsHandler {
   async execute(input: ListRunEventsInput): Promise<ListRunEventsResult> {
     const { runId, after, limit, step } = input;
     const projectId = isRunId(runId) ? await this.runs.findProjectId(runId) : null;
-    if (projectId === null || !ProjectReach.of(input.reachableProjects).allows(projectId)) {
+    if (projectId === null || !isWithinReach(input.reachableProjects, projectId)) {
       throw new RunNotFoundError();
     }
     // One more than asked tells whether another page follows.

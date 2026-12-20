@@ -137,7 +137,7 @@ export type ApiTokenHistoryItemOutput = {
     /**
      * Why a request was denied; null otherwise.
      */
-    reason: 'unknown_token' | 'tokens_disabled' | 'revoked' | 'expired' | 'missing_scope' | 'route_not_open' | 'rate_limited' | 'not_found_or_outside_reach' | 'too_many_streams' | null;
+    reason: 'unknown_token' | 'tokens_disabled' | 'revoked' | 'expired' | 'missing_scope' | 'route_not_open' | 'rate_limited' | 'outside_reach' | 'not_found_or_outside_reach' | 'too_many_streams' | null;
     /**
      * The Project the row names, if any; the name is null once it is deleted.
      */

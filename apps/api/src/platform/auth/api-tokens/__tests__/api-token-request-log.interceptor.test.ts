@@ -76,8 +76,12 @@ async function call(
   const response = await fetch(`http://127.0.0.1:${port}/api/runs/xyz?secret=1`);
   if (outcome === 'stream') {
     // The first chunk has arrived, so the stream is open and not yet closed.
-    await response.body!.getReader().read();
+    const reader = response.body!.getReader();
+    await reader.read();
     linesWhenOpen = lines.length;
+    // Read on until the stream ends, so a line written on close would show.
+    while (!(await reader.read().catch(() => ({ done: true }))).done);
+    return { lines, linesWhenOpen };
   }
   await response.text().catch(() => '');
   return { lines, linesWhenOpen };

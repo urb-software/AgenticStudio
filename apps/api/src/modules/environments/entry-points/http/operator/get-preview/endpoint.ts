@@ -4,6 +4,7 @@ import { ZodResponse } from 'nestjs-zod';
 import { ApiTokenRoute } from '../../../../../../platform/auth/api-token-route.js';
 import { CallerReach } from '../../../../../../platform/auth/caller-reach.js';
 import type { Reach } from '../../../../../../platform/auth/reach.js';
+import { recordReachDenial } from '../../../../../../platform/auth/reach-denials.js';
 import { ApiProblemResponses } from '../../../../../../platform/http/problem-details.js';
 import { GetPreviewHandler } from '../../../../application/features/get-preview/handler.js';
 import { ProjectNotFoundError } from '../../../../domain/errors/preview-settings-errors.js';
@@ -31,7 +32,10 @@ export class GetPreviewEndpoint {
   @ZodResponse({ status: 200, type: PreviewDto })
   @ApiProblemResponses({ 404: `Unknown project (${ENVIRONMENTS_PROBLEM_TYPES.projectNotFound})` })
   async get(@Param('id') id: string, @CallerReach() reach: Reach) {
-    if (!reach.allows(id)) throw projectNotFound();
+    if (!reach.allows(id)) {
+      recordReachDenial(id);
+      throw projectNotFound();
+    }
     try {
       return toPreviewResponse(await this.handler.execute({ projectId: id }));
     } catch (error) {
