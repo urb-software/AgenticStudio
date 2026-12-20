@@ -423,6 +423,8 @@ function adapterShapeViolations(
           `${name} constructor may hold only parameter properties and must have an empty body`,
         );
       }
+    } else if (ts.isClassStaticBlockDeclaration(member)) {
+      found.push(`${name} has a static block`);
     } else if (
       ts.isPropertyDeclaration(member) &&
       member.initializer &&
@@ -441,6 +443,14 @@ function adapterShapeViolations(
 function isNestLogger(source: ts.SourceFile, node: ts.Expression): boolean {
   if (!ts.isNewExpression(node) || !ts.isIdentifier(node.expression)) return false;
   if (node.expression.text !== 'Logger') return false;
+  const plain = (node.arguments ?? []).every(
+    (argument) =>
+      ts.isStringLiteral(argument) ||
+      (ts.isPropertyAccessExpression(argument) &&
+        ts.isIdentifier(argument.expression) &&
+        argument.name.text === 'name'),
+  );
+  if (!plain) return false;
   return source.statements.filter(ts.isImportDeclaration).some((statement) => {
     const bindings = statement.importClause?.namedBindings;
     return (

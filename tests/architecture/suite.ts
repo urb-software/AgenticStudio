@@ -466,7 +466,7 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
-    row: "A contract adapter's constructor has a body or a parameter that is not a parameter property, or a field has an initializer that is not an arrow function",
+    row: "A contract adapter's constructor has a body or a parameter that is not a parameter property, a field has an initializer that is not an arrow function or `new Logger(…)` with string-literal or `X.name` arguments, or it has a static block",
     expected: 'FAIL',
     gate: 'api',
   },

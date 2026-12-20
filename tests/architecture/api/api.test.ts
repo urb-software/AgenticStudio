@@ -43,7 +43,7 @@ const ROW_CONTRACT_HANDLER_PASSED_FAIL =
 const ROW_CONTRACT_ADAPTER_SHAPE_FAIL =
   'A contract adapter destructures `this` other than as `{ h }` or `{ h: a }`, indexes it with a non-literal key, or extends a class declared outside `entry-points/contracts/`' as const;
 const ROW_CONTRACT_ADAPTER_BODY_FAIL =
-  "A contract adapter's constructor has a body or a parameter that is not a parameter property, or a field has an initializer that is not an arrow function" as const;
+  "A contract adapter's constructor has a body or a parameter that is not a parameter property, a field has an initializer that is not an arrow function or `new Logger(…)` with string-literal or `X.name` arguments, or it has a static block" as const;
 const ROW_CONTRACT_TOKEN_PASS =
   'A `contracts/` token is provided by a class under `entry-points/contracts/` (any depth) or by a pinned collaborator' as const;
 const ROW_CONTRACT_TOKEN_FAIL =
@@ -1693,6 +1693,16 @@ describeGate('api', apiGate, 'apps/api', [
     fixture: 'contract-adapter-logger-field-initializer',
     expected: [],
     qualityRow: 'Each contract method of a module calls its own handler',
+  },
+  {
+    fixture: 'contract-adapter-logger-with-wrapper-argument',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_BODY_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-static-block',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_BODY_FAIL,
   },
   {
     fixture: 'reference-module',
