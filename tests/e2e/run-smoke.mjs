@@ -78,15 +78,11 @@ const LINUX_TESTS = [
   'operator starts runs and follows them to their result',
   'a Run started from an Issue: the chooser, the Task and the link on the Run page, in both themes',
 ];
-/** Titles of desktop-only smoke tests that run on every platform (checked by the guard). */
-const DESKTOP_TESTS = [
-  'an API token created on the Tokens screen reads its Project, then is revoked',
-];
+/** The API token test: a Playwright project of its own, and it runs on every platform. */
+const TOKEN_TEST = 'an API token created on the Tokens screen reads its Project, then is revoked';
+const TOKEN_PROJECT = 'desktop-token';
 /** Smoke tests that run at desktop width only; they are skipped in the other projects. */
-const DESKTOP_ONLY_TESTS = [
-  'operator starts runs and follows them to their result',
-  ...DESKTOP_TESTS,
-];
+const DESKTOP_ONLY_TESTS = ['operator starts runs and follows them to their result'];
 /** Fixture Repositories per Playwright project: the repository test's, the Run test's and the Issues test's. */
 const FIXTURE_PREFIXES = ['', 'run-', 'issues-'];
 
@@ -311,12 +307,12 @@ async function assertLinuxTestsRan(reportPath) {
 }
 
 /** The tests that run on every platform must have passed too, not been skipped. */
-async function assertDesktopTestsRan(reportPath) {
+async function assertTokenTestRan(reportPath) {
   const report = JSON.parse(await readFile(reportPath, 'utf8'));
-  for (const title of DESKTOP_TESTS) assertTestRan(report, title);
+  assertTestRan(report, TOKEN_TEST, [TOKEN_PROJECT]);
 }
 
-function assertTestRan(report, title) {
+function assertTestRan(report, title, onlyProjects) {
   const outcomes = [];
   const visit = (suite) => {
     for (const spec of suite.specs ?? []) {
@@ -328,7 +324,8 @@ function assertTestRan(report, title) {
     for (const child of suite.suites ?? []) visit(child);
   };
   for (const suite of report.suites ?? []) visit(suite);
-  const projects = DESKTOP_ONLY_TESTS.includes(title) ? ['desktop'] : PLAYWRIGHT_PROJECTS;
+  const projects =
+    onlyProjects ?? (DESKTOP_ONLY_TESTS.includes(title) ? ['desktop'] : PLAYWRIGHT_PROJECTS);
   // A desktop-only test is skipped in the other projects; that is not checked, only desktop is.
   const checked = outcomes.filter((outcome) => projects.includes(outcome.split(':')[0]));
   const expected = projects.map((name) => `${name}:passed`).sort();
@@ -541,7 +538,7 @@ async function main() {
       PLAYWRIGHT_JSON_OUTPUT_NAME: reportPath,
     },
   );
-  await assertDesktopTestsRan(reportPath);
+  await assertTokenTestRan(reportPath);
   if (LINUX) await assertLinuxTestsRan(reportPath);
   if (LINUX) {
     await runAgentPhase({
