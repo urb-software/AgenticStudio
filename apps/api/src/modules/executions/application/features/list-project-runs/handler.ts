@@ -34,9 +34,9 @@ export type ListProjectRunsResult = RunView[];
 @Injectable()
 export class ListProjectRunsHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
-    @Inject(PROJECT_REPOSITORIES) private readonly projects: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(PREPARED_FOLLOW_UP_REPOSITORY)
     private readonly preparedFollowUps: PreparedFollowUpRepository,
   ) {}
@@ -44,10 +44,10 @@ export class ListProjectRunsHandler {
   async execute(input: ListProjectRunsInput): Promise<ListProjectRunsResult> {
     if (!(input.reachableProjects === null || input.reachableProjects.includes(input.projectId)))
       throw new RunProjectNotFoundError();
-    if ((await this.kinds.kindOf(input.projectId)) === 'definitions') {
+    if ((await this.projectDirectory.kindOf(input.projectId)) === 'definitions') {
       throw new DefinitionsProjectRunError();
     }
-    const startPoint = await this.projects.startPointFor(input.projectId);
+    const startPoint = await this.projectRepositories.startPointFor(input.projectId);
     if (startPoint.status === 'project_not_found') throw new RunProjectNotFoundError();
     const runs = await this.runs.listByProjectNewestFirst(
       input.projectId,

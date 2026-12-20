@@ -7,7 +7,7 @@ import { PreviewLimits } from '../../../../domain/value-objects/preview-limits.j
 import { PreviewOperationFailure } from '../../../../domain/value-objects/preview-operation-failure.js';
 import { PreviewPort } from '../../../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../../../domain/value-objects/preview-service.js';
-import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import { FakeProjectRepositories } from '../../../ports/__tests__/fake-project-repositories.js';
 import { InMemorySecretStore } from '../../../ports/__tests__/in-memory-secret-store.js';
 import { KIT_NOW, OPERATION_SETTINGS, previewKit } from '../../../__tests__/preview-test-kit.js';
 import { PREVIEW_ENVIRONMENT_FILE_SECRET_OWNER } from '../../../ports/preview-environment-file-snapshots.js';
@@ -28,7 +28,7 @@ describe('SweepPreviewOperationsHandler', () => {
   beforeEach(() => {
     operations = new InMemoryPreviewOperationRepository();
     secrets = new InMemorySecretStore();
-    kit = previewKit(operations, new FakePreviewSources());
+    kit = previewKit(operations, new FakeProjectRepositories());
     handler = new SweepPreviewOperationsHandler(
       operations,
       secrets,
@@ -231,7 +231,7 @@ describe('SweepPreviewOperationsHandler', () => {
     });
 
     it('leaves it in the start-up grace, when nothing is known yet', async () => {
-      const fresh = previewKit(operations, new FakePreviewSources(), KIT_NOW, 30_000);
+      const fresh = previewKit(operations, new FakeProjectRepositories(), KIT_NOW, 30_000);
       const justStarted = new SweepPreviewOperationsHandler(
         operations,
         secrets,

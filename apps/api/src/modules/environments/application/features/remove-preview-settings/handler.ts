@@ -30,16 +30,19 @@ export interface RemovePreviewSettingsInput {
 @Injectable()
 export class RemovePreviewSettingsHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
-    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
   ) {}
 
   async execute(input: RemovePreviewSettingsInput): Promise<void> {
     const { projectId } = input;
-    if ((await this.kinds.kindOf(projectId)) === 'definitions') throw new DefinitionsProjectError();
-    if ((await this.sources.previewSourceStatus(projectId)).status === 'project_not_found') {
+    if ((await this.projectDirectory.kindOf(projectId)) === 'definitions')
+      throw new DefinitionsProjectError();
+    if (
+      (await this.projectRepositories.previewSourceStatus(projectId)).status === 'project_not_found'
+    ) {
       throw new ProjectNotFoundError();
     }
     const settings = await this.settings.find(projectId);

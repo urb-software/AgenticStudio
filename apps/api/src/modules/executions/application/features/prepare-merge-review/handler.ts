@@ -55,7 +55,7 @@ export class PrepareMergeReviewHandler {
   constructor(
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
     @Inject(RUN_MERGE_REVIEW_REPOSITORY) private readonly reviews: RunMergeReviewRepository,
-    @Inject(PROJECT_REPOSITORIES) private readonly branchReviews: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(RUN_SECRET_VALUES) private readonly secrets: RunSecretValues,
     @Inject(MERGE_REVIEW_LIMITS) private readonly limits: MergeReviewLimitsSetting,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -95,11 +95,11 @@ export class PrepareMergeReviewHandler {
     const fail = (reason: string) => review.failed(reason, redaction, this.clock.now());
     const { runBranch } = run;
     if (runBranch === null) return fail('The Run has no known branch to review.');
-    const fetched = await this.branchReviews.fetchForReview(run.projectId, run.id, runBranch);
+    const fetched = await this.projectRepositories.fetchForReview(run.projectId, run.id, runBranch);
     if (fetched.status !== 'ready') {
       return fail(withDetail(FETCH_FAILURES[fetched.status], fetched.detail));
     }
-    const merged = await this.branchReviews.mergeDiff(
+    const merged = await this.projectRepositories.mergeDiff(
       run.projectId,
       run.id,
       fetched.runCommit,

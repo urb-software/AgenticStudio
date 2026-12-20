@@ -21,8 +21,8 @@ import type { GetRepositoryRemoteHandler } from '../../../application/features/g
 import type { PublishDefinitionsHandler } from '../../../application/features/publish-definitions/handler.js';
 import { ProjectDefinitionsRepository } from '../definitions-repository.js';
 import { ProjectDefinitionsPublish } from '../definitions-publish.js';
-import { ProjectProjectDirectory } from '../project-directory.js';
-import { ProjectProjectRepositories } from '../project-repositories.js';
+import { ProjectsDirectory } from '../project-directory.js';
+import { ProjectsRepositories } from '../project-repositories.js';
 
 function handler<T>(answer: unknown): T {
   return { execute: vi.fn().mockResolvedValue(answer) } as unknown as T;
@@ -49,7 +49,7 @@ function projectRepositories(answers: {
   archive?: unknown;
   remote?: unknown;
 }) {
-  return new ProjectProjectRepositories(
+  return new ProjectsRepositories(
     handler<GetRunStartPointHandler>(null),
     handler<GetRepositoryRemoteHandler>(answers.remote),
     handler<GetPreviewSourceStatusHandler>(answers.status),
@@ -66,7 +66,7 @@ function projectDirectory(answers: {
   defaultAgent?: unknown;
   names?: ReadonlyMap<string, string>;
 }) {
-  return new ProjectProjectDirectory(
+  return new ProjectsDirectory(
     handler<GetProjectKindHandler>(null),
     handler<GetDefinitionsProjectIdHandler>(null),
     handler<GetProjectDefaultAgentHandler>(answers.defaultAgent),

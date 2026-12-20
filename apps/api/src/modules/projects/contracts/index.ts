@@ -241,7 +241,7 @@ export interface RepositoryDisconnectSteps {
   list(): readonly RepositoryDisconnectStep[];
 }
 
-export const DEFINITIONS_REPOSITORY = Symbol('DEFINITIONS_REPOSITORY');
+export const DEFINITIONS_REPOSITORY_READS = Symbol('DEFINITIONS_REPOSITORY_READS');
 
 /** The definitions Repository as `agents` reads it: no secret reference and no host key. */
 export interface DefinitionsRepositoryState {

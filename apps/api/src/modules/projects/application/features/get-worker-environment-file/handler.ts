@@ -9,23 +9,23 @@ import {
   type EnvironmentFileContents,
 } from '../../ports/environment-file-contents.js';
 
-export interface GetRunEnvironmentFileInput {
+export interface GetWorkerEnvironmentFileInput {
   projectId: string;
 }
 
-export type GetRunEnvironmentFileResult = { path: string; content: string } | null;
+export type GetWorkerEnvironmentFileResult = { path: string; content: string } | null;
 
 /**
  * Returns the content (a secret): for `executions` only, never an operator endpoint.
  */
 @Injectable()
-export class GetRunEnvironmentFileHandler {
+export class GetWorkerEnvironmentFileHandler {
   constructor(
     @Inject(ENVIRONMENT_FILE_REPOSITORY) private readonly files: EnvironmentFileRepository,
     @Inject(ENVIRONMENT_FILE_CONTENTS) private readonly contents: EnvironmentFileContents,
   ) {}
 
-  async execute(input: GetRunEnvironmentFileInput): Promise<GetRunEnvironmentFileResult> {
+  async execute(input: GetWorkerEnvironmentFileInput): Promise<GetWorkerEnvironmentFileResult> {
     const { projectId } = input;
     if (!isProjectId(projectId)) return null;
     // Twice at most: a content replaced between reading the row and the content is read again

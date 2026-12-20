@@ -10,7 +10,7 @@ import { PreviewOperation } from '../../../../domain/entities/preview-operation.
 import { InMemoryPreviewOperationRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-operation-repository.js';
 import { InMemoryPreviewSettingsRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-settings-repository.js';
 import { PreviewOperationHandOutRule } from '../../../../domain/value-objects/preview-operation-hand-out-rule.js';
-import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import { FakeProjectRepositories } from '../../../ports/__tests__/fake-project-repositories.js';
 import {
   BUILD_LIMITS,
   KIT_NOW as NOW,
@@ -25,7 +25,7 @@ const BUILD = '0b2f6d52-3d0b-4d6e-8a44-6b3c1d8f2a10';
 const COMMIT = 'e'.repeat(40);
 
 describe('RequestPreviewResetDataHandler', () => {
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   const kinds = new FakeProjectDirectory();
   let operations: InMemoryPreviewOperationRepository;
   let settings: InMemoryPreviewSettingsRepository;
@@ -33,7 +33,7 @@ describe('RequestPreviewResetDataHandler', () => {
   let handler: RequestPreviewResetDataHandler;
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     kinds.kind = 'code';
     operations = new InMemoryPreviewOperationRepository();
     settings = new InMemoryPreviewSettingsRepository();

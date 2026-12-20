@@ -21,7 +21,7 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsFileRead,
   type DefinitionsRepositoryReads,
 } from '../../projects/contracts/index.js';
@@ -425,12 +425,13 @@ export class AgentDraftReader {
   private readonly memos: BaseNameMemos = { agentSkills: new Map(), workflowAgents: new Map() };
 
   constructor(
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
   ) {}
 
   async read(draft: AgentDraft): Promise<AgentDraftView> {
-    const currentCommit = (await this.definitions.current())?.repository?.headSha ?? null;
+    const currentCommit = (await this.definitionsRepository.current())?.repository?.headSha ?? null;
     const baseCommit = draft.baseCommit;
     const files = draft.files.map(({ path, change, size, movedFrom }) => ({
       path,
@@ -475,7 +476,13 @@ export class AgentDraftReader {
    */
   judge(draft: AgentDraft): Promise<DraftJudgement> {
     if (draft.baseCommit === null) return Promise.resolve(NOT_READ);
-    return judgeDraftState(this.definitions, this.drafts, draft, draft.baseCommit, this.memos);
+    return judgeDraftState(
+      this.definitionsRepository,
+      this.drafts,
+      draft,
+      draft.baseCommit,
+      this.memos,
+    );
   }
 
   private async movedUpstream(
@@ -486,8 +493,8 @@ export class AgentDraftReader {
     if (currentCommit === null || currentCommit === baseCommit) return [];
     const paths = draft.files.map((file) => file.path);
     const [atBase, atCurrent] = await Promise.all([
-      this.definitions.blobIds(baseCommit, paths),
-      this.definitions.blobIds(currentCommit, paths),
+      this.definitionsRepository.blobIds(baseCommit, paths),
+      this.definitionsRepository.blobIds(currentCommit, paths),
     ]);
     if (atBase.status !== 'read' || atCurrent.status !== 'read') return [];
     // Equal content with another Git mode (the executable bit) is a change too.

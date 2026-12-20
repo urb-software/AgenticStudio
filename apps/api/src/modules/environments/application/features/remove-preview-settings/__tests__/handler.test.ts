@@ -15,20 +15,20 @@ import {
 import { InMemoryPreviewOperationRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-operation-repository.js';
 import { InMemoryPreviewSettingsRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-settings-repository.js';
 import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
-import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import { FakeProjectRepositories } from '../../../ports/__tests__/fake-project-repositories.js';
 import { RemovePreviewSettingsHandler } from '../handler.js';
 
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 
 describe('RemovePreviewSettingsHandler', () => {
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   const kinds = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
   let handler: RemovePreviewSettingsHandler;
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     kinds.kind = 'code';
     settings = new InMemoryPreviewSettingsRepository();
     operations = new InMemoryPreviewOperationRepository();

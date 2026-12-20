@@ -5,7 +5,7 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsRepositoryReads,
 } from '../../../../projects/contracts/index.js';
 import {
@@ -52,7 +52,8 @@ export type ReadRunSkillFilesResult =
 export class ReadRunSkillFilesHandler {
   constructor(
     private readonly skills: SkillsReader,
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
   ) {}
 
   async execute(input: ReadRunSkillFilesInput): Promise<ReadRunSkillFilesResult> {
@@ -74,7 +75,7 @@ export class ReadRunSkillFilesHandler {
     const omitted = judged.views.slice(taken.length).map((view) => view.name);
     if (taken.length === 0) return { status: 'found', skills: [], omitted };
 
-    const tree = await this.definitions.listTree(commit, { directory: SKILLS_DIRECTORY });
+    const tree = await this.definitionsRepository.listTree(commit, { directory: SKILLS_DIRECTORY });
     if (tree.status !== 'listed') return runSkillsUnavailable(tree.status);
     const executable = new Set(
       tree.entries.filter((item) => item.executable).map((item) => item.path),
@@ -89,7 +90,7 @@ export class ReadRunSkillFilesHandler {
       if (tree.truncated && paths.some((path) => !listedPaths.has(`${prefix}${path}`))) {
         return RUN_SKILLS_UNREADABLE;
       }
-      const blobs = await this.definitions.readBlobs(
+      const blobs = await this.definitionsRepository.readBlobs(
         commit,
         paths.map((path) => `${prefix}${path}`),
         MAX_FILE_BYTES,

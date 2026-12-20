@@ -8,7 +8,7 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsRepositoryReads,
 } from '../../../../projects/contracts/index.js';
 
@@ -57,12 +57,13 @@ function unreadable(
 @Injectable()
 export class ReadAgentFolderHandler {
   constructor(
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
   ) {}
 
   async execute(input: ReadAgentFolderInput): Promise<ReadAgentFolderResult> {
     const { name, commit } = input;
-    const tree = await this.definitions.listTree(commit);
+    const tree = await this.definitionsRepository.listTree(commit);
     if (tree.status !== 'listed') return unreadable(tree.status);
     let folders = findAgentFolders(tree.entries);
     // A cut listing ends inside its last folder: that one may be partial, so it is not judged.
@@ -82,7 +83,7 @@ export class ReadAgentFolderHandler {
     );
     let entryText: string | undefined;
     if (hasEntry) {
-      const read = await this.definitions.readFiles(commit, [entryPath], MAX_FILE_BYTES);
+      const read = await this.definitionsRepository.readFiles(commit, [entryPath], MAX_FILE_BYTES);
       if (read.status !== 'read') return unreadable(read.status);
       const found = read.files[0];
       if (found?.status === 'found') entryText = found.text;
@@ -102,7 +103,7 @@ export class ReadAgentFolderHandler {
       .filter((path) => path !== AGENT_ENTRY_FILE)
       .sort();
     if (paths.length === 0) return { status: 'found', files: [] };
-    const blobs = await this.definitions.readBlobs(
+    const blobs = await this.definitionsRepository.readBlobs(
       commit,
       paths.map((path) => `${prefix}${path}`),
       MAX_FILE_BYTES,

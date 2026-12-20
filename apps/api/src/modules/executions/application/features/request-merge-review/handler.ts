@@ -33,7 +33,7 @@ export class RequestMergeReviewHandler {
   constructor(
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
     @Inject(RUN_MERGE_REVIEW_REPOSITORY) private readonly reviews: RunMergeReviewRepository,
-    @Inject(PROJECT_REPOSITORIES) private readonly repositories: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -42,9 +42,9 @@ export class RequestMergeReviewHandler {
     if (!run) throw new RunNotFoundError();
     const refusal = run.mergeReviewRefusal();
     if (refusal !== null) throw new MergeReviewRefusedError(refusal);
-    if (!this.repositories.reviewSupported())
+    if (!this.projectRepositories.reviewSupported())
       throw new MergeReviewRefusedError('unsupported_platform');
-    const start = await this.repositories.startPointFor(run.projectId);
+    const start = await this.projectRepositories.startPointFor(run.projectId);
     if (start.status !== 'ready') throw new MergeReviewRefusedError('repository_not_ready');
     const now = this.clock.now();
     const claimed = await this.reviews.claim(

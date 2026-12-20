@@ -17,7 +17,7 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsFileRead,
   type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
@@ -139,7 +139,8 @@ export class AgentsReader {
   >();
 
   constructor(
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
     private readonly skills: SkillsReader,
   ) {}
 
@@ -219,7 +220,7 @@ export class AgentsReader {
 
   async read(name: string | undefined, atCommit?: string): Promise<AgentsRead> {
     if (atCommit !== undefined) return this.readAt(atCommit, name);
-    const snapshot = (await this.definitions.current())?.repository;
+    const snapshot = (await this.definitionsRepository.current())?.repository;
     if (!snapshot) {
       return { commit: null, repository: null, truncated: false, agents: builtIns(name) };
     }
@@ -299,7 +300,9 @@ export class AgentsReader {
       this.workflowMemo.set(commit, kept);
       return kept;
     }
-    const tree = await this.definitions.listTree(commit, { directory: WORKFLOWS_DIRECTORY });
+    const tree = await this.definitionsRepository.listTree(commit, {
+      directory: WORKFLOWS_DIRECTORY,
+    });
     if (tree.status !== 'listed') return tree;
 
     let folders = findWorkflowFolders(tree.entries);
@@ -325,7 +328,7 @@ export class AgentsReader {
 
     const workflows = new Map<string, string[]>();
     if (paths.length > 0) {
-      const files = await this.definitions.readFiles(commit, paths, MAX_FILE_BYTES);
+      const files = await this.definitionsRepository.readFiles(commit, paths, MAX_FILE_BYTES);
       if (files.status !== 'read') return files;
       for (const file of files.files) {
         if (file.status !== 'found' || file.binary) continue;
@@ -349,7 +352,7 @@ export class AgentsReader {
     commit: string,
     names: readonly string[] | undefined,
   ): Promise<Read> {
-    const tree = await this.definitions.listTree(commit);
+    const tree = await this.definitionsRepository.listTree(commit);
     if (tree.status !== 'listed') return tree;
 
     let folders = findAgentFolders(tree.entries);
@@ -367,7 +370,7 @@ export class AgentsReader {
     );
     const contents = new Map<string, DefinitionsFileRead>();
     if (withEntry.length > 0) {
-      const files = await this.definitions.readFiles(
+      const files = await this.definitionsRepository.readFiles(
         commit,
         withEntry.map((folder) => entryPath(folder.name)),
         MAX_FILE_BYTES,

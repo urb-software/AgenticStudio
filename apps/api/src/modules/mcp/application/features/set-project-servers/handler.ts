@@ -21,13 +21,14 @@ export interface SetProjectServersInput {
 @Injectable()
 export class SetProjectServersHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly projects: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(PROJECT_MCP_SERVERS_REPOSITORY)
     private readonly bindings: ProjectMcpServersRepository,
   ) {}
 
   async execute(input: SetProjectServersInput): Promise<void> {
-    if ((await this.projects.kindOf(input.projectId)) === null) throw new ProjectNotFoundError();
+    if ((await this.projectDirectory.kindOf(input.projectId)) === null)
+      throw new ProjectNotFoundError();
     await this.bindings.replace(
       ProjectMcpServers.choose(input.projectId, input.serverIds, McpServerLimit.standard()),
     );

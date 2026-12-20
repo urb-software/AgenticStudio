@@ -17,8 +17,8 @@ import { PreviewSettingsMissingError } from '../../../../domain/errors/preview-o
 import {
   COMMIT,
   COMPOSE_TEXT,
-  FakePreviewSources,
-} from '../../../ports/__tests__/fake-preview-sources.js';
+  FakeProjectRepositories,
+} from '../../../ports/__tests__/fake-project-repositories.js';
 import {
   BUILD_LIMITS,
   KIT_NOW as NOW,
@@ -34,7 +34,7 @@ const THIRD = '1c3a7e63-4e1c-4e7f-9b55-7c4d2e9a3b21';
 const CONTROLLER = '7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a';
 
 describe('RequestPreviewBuildHandler', () => {
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   const kinds = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
@@ -47,7 +47,7 @@ describe('RequestPreviewBuildHandler', () => {
   }
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     kinds.kind = 'code';
     settings = new InMemoryPreviewSettingsRepository();
     operations = new InMemoryPreviewOperationRepository();

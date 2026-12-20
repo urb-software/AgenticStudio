@@ -12,7 +12,10 @@ import { PreviewOperationResult } from '../../../../domain/value-objects/preview
 import { PreviewOperationFailure } from '../../../../domain/value-objects/preview-operation-failure.js';
 import { PreviewPort } from '../../../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../../../domain/value-objects/preview-service.js';
-import { COMMIT, FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import {
+  COMMIT,
+  FakeProjectRepositories,
+} from '../../../ports/__tests__/fake-project-repositories.js';
 import { KIT_NOW, previewKit } from '../../../__tests__/preview-test-kit.js';
 import { GetPreviewHandler } from '../handler.js';
 
@@ -23,7 +26,7 @@ const SECOND = '1c3a7e63-4e1c-4e7f-9b55-7c4d2e9a3b21';
 const minutes = (count: number) => new Date(KIT_NOW.getTime() + count * 60_000);
 
 describe('GetPreviewHandler', () => {
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   let settings: InMemoryPreviewSettingsRepository;
   let domain: { domain: string | null };
   let operations: InMemoryPreviewOperationRepository;
@@ -31,7 +34,7 @@ describe('GetPreviewHandler', () => {
   let handler: GetPreviewHandler;
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     settings = new InMemoryPreviewSettingsRepository();
     domain = { domain: 'preview.example.test' };
     operations = new InMemoryPreviewOperationRepository();

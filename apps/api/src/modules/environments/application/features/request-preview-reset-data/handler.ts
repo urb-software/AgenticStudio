@@ -30,7 +30,7 @@ export interface RequestPreviewResetDataResult {
 @Injectable()
 export class RequestPreviewResetDataHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(CLOCK) private readonly clock: Clock,
     private readonly builds: PreviewBuildRequests,
@@ -38,7 +38,8 @@ export class RequestPreviewResetDataHandler {
 
   async execute(input: RequestPreviewResetDataInput): Promise<RequestPreviewResetDataResult> {
     const { projectId } = input;
-    if ((await this.kinds.kindOf(projectId)) === 'definitions') throw new DefinitionsProjectError();
+    if ((await this.projectDirectory.kindOf(projectId)) === 'definitions')
+      throw new DefinitionsProjectError();
     await this.builds.assertProject(projectId);
     this.builds.assertControllerConnected();
     const id = randomUUID();

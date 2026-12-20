@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsRepositoryReads,
 } from '../../projects/contracts/index.js';
 import {
@@ -25,15 +25,16 @@ export interface AgentDraftBase {
 @Injectable()
 export class AgentDraftBaseReader {
   constructor(
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
   ) {}
 
   /** Throws `DraftNoBaseError`, `DraftBaseMissingError` and `DraftBaseUnreadableError`. */
   async read(baseCommit: string | null): Promise<AgentDraftBase> {
-    const currentCommit = (await this.definitions.current())?.repository?.headSha ?? null;
+    const currentCommit = (await this.definitionsRepository.current())?.repository?.headSha ?? null;
     const commit = baseCommit ?? currentCommit;
     if (commit === null) throw new DraftNoBaseError();
-    const tree = await this.definitions.listTree(commit, { whole: true });
+    const tree = await this.definitionsRepository.listTree(commit, { whole: true });
     // The Draft's own base that the Clone no longer holds never comes back.
     if (tree.status === 'commit_missing' && baseCommit !== null) throw new DraftBaseMissingError();
     if (tree.status !== 'listed' || tree.truncated) throw new DraftBaseUnreadableError();

@@ -21,7 +21,7 @@ export type DiscardAgentDraftForDisconnectResult = 'done';
 @Injectable()
 export class DiscardAgentDraftForDisconnectHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
   ) {}
 
@@ -29,7 +29,7 @@ export class DiscardAgentDraftForDisconnectHandler {
   async execute(
     input: DiscardAgentDraftForDisconnectInput,
   ): Promise<DiscardAgentDraftForDisconnectResult> {
-    if ((await this.kinds.kindOf(input.projectId)) !== 'definitions') return 'done';
+    if ((await this.projectDirectory.kindOf(input.projectId)) !== 'definitions') return 'done';
     for (let attempt = 1; ; attempt += 1) {
       const draft = await this.drafts.find();
       if (draft.files.length === 0) return 'done';

@@ -1,1 +1,1 @@
-export { ProjectProjectDirectory } from '../../application/project-directory.js';
+export { ProjectsDirectory } from '../../application/project-directory.js';

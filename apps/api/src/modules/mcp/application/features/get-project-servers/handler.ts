@@ -30,14 +30,15 @@ export type GetProjectServersResult = ProjectServerView[];
 @Injectable()
 export class GetProjectServersHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly projects: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(PROJECT_MCP_SERVERS_REPOSITORY)
     private readonly bindings: ProjectMcpServersRepository,
     @Inject(MCP_SERVER_REPOSITORY) private readonly servers: McpServerRepository,
   ) {}
 
   async execute(input: GetProjectServersInput): Promise<GetProjectServersResult> {
-    if ((await this.projects.kindOf(input.projectId)) === null) throw new ProjectNotFoundError();
+    if ((await this.projectDirectory.kindOf(input.projectId)) === null)
+      throw new ProjectNotFoundError();
     const on = new Set((await this.bindings.find(input.projectId)).serverIds);
     return (await this.servers.findAll())
       .filter((server) => on.has(server.id))

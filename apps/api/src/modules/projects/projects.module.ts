@@ -8,7 +8,7 @@ import {
 import { SecretsModule } from '../../platform/secrets/secrets.module.js';
 import {
   DEFINITIONS_PUBLISH,
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   ENVIRONMENT_FILES,
   PROJECT_DIRECTORY,
   type ProjectDirectory,
@@ -26,8 +26,8 @@ import { ProjectEnvironmentFiles } from './entry-points/contracts/environment-fi
 import { PublishDefinitionsHandler } from './application/features/publish-definitions/handler.js';
 import { GetDefinitionsProjectIdHandler } from './application/features/get-definitions-project-id/handler.js';
 import { GetProjectKindHandler } from './application/features/get-project-kind/handler.js';
-import { ProjectProjectDirectory } from './entry-points/contracts/project-directory.js';
-import { ProjectProjectRepositories } from './entry-points/contracts/project-repositories.js';
+import { ProjectsDirectory } from './entry-points/contracts/project-directory.js';
+import { ProjectsRepositories } from './entry-points/contracts/project-repositories.js';
 import { GetProjectNamesHandler } from './application/features/get-project-names/handler.js';
 import { RepositoryDisconnectStepList } from './application/repository-disconnect-step-list.js';
 import {
@@ -68,7 +68,7 @@ import { GetRepositoryEndpoint } from './entry-points/http/operator/get-reposito
 import { GetRepositoryHandler } from './application/features/get-repository/handler.js';
 import { GetEnvironmentFileEndpoint } from './entry-points/http/operator/get-environment-file/endpoint.js';
 import { GetEnvironmentFileHandler } from './application/features/get-environment-file/handler.js';
-import { GetRunEnvironmentFileHandler } from './application/features/get-run-environment-file/handler.js';
+import { GetWorkerEnvironmentFileHandler } from './application/features/get-worker-environment-file/handler.js';
 import { RemoveEnvironmentFileEndpoint } from './entry-points/http/operator/remove-environment-file/endpoint.js';
 import { RemoveEnvironmentFileHandler } from './application/features/remove-environment-file/handler.js';
 import { SetEnvironmentFileEndpoint } from './entry-points/http/operator/set-environment-file/endpoint.js';
@@ -273,7 +273,7 @@ export class ProjectsModule {
         SetEnvironmentFileHandler,
         RemoveEnvironmentFileHandler,
         SweepOrphanedEnvironmentFilesHandler,
-        GetRunEnvironmentFileHandler,
+        GetWorkerEnvironmentFileHandler,
         { provide: ENVIRONMENT_FILES, useClass: ProjectEnvironmentFiles },
         FetchForReviewHandler,
         MergeDiffHandler,
@@ -289,26 +289,26 @@ export class ProjectsModule {
         GetProjectKindHandler,
         GetDefinitionsProjectIdHandler,
         GetDefinitionsRepositoryStateHandler,
-        { provide: DEFINITIONS_REPOSITORY, useClass: ProjectDefinitionsRepository },
+        { provide: DEFINITIONS_REPOSITORY_READS, useClass: ProjectDefinitionsRepository },
         ListDefinitionsTreeHandler,
         ReadDefinitionsFilesHandler,
         ReadDefinitionsBlobsHandler,
         ReadDefinitionsBlobIdsHandler,
         PublishDefinitionsHandler,
         { provide: DEFINITIONS_PUBLISH, useClass: ProjectDefinitionsPublish },
-        { provide: PROJECT_DIRECTORY, useClass: ProjectProjectDirectory },
+        { provide: PROJECT_DIRECTORY, useClass: ProjectsDirectory },
         {
           provide: API_TOKEN_PROJECT_LOOKUP,
           inject: [PROJECT_DIRECTORY],
           useFactory: (directory: ProjectDirectory): ApiTokenProjectLookup => directory,
         },
-        { provide: PROJECT_REPOSITORIES, useClass: ProjectProjectRepositories },
+        { provide: PROJECT_REPOSITORIES, useClass: ProjectsRepositories },
       ],
       exports: [
         PROJECT_DIRECTORY,
         API_TOKEN_PROJECT_LOOKUP,
         PROJECT_REPOSITORIES,
-        DEFINITIONS_REPOSITORY,
+        DEFINITIONS_REPOSITORY_READS,
         DEFINITIONS_PUBLISH,
         ENVIRONMENT_FILES,
         REPOSITORY_DISCONNECT_STEPS,

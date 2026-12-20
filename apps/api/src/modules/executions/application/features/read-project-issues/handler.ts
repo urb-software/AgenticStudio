@@ -55,8 +55,8 @@ const NO_ANSWER = 'The agent worker could not read the Issues. Try again.';
 @Injectable()
 export class ReadProjectIssuesHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
-    @Inject(PROJECT_REPOSITORIES) private readonly remotes: ProjectRepositories,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(PROJECT_LOOKUP_REPOSITORY) private readonly lookups: ProjectLookupRepository,
     @Inject(WORKER_STATUS_STORE) private readonly statuses: WorkerStatusStore,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -94,10 +94,10 @@ export class ReadProjectIssuesHandler {
 
   /** The Project's own remote, once it is known to be a GitHub repository. */
   private async remoteOf(projectId: string): Promise<string> {
-    const kind = await this.kinds.kindOf(projectId);
+    const kind = await this.projectDirectory.kindOf(projectId);
     if (kind === null) throw new RunProjectNotFoundError();
     if (kind === 'definitions') throw new ProjectIssuesNotAvailableError('definitions');
-    const remote = await this.remotes.remoteFor(projectId);
+    const remote = await this.projectRepositories.remoteFor(projectId);
     if (remote.status === 'project_not_found') throw new RunProjectNotFoundError();
     if (remote.status === 'no_repository')
       throw new ProjectIssuesNotAvailableError('no_repository');

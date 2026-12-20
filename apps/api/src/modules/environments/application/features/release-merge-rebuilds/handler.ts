@@ -62,7 +62,7 @@ export class ReleaseMergeRebuildsHandler {
   constructor(
     @Inject(PREVIEW_MERGE_REBUILD_REPOSITORY)
     private readonly rebuilds: PreviewMergeRebuildRepository,
-    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -131,7 +131,7 @@ export class ReleaseMergeRebuildsHandler {
   }
 
   private async sourceOf(projectId: string): Promise<MergeRebuildRuleSource> {
-    const source = await this.sources.previewSourceStatus(projectId);
+    const source = await this.projectRepositories.previewSourceStatus(projectId);
     return source.status === 'ready'
       ? { ready: true, commit: source.commit, fetchedAt: source.fetchedAt }
       : { ready: false };

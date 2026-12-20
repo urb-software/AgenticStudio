@@ -1,7 +1,7 @@
 import { MAX_FILE_BYTES } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsRepositoryReads,
 } from '../../../../projects/contracts/index.js';
 import {
@@ -48,7 +48,8 @@ function contentOf(bytes: Uint8Array): AgentDraftFileContent {
 export class ReadAgentDraftFileHandler {
   constructor(
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
   ) {}
 
   async execute(input: ReadAgentDraftFileInput): Promise<ReadAgentDraftFileResult> {
@@ -67,9 +68,9 @@ export class ReadAgentDraftFileHandler {
     }
 
     const commit =
-      draft.baseCommit ?? (await this.definitions.current())?.repository?.headSha ?? null;
+      draft.baseCommit ?? (await this.definitionsRepository.current())?.repository?.headSha ?? null;
     if (commit === null) return { status: 'not_found' };
-    const read = await this.definitions.readFiles(commit, [input.path], MAX_FILE_BYTES);
+    const read = await this.definitionsRepository.readFiles(commit, [input.path], MAX_FILE_BYTES);
     if (read.status === 'repository_not_ready') return { status: 'not_found' };
     if (read.status === 'commit_missing') return { status: 'commit_missing' };
     if (read.status !== 'read') return { status: 'unreadable' };

@@ -49,7 +49,7 @@ export interface ReadAgentsResult extends AgentsRead {
 export class ReadAgentsHandler {
   constructor(
     private readonly reader: AgentsReader,
-    @Inject(PROJECT_DIRECTORY) private readonly defaults: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
   ) {}
 
   async execute(input: ReadAgentsInput = {}): Promise<ReadAgentsResult> {
@@ -72,7 +72,7 @@ export class ReadAgentsHandler {
     projectId: string,
     agents: AgentView[],
   ): Promise<NonNullable<ReadAgentsResult['forRun']>> {
-    const stored = await this.defaults.defaultAgentFor(projectId);
+    const stored = await this.projectDirectory.defaultAgentFor(projectId);
     if (stored.status === 'project_not_found') return stored;
     if (stored.kind === 'definitions') return { status: 'definitions_project' };
     const chosen = RunAgentPreselection.of(

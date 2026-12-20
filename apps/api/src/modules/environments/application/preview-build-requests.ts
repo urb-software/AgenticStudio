@@ -71,8 +71,8 @@ export interface PreparedPreviewBuild {
 @Injectable()
 export class PreviewBuildRequests {
   constructor(
-    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
-    @Inject(PROJECT_DIRECTORY) private readonly projects: ProjectDirectory,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(PREVIEW_LIMITS) private readonly limits: PreviewLimitsSettings,
@@ -86,7 +86,9 @@ export class PreviewBuildRequests {
 
   /** Throws `ProjectNotFoundError`. */
   async assertProject(projectId: string): Promise<void> {
-    if ((await this.sources.previewSourceStatus(projectId)).status === 'project_not_found') {
+    if (
+      (await this.projectRepositories.previewSourceStatus(projectId)).status === 'project_not_found'
+    ) {
       throw new ProjectNotFoundError();
     }
   }
@@ -103,7 +105,7 @@ export class PreviewBuildRequests {
    * authoritative one runs in `request`.
    */
   async prepareFromSettings(projectId: string): Promise<PreparedPreviewBuild> {
-    const source = await this.sources.previewSourceStatus(projectId);
+    const source = await this.projectRepositories.previewSourceStatus(projectId);
     if (source.status === 'project_not_found') throw new ProjectNotFoundError();
     const settings = await this.settings.find(projectId);
     if (settings === null) throw new PreviewSettingsMissingError();
@@ -163,7 +165,7 @@ export class PreviewBuildRequests {
       if (!(error instanceof PreviewLimitReachedError)) throw error;
       // The names are read after the transaction: no I/O of another module runs under the lock.
       throw error.withNames(
-        await this.projects.projectNames(error.running.map((preview) => preview.projectId)),
+        await this.projectDirectory.projectNames(error.running.map((preview) => preview.projectId)),
       );
     }
   }

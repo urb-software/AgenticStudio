@@ -32,7 +32,7 @@ export type TakeRunServersResult = RunServer[];
 @Injectable()
 export class TakeRunServersHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly projects: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(PROJECT_MCP_SERVERS_REPOSITORY)
     private readonly bindings: ProjectMcpServersRepository,
     @Inject(MCP_SERVER_REPOSITORY) private readonly servers: McpServerRepository,
@@ -40,7 +40,8 @@ export class TakeRunServersHandler {
   ) {}
 
   async execute(input: TakeRunServersInput): Promise<TakeRunServersResult> {
-    if ((await this.projects.kindOf(input.projectId)) === null) throw new ProjectNotFoundError();
+    if ((await this.projectDirectory.kindOf(input.projectId)) === null)
+      throw new ProjectNotFoundError();
     const on = new Set((await this.bindings.find(input.projectId)).serverIds);
     const taken: RunServer[] = [];
     for (const server of (await this.servers.findAll()).filter(({ id }) => on.has(id))) {

@@ -63,8 +63,8 @@ export class MergeRunHandler {
     @Inject(MERGE_HOST) private readonly host: MergeHost,
     @Inject(MERGE_SETTINGS) private readonly settings: MergeSettings,
     @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(PROJECT_REPOSITORIES) private readonly integrationFetches: ProjectRepositories,
-    @Inject(PROJECT_DIRECTORY) private readonly mergeMethods: ProjectDirectory,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(MERGED_RUN_PREVIEWS) private readonly previews: MergedRunPreviews,
   ) {}
 
@@ -120,7 +120,7 @@ export class MergeRunHandler {
     }
 
     // Read once, after every precondition passed: the approval records it and the merge uses it.
-    const method = await this.mergeMethods.mergeMethodFor(run.projectId);
+    const method = await this.projectDirectory.mergeMethodFor(run.projectId);
     const approval = MergeApproval.approve(
       {
         id: randomUUID(),
@@ -249,7 +249,7 @@ export class MergeRunHandler {
     approval: MergeApproval,
   ): Promise<MergeApproval> {
     try {
-      const fetched = await this.integrationFetches.fetchIntegrationBranch(projectId);
+      const fetched = await this.projectRepositories.fetchIntegrationBranch(projectId);
       if (fetched.status !== 'started') return approval;
     } catch {
       return approval;

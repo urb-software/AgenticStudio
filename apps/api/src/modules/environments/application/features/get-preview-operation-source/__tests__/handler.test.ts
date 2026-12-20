@@ -13,7 +13,7 @@ import { PreviewComposeFile } from '../../../../domain/value-objects/preview-com
 import { PreviewLimits } from '../../../../domain/value-objects/preview-limits.js';
 import { PreviewPort } from '../../../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../../../domain/value-objects/preview-service.js';
-import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import { FakeProjectRepositories } from '../../../ports/__tests__/fake-project-repositories.js';
 import { GetPreviewOperationSourceHandler } from '../handler.js';
 
 const ID = '0b2f6d52-3d0b-4d6e-8a44-6b3c1d8f2a10';
@@ -25,12 +25,12 @@ const COMMIT = 'a'.repeat(40);
 
 describe('GetPreviewOperationSourceHandler', () => {
   let operations: InMemoryPreviewOperationRepository;
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   let handler: GetPreviewOperationSourceHandler;
 
   beforeEach(() => {
     operations = new InMemoryPreviewOperationRepository();
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     handler = new GetPreviewOperationSourceHandler(operations, sources);
   });
 

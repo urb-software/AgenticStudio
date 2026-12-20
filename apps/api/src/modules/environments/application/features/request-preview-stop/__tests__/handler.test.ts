@@ -10,7 +10,7 @@ import {
 } from '../../../../domain/errors/preview-settings-errors.js';
 import { InMemoryPreviewOperationRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-operation-repository.js';
 import { InMemoryPreviewSettingsRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-settings-repository.js';
-import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import { FakeProjectRepositories } from '../../../ports/__tests__/fake-project-repositories.js';
 import {
   KIT_CONTROLLER,
   KIT_NOW as NOW,
@@ -25,14 +25,14 @@ const BUILD = '0b2f6d52-3d0b-4d6e-8a44-6b3c1d8f2a10';
 const CHANGE = '1c3a7e63-4e1c-4e7f-9b55-7c4d2e9a3b21';
 
 describe('RequestPreviewStopHandler', () => {
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   const kinds = new FakeProjectDirectory();
   let operations: InMemoryPreviewOperationRepository;
   let kit: ReturnType<typeof previewBuildRequests>;
   let handler: RequestPreviewStopHandler;
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     kinds.kind = 'code';
     operations = new InMemoryPreviewOperationRepository();
     kit = previewBuildRequests(operations, sources, new InMemoryPreviewSettingsRepository());

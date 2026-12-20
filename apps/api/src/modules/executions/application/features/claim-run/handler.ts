@@ -217,7 +217,7 @@ export class ClaimRunHandler {
   private readonly logger = new Logger('ClaimRun');
 
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(RUN_REPOSITORY) private readonly runs: RunRepository,
     @Inject(RUN_LOG) private readonly logs: RunLog,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -249,7 +249,7 @@ export class ClaimRunHandler {
     }
     const overdue = OverdueStepRule.at(now);
     await this.runs.timeOutOverdueSteps(overdue.now, overdue.graceMinutes);
-    const excluded = await this.kinds.definitionsProjectId();
+    const excluded = await this.projectDirectory.definitionsProjectId();
     for (;;) {
       const run = await this.runs.claimNext(workerId, now, excluded);
       if (!run) return null;

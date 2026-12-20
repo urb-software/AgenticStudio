@@ -31,7 +31,7 @@ export interface ClaimLookupsResult {
 @Injectable()
 export class ClaimLookupsHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     @Inject(RUN_LOOKUP_REPOSITORY) private readonly lookups: RunLookupRepository,
     @Inject(PROJECT_LOOKUP_REPOSITORY) private readonly projectLookups: ProjectLookupRepository,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -39,7 +39,7 @@ export class ClaimLookupsHandler {
 
   async execute(input: ClaimLookupsInput): Promise<ClaimLookupsResult> {
     // The hand-out is the store's one atomic step; the rule supplies its lease and limit.
-    const excluded = await this.kinds.definitionsProjectId();
+    const excluded = await this.projectDirectory.definitionsProjectId();
     const rule = LookupHandOutRule.at(this.clock.now());
     const lookups = await this.lookups.claim(input.workerId, rule, excluded);
     const projectLookups =

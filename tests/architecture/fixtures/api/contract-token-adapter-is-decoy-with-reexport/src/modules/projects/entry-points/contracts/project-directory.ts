@@ -1,3 +1,3 @@
-class ProjectProjectDirectory {}
+class ProjectsDirectory {}
 
-export { AppDirectory as ProjectProjectDirectory } from '../../application/app-directory.js';
+export { AppDirectory as ProjectsDirectory } from '../../application/app-directory.js';

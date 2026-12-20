@@ -43,7 +43,7 @@ export class ClosePullRequestHandler {
     @Inject(MERGE_HOST) private readonly host: MergeHost,
     @Inject(MERGE_SETTINGS) private readonly settings: MergeSettings,
     @Inject(CLOCK) private readonly clock: Clock,
-    @Inject(PROJECT_REPOSITORIES) private readonly integrationFetches: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
   ) {}
 
   async execute(input: ClosePullRequestInput): Promise<ClosePullRequestResult> {
@@ -102,7 +102,7 @@ export class ClosePullRequestHandler {
   /** Best effort: the Clone catching up never undoes the close. */
   private async fetchIntegrationBranch(projectId: string): Promise<void> {
     try {
-      await this.integrationFetches.fetchIntegrationBranch(projectId);
+      await this.projectRepositories.fetchIntegrationBranch(projectId);
     } catch {
       // The Repository record carries a fetch that failed.
     }

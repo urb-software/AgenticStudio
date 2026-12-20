@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   DEFINITIONS_PUBLISH,
   type DefinitionsRepositoryReads,
   type DefinitionsPublish,
@@ -65,8 +65,9 @@ export class PublishAgentDraftHandler {
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
     private readonly base: AgentDraftBaseReader,
     private readonly reader: AgentDraftReader,
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
-    @Inject(DEFINITIONS_PUBLISH) private readonly publisher: DefinitionsPublish,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_PUBLISH) private readonly definitionsPublish: DefinitionsPublish,
     @Inject(PUBLISH_LOCK) private readonly lock: PublishLock,
     @Inject(DEFINITIONS_COMMIT_IDENTITY) private readonly identity: CommitIdentitySource,
   ) {}
@@ -119,7 +120,7 @@ export class PublishAgentDraftHandler {
     }
 
     const changes = await this.changesOf(draft, baseCommit, input.version);
-    const result = await this.publisher.publish({
+    const result = await this.definitionsPublish.publish({
       baseCommit,
       changes,
       message: message.value,
@@ -156,7 +157,7 @@ export class PublishAgentDraftHandler {
     const modified = written.filter((file) => file.change === 'modified').map((file) => file.path);
     const modes = new Map<string, boolean>();
     if (modified.length > 0) {
-      const ids = await this.definitions.blobIds(baseCommit, modified);
+      const ids = await this.definitionsRepository.blobIds(baseCommit, modified);
       if (ids.status !== 'read') throw new DraftBaseUnreadableError();
       for (const { path, executable } of ids.blobs) modes.set(path, executable);
     }

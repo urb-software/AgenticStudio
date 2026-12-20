@@ -4,7 +4,10 @@ import { PreviewOperation } from '../../../../domain/entities/preview-operation.
 import { InMemoryPreviewMergeRebuildRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-merge-rebuild-repository.js';
 import { InMemoryPreviewOperationRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-operation-repository.js';
 import { InMemoryPreviewSettingsRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-settings-repository.js';
-import { COMMIT, FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import {
+  COMMIT,
+  FakeProjectRepositories,
+} from '../../../ports/__tests__/fake-project-repositories.js';
 import {
   KIT_NOW as NOW,
   previewBuildRequests,
@@ -23,7 +26,7 @@ const MERGED = COMMIT;
 const minutes = (count: number) => new Date(NOW.getTime() + count * 60_000);
 
 describe('ReleaseMergeRebuildsHandler', () => {
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
   let rebuilds: InMemoryPreviewMergeRebuildRepository;
@@ -43,7 +46,7 @@ describe('ReleaseMergeRebuildsHandler', () => {
   }
 
   beforeEach(async () => {
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     settings = new InMemoryPreviewSettingsRepository();
     operations = new InMemoryPreviewOperationRepository();
     rebuilds = new InMemoryPreviewMergeRebuildRepository();

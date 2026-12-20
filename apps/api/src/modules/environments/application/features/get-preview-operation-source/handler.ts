@@ -41,7 +41,7 @@ export type GetPreviewOperationSourceResult =
 export class GetPreviewOperationSourceHandler {
   constructor(
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
-    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
   ) {}
 
   async execute(input: GetPreviewOperationSourceInput): Promise<GetPreviewOperationSourceResult> {
@@ -49,7 +49,7 @@ export class GetPreviewOperationSourceHandler {
     if (operation === null) throw new PreviewOperationNotFoundError();
     operation.assertHeldBy(input.controllerId);
     if (operation.build === null) throw new PreviewOperationNotABuildError();
-    const opened = await this.sources.openArchive(
+    const opened = await this.projectRepositories.openArchive(
       operation.projectId,
       operation.build.commit,
       PreviewArchiveLimit.standard().maxBytes,

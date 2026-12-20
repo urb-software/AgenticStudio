@@ -15,4 +15,4 @@ class LocalDirectory implements ProjectDirectory {
   }
 }
 
-export { LocalDirectory as ProjectProjectDirectory };
+export { LocalDirectory as ProjectsDirectory };

@@ -14,8 +14,8 @@ import { InvalidPreviewServiceError } from '../../../../domain/value-objects/pre
 import {
   COMMIT,
   COMPOSE_TEXT,
-  FakePreviewSources,
-} from '../../../ports/__tests__/fake-preview-sources.js';
+  FakeProjectRepositories,
+} from '../../../ports/__tests__/fake-project-repositories.js';
 import { previewKit } from '../../../__tests__/preview-test-kit.js';
 import { SavePreviewSettingsHandler } from '../handler.js';
 import { FakeProjectDirectory } from '../../../ports/__tests__/fake-project-directory.js';
@@ -24,14 +24,14 @@ const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 const INPUT = { projectId: PROJECT, composeFile: 'compose.yaml', service: 'web', port: 80 };
 
 describe('SavePreviewSettingsHandler', () => {
-  let sources: FakePreviewSources;
+  let sources: FakeProjectRepositories;
   const kinds = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let domain: { domain: string | null };
   let handler: SavePreviewSettingsHandler;
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
+    sources = new FakeProjectRepositories();
     kinds.kind = 'code';
     settings = new InMemoryPreviewSettingsRepository();
     domain = { domain: 'preview.example.test' };
