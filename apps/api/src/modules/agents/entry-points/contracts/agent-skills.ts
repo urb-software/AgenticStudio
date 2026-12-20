@@ -1,8 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import {
-  type ReadRunSkillsFailure,
-  ReadRunSkillsHandler,
-} from '../../application/features/read-run-skills/handler.js';
+import { ReadRunSkillDescriptionsHandler } from '../../application/features/read-run-skill-descriptions/handler.js';
+import { ReadRunSkillFilesHandler } from '../../application/features/read-run-skill-files/handler.js';
+import type { RunSkillsFailure as SkillsFailure } from '../../application/skills-reader.js';
 import type {
   AgentSkills,
   RunSkillDescriptionsRead,
@@ -10,13 +9,16 @@ import type {
   RunSkillsFailure,
 } from '../../contracts/index.js';
 
-/** The driving adapter of {@link AgentSkills}: it maps each call to the handler and holds no rule. */
+/** The driving adapter of {@link AgentSkills}: it maps each call to its handler and holds no rule. */
 @Injectable()
 export class ReadRunSkillsAgentSkills implements AgentSkills {
-  constructor(private readonly handler: ReadRunSkillsHandler) {}
+  constructor(
+    private readonly descriptions: ReadRunSkillDescriptionsHandler,
+    private readonly folders: ReadRunSkillFilesHandler,
+  ) {}
 
   async describe(names: readonly string[], commit: string): Promise<RunSkillDescriptionsRead> {
-    const read = await this.handler.execute({ names, commit, include: 'descriptions' });
+    const read = await this.descriptions.execute({ names, commit });
     if (read.status !== 'found') return failure(read);
     return {
       status: 'found',
@@ -25,7 +27,7 @@ export class ReadRunSkillsAgentSkills implements AgentSkills {
   }
 
   async files(names: readonly string[], commit: string): Promise<RunSkillFilesRead> {
-    const read = await this.handler.execute({ names, commit, include: 'files' });
+    const read = await this.folders.execute({ names, commit });
     if (read.status !== 'found') return failure(read);
     return {
       status: 'found',
@@ -38,7 +40,7 @@ export class ReadRunSkillsAgentSkills implements AgentSkills {
   }
 }
 
-function failure(read: ReadRunSkillsFailure): RunSkillsFailure {
+function failure(read: SkillsFailure): RunSkillsFailure {
   switch (read.status) {
     case 'invalid':
       return {

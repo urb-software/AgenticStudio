@@ -27,15 +27,17 @@ const file = (path: string): DefinitionsTreeEntry => ({
   executable: false,
 });
 
-function resolutions(files: Record<string, string>, snapshot: RepositorySnapshot | null) {
+function resolutions(
+  files: Record<string, string>,
+  snapshot: RepositorySnapshot | null,
+  tree?: DefinitionsTreeResult,
+) {
   const fake = {
     current: vi.fn(() => Promise.resolve(currentOf(snapshot))),
     listTree: vi.fn((): Promise<DefinitionsTreeResult> =>
-      Promise.resolve({
-        status: 'listed',
-        entries: Object.keys(files).map(file),
-        truncated: false,
-      }),
+      Promise.resolve(
+        tree ?? { status: 'listed', entries: Object.keys(files).map(file), truncated: false },
+      ),
     ),
     readFiles: vi.fn((_commit: string, paths: readonly string[]): Promise<DefinitionsFilesResult> =>
       Promise.resolve({
@@ -69,7 +71,10 @@ const READY = { state: 'ready', commit: COMMIT } as const;
 
 describe('ReadAgentsAgentResolutions', () => {
   it('resolves a built-in agent without a Repository: no commit, no instructions', async () => {
-    const resolved = await resolutions({}, null).resolveForRun('default-codex');
+    const resolved = await resolutions({}, null).resolve({
+      name: 'default-codex',
+      at: 'last_fetched',
+    });
 
     expect(resolved).toEqual({
       status: 'resolved',
@@ -89,7 +94,7 @@ describe('ReadAgentsAgentResolutions', () => {
     const resolved = await resolutions(
       { 'agents/reviewer/AGENT.md': entry('reviewer', 'claude_code', 'model: opus\n') },
       READY,
-    ).resolveForRun('reviewer');
+    ).resolve({ name: 'reviewer', at: 'last_fetched' });
 
     expect(resolved).toEqual({
       status: 'resolved',
@@ -115,7 +120,7 @@ describe('ReadAgentsAgentResolutions', () => {
         'skills/notes/SKILL.md': skill('notes'),
       },
       READY,
-    ).resolveForRun('reviewer');
+    ).resolve({ name: 'reviewer', at: 'last_fetched' });
 
     expect(resolved).toMatchObject({
       status: 'resolved',
@@ -129,7 +134,7 @@ describe('ReadAgentsAgentResolutions', () => {
         'agents/default-codex/AGENT.md': entry('default-codex', 'codex', 'skills:\n  - lint\n'),
       },
       READY,
-    ).resolveForRun('default-codex');
+    ).resolve({ name: 'default-codex', at: 'last_fetched' });
 
     expect(resolved).toMatchObject({ agent: { source: 'built_in', skills: [] } });
   });
@@ -138,21 +143,24 @@ describe('ReadAgentsAgentResolutions', () => {
     const resolved = await resolutions(
       { 'agents/broken/AGENT.md': '---\nname: broken\n---\nNo provider.\n' },
       READY,
-    ).resolveForRun('broken');
+    ).resolve({ name: 'broken', at: 'last_fetched' });
 
     expect(resolved).toEqual({ status: 'not_usable' });
   });
 
   it('refuses a name no agent has as unknown', async () => {
     await expect(
-      resolutions({ 'agents/reviewer/AGENT.md': entry('reviewer', 'codex') }, READY).resolveForRun(
-        'nobody',
-      ),
+      resolutions({ 'agents/reviewer/AGENT.md': entry('reviewer', 'codex') }, READY).resolve({
+        name: 'nobody',
+        at: 'last_fetched',
+      }),
     ).resolves.toEqual({ status: 'unknown' });
   });
 
   it('does not find a definitions agent while no Repository is connected', async () => {
-    await expect(resolutions({}, null).resolveForRun('reviewer')).resolves.toEqual({
+    await expect(
+      resolutions({}, null).resolve({ name: 'reviewer', at: 'last_fetched' }),
+    ).resolves.toEqual({
       status: 'unknown',
     });
   });
@@ -161,11 +169,37 @@ describe('ReadAgentsAgentResolutions', () => {
     const resolved = await resolutions(
       { 'agents/default-codex/AGENT.md': entry('default-codex', 'codex') },
       READY,
-    ).resolveForRun('default-codex');
+    ).resolve({ name: 'default-codex', at: 'last_fetched' });
 
     expect(resolved).toMatchObject({
       status: 'resolved',
       agent: { source: 'built_in', commit: null, instructions: '' },
     });
+  });
+
+  it('resolves a definitions agent at exactly the commit asked for', async () => {
+    const other = 'b'.repeat(40);
+    const resolved = await resolutions(
+      { 'agents/reviewer/AGENT.md': entry('reviewer', 'codex') },
+      READY,
+    ).resolve({ name: 'reviewer', at: 'commit', commit: other });
+
+    expect(resolved).toMatchObject({
+      status: 'resolved',
+      agent: { name: 'reviewer', source: 'definitions', commit: other },
+    });
+  });
+
+  it('is not usable at a commit the Clone cannot be read at, and unknown for a missing name', async () => {
+    await expect(
+      resolutions({}, READY, { status: 'commit_missing' }).resolve({
+        name: 'reviewer',
+        at: 'commit',
+        commit: COMMIT,
+      }),
+    ).resolves.toEqual({ status: 'not_usable' });
+    await expect(
+      resolutions({}, READY).resolve({ name: 'nobody', at: 'commit', commit: COMMIT }),
+    ).resolves.toEqual({ status: 'unknown' });
   });
 });

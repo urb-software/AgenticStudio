@@ -85,13 +85,10 @@ describe('StartRunHandler', () => {
   const known: Record<string, AgentResolution> = {};
   const resolved: string[] = [];
   const agents: AgentResolutions = {
-    resolveForRun: (name) => {
-      resolved.push(name);
-      return Promise.resolve(known[name] ?? { status: 'unknown' });
-    },
-    resolveAt: (commit, name) => {
-      resolvedAt.push(`${commit}:${name}`);
-      return Promise.resolve(known[name] ?? { status: 'unknown' });
+    resolve: (request) => {
+      if (request.at === 'commit') resolvedAt.push(`${request.commit}:${request.name}`);
+      else resolved.push(request.name);
+      return Promise.resolve(known[request.name] ?? { status: 'unknown' });
     },
   };
   const resolvedAt: string[] = [];

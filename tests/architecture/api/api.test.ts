@@ -1495,11 +1495,6 @@ describeGate('api', apiGate, 'apps/api', [
     qualityRow: 'Each contract method of a module calls its own handler',
   },
   {
-    fixture: 'contract-pinned-two-modes',
-    expected: [],
-    qualityRow: 'Each contract method of a module calls its own handler',
-  },
-  {
     fixture: 'contract-methods-share-handler-through-alias',
     expected: ['api-contract-methods-own-handlers'],
     qualityRow: ROW_CONTRACT_HANDLER_FAIL,
@@ -1521,16 +1516,6 @@ describeGate('api', apiGate, 'apps/api', [
   },
   {
     fixture: 'contract-methods-share-handler-through-readonly-parameter',
-    expected: ['api-contract-methods-own-handlers'],
-    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
-  },
-  {
-    fixture: 'contract-pinned-handler-gains-a-method',
-    expected: ['api-contract-methods-own-handlers'],
-    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
-  },
-  {
-    fixture: 'contract-pinned-handler-gains-another-adapter',
     expected: ['api-contract-methods-own-handlers'],
     qualityRow: ROW_CONTRACT_HANDLER_FAIL,
   },

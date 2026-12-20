@@ -24,17 +24,19 @@ export interface ResolvedAgent {
 export type AgentResolution =
   { status: 'resolved'; agent: ResolvedAgent } | { status: 'unknown' | 'not_usable' };
 
+/**
+ * Which definitions to read the agent from: those at the Repository's last fetched commit, or
+ * exactly `commit`, so the Phases of a Workflow read at one commit all record that commit.
+ */
+export type AgentResolutionRequest =
+  { name: string; at: 'last_fetched' } | { name: string; at: 'commit'; commit: string };
+
 export interface AgentResolutions {
   /**
-   * The agent of this name as it stands at the definitions Repository's last fetched commit, or
-   * why none can be used. A built-in agent needs no Repository.
+   * The agent of this name at the requested definitions, or why none can be used. A built-in
+   * agent needs no Repository. At a commit, `not_usable` when the Clone cannot be read at it.
    */
-  resolveForRun(name: string): Promise<AgentResolution>;
-  /**
-   * The definitions agent of this name at exactly `commit`, so the Phases of a Workflow read at one
-   * commit all record that commit. `not_usable` when the Clone cannot be read at it.
-   */
-  resolveAt(commit: string, name: string): Promise<AgentResolution>;
+  resolve(request: AgentResolutionRequest): Promise<AgentResolution>;
 }
 
 export const AGENT_FOLDERS = Symbol('AGENT_FOLDERS');
