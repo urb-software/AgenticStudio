@@ -1571,6 +1571,31 @@ describeGate('api', apiGate, 'apps/api', [
     qualityRow: ROW_CONTRACT_TOKEN_FAIL,
   },
   {
+    fixture: 'contract-methods-share-handler-through-re-alias',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_PASSED_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-destructured-execute',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_PASSED_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-this-element-access',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-by-unrelated-same-name',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-by-reexported-class',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
     fixture: 'reference-module',
     expected: [],
     qualityRow: 'The reference module fixture (the complete approved layout)',

@@ -261,8 +261,9 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
           }
           if (ts.isVariableDeclaration(node) && node.initializer) {
             const init = node.initializer;
-            if (ts.isIdentifier(node.name) && isThisField(init)) {
-              aliases.set(node.name.text, init.name.text);
+            const aliased = thisFieldName(init);
+            if (ts.isIdentifier(node.name) && aliased !== undefined) {
+              aliases.set(node.name.text, aliased);
             } else if (
               ts.isObjectBindingPattern(node.name) &&
               init.kind === ts.SyntaxKind.ThisKeyword
@@ -343,7 +344,8 @@ function isExecuteAccess(
 
 /** The injected field a handler expression reads: `this.h`, or an alias of it. */
 function handlerField(node: ts.Node, aliases: Map<string, string>): string | undefined {
-  if (isThisField(node)) return node.name.text;
+  const field = thisFieldName(node);
+  if (field !== undefined) return field;
   return ts.isIdentifier(node) ? aliases.get(node.text) : undefined;
 }
 
@@ -366,8 +368,13 @@ function handlerUse(
         parent.name === node) ||
       (ts.isBindingElement(parent) && parent.propertyName === node);
     if (isName) return undefined;
-  } else if (!isThisField(node)) return undefined;
-  if (ts.isVariableDeclaration(parent) && parent.initializer === node) return undefined;
+  } else if (thisFieldName(node) === undefined) return undefined;
+  const isAliasDeclaration =
+    ts.isVariableDeclaration(parent) &&
+    parent.initializer === node &&
+    ts.isIdentifier(parent.name) &&
+    thisFieldName(node) !== undefined;
+  if (isAliasDeclaration) return undefined;
   const type = fieldTypes.get(handlerField(node, aliases) ?? '');
   return type !== undefined && HANDLER_SUFFIX.test(type) ? type : undefined;
 }
@@ -395,8 +402,19 @@ function isPinned(handler: string, methods: { path: string; method: string }[]):
   );
 }
 
-function isThisField(node: ts.Node): node is ts.PropertyAccessExpression {
-  return ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword;
+/** `h` for `this.h` and `this['h']`; none for any other expression. */
+function thisFieldName(node: ts.Node): string | undefined {
+  if (ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword) {
+    return node.name.text;
+  }
+  if (
+    ts.isElementAccessExpression(node) &&
+    node.expression.kind === ts.SyntaxKind.ThisKeyword &&
+    ts.isStringLiteralLike(node.argumentExpression)
+  ) {
+    return node.argumentExpression.text;
+  }
+  return undefined;
 }
 
 /** The body of a method, getter or arrow-function member; none for any other member. */

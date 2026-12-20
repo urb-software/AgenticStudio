@@ -29,6 +29,8 @@ const ADAPTER_FILE =
   /^src\/modules\/[^/]+\/entry-points\/contracts\/(?!(?:.*\/)?__tests__\/).+\.ts$/;
 
 interface Provision {
+  /** The `contracts/index.ts` the `provide` identifier is imported from, and its name there. */
+  declaredIn: string | undefined;
   token: string;
   /** The class file of a `useClass` provider; the module file for any other kind. */
   file: string;
@@ -49,7 +51,9 @@ export function contractTokenViolations(baseDir: string): Violation[] {
   return modules.flatMap((module) => {
     const index = `src/modules/${module}/contracts/index.ts`;
     return tokensOf(baseDir, index).flatMap((token): Violation[] => {
-      const provided = provisions.filter((provision) => provision.token === token);
+      const provided = provisions.filter(
+        (provision) => provision.token === token && provision.declaredIn === index,
+      );
       if (provided.length === 0) {
         return [{ rule: CONTRACT_TOKEN_RULES[0]!, from: index, to: `${token} has no provider` }];
       }
@@ -60,7 +64,9 @@ export function contractTokenViolations(baseDir: string): Violation[] {
           rule: CONTRACT_TOKEN_RULES[0]!,
           from: index,
           to: `${token} is provided ${
-            provision.useClass ? `by ${provision.file}` : `without a class in ${provision.file}`
+            provision.useClass
+              ? `by ${provision.file}`
+              : `by no class declared in ${provision.file}`
           }, not by an adapter in entry-points/contracts/`,
         }));
     });
@@ -109,14 +115,19 @@ function isSymbolCall(node: ts.Expression): boolean {
 /** The `{ provide: TOKEN, … }` objects of a module file, at any depth. */
 function provisionsOf(baseDir: string, path: string): Provision[] {
   const source = parse(baseDir, path);
-  const imported = new Map<string, string>();
+  const imported = new Map<string, { file: string; name: string }>();
   for (const statement of source.statements.filter(ts.isImportDeclaration)) {
     const bindings = statement.importClause?.namedBindings;
     const from = ts.isStringLiteral(statement.moduleSpecifier)
       ? target(path, statement.moduleSpecifier.text)
       : undefined;
     if (!from || !bindings || !ts.isNamedImports(bindings)) continue;
-    for (const element of bindings.elements) imported.set(element.name.text, from);
+    for (const element of bindings.elements) {
+      imported.set(element.name.text, {
+        file: from,
+        name: (element.propertyName ?? element.name).text,
+      });
+    }
   }
   const found: Provision[] = [];
   const visit = (node: ts.Node): void => {
@@ -128,13 +139,16 @@ function provisionsOf(baseDir: string, path: string): Provision[] {
       const provide = property('provide');
       const useClass = property('useClass');
       if (provide) {
-        const token = provide.getText().split('.').pop()!;
-        const file =
+        const token = ts.isIdentifier(provide) ? imported.get(provide.text) : undefined;
+        const klass =
           useClass && ts.isIdentifier(useClass) ? imported.get(useClass.text) : undefined;
+        const file = klass ? posix.normalize(klass.file) : undefined;
         found.push({
-          token,
-          file: file ? posix.normalize(file) : path,
-          useClass: file !== undefined,
+          declaredIn: token ? posix.normalize(token.file) : undefined,
+          token: token?.name ?? provide.getText(),
+          file: file ?? path,
+          useClass:
+            file !== undefined && klass !== undefined && declaresClass(baseDir, file, klass.name),
         });
       }
     }
@@ -142,4 +156,15 @@ function provisionsOf(baseDir: string, path: string): Provision[] {
   };
   visit(source);
   return found;
+}
+
+/** The file itself declares the class: a re-export of a class declared elsewhere does not count. */
+function declaresClass(baseDir: string, path: string, name: string): boolean {
+  try {
+    return parse(baseDir, path).statements.some(
+      (statement) => ts.isClassDeclaration(statement) && statement.name?.text === name,
+    );
+  } catch {
+    return false;
+  }
 }
