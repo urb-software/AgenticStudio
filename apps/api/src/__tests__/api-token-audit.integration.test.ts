@@ -266,11 +266,12 @@ describe('API token audit (PostgreSQL + Redis via Testcontainers)', () => {
       });
     });
 
-    it("records a Project outside the token's reach as outside_reach with its id, and a missing one not at all, with identical answers", async () => {
+    it("records a Project outside the token's reach as outside_reach with its id, and a listed Project that no longer exists not at all, with identical answers", async () => {
       const alpha = await makeProject('Alpha');
       const beta = await makeProject('Beta');
-      const missing = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
-      const { value, id } = await makeToken([alpha]);
+      const missing = await makeProject('Gone');
+      const { value, id } = await makeToken([alpha, missing]);
+      await db().$executeRaw`DELETE FROM projects WHERE id = ${missing}::uuid`;
       await db().$executeRaw`TRUNCATE TABLE api_token_audit`;
 
       const inside = await http().get(`/api/projects/${alpha}`).set(bearer(value));
