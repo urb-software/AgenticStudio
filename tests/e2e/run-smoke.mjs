@@ -78,6 +78,9 @@ const LINUX_TESTS = [
   'operator starts runs and follows them to their result',
   'a Run started from an Issue: the chooser, the Task and the link on the Run page, in both themes',
 ];
+/** The API token test: a Playwright project of its own, and it runs on every platform. */
+const TOKEN_TEST = 'an API token created on the Tokens screen reads its Project, then is revoked';
+const TOKEN_PROJECT = 'desktop-token';
 /** Smoke tests that run at desktop width only; they are skipped in the other projects. */
 const DESKTOP_ONLY_TESTS = ['operator starts runs and follows them to their result'];
 /** Fixture Repositories per Playwright project: the repository test's, the Run test's and the Issues test's. */
@@ -303,7 +306,13 @@ async function assertLinuxTestsRan(reportPath) {
   for (const title of LINUX_TESTS) assertTestRan(report, title);
 }
 
-function assertTestRan(report, title) {
+/** The tests that run on every platform must have passed too, not been skipped. */
+async function assertTokenTestRan(reportPath) {
+  const report = JSON.parse(await readFile(reportPath, 'utf8'));
+  assertTestRan(report, TOKEN_TEST, [TOKEN_PROJECT]);
+}
+
+function assertTestRan(report, title, onlyProjects) {
   const outcomes = [];
   const visit = (suite) => {
     for (const spec of suite.specs ?? []) {
@@ -315,13 +324,14 @@ function assertTestRan(report, title) {
     for (const child of suite.suites ?? []) visit(child);
   };
   for (const suite of report.suites ?? []) visit(suite);
-  const projects = DESKTOP_ONLY_TESTS.includes(title) ? ['desktop'] : PLAYWRIGHT_PROJECTS;
+  const projects =
+    onlyProjects ?? (DESKTOP_ONLY_TESTS.includes(title) ? ['desktop'] : PLAYWRIGHT_PROJECTS);
   // A desktop-only test is skipped in the other projects; that is not checked, only desktop is.
   const checked = outcomes.filter((outcome) => projects.includes(outcome.split(':')[0]));
   const expected = projects.map((name) => `${name}:passed`).sort();
   if (JSON.stringify(checked.sort()) !== JSON.stringify(expected)) {
     throw new Error(
-      `the smoke test "${title}" must pass in ${projects.join(' and ')} on Linux; ` +
+      `the smoke test "${title}" must pass in ${projects.join(' and ')}; ` +
         `got ${outcomes.length > 0 ? outcomes.join(', ') : 'no run'}`,
     );
   }
@@ -421,6 +431,8 @@ async function main() {
     // (accepted only under NODE_ENV=test).
     STUDIO_MERGE_TOKEN: mergeToken,
     STUDIO_MERGE_GITHUB_API_URL: `http://127.0.0.1:${GITHUB_STUB_PORT}`,
+    // On for this run only (the default is off): the API token test needs tokens to be accepted.
+    STUDIO_API_TOKENS_ENABLED: 'true',
   };
 
   startServer('api', process.execPath, ['apps/api/dist/main.js'], serverEnv);
@@ -526,6 +538,7 @@ async function main() {
       PLAYWRIGHT_JSON_OUTPUT_NAME: reportPath,
     },
   );
+  await assertTokenTestRan(reportPath);
   if (LINUX) await assertLinuxTestsRan(reportPath);
   if (LINUX) {
     await runAgentPhase({
