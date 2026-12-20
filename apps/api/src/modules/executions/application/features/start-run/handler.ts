@@ -112,7 +112,7 @@ export class StartRunHandler {
           ...(requested.agent === undefined ? {} : { agent: requested.agent }),
           ...(input.provider === undefined ? {} : { provider: input.provider }),
         });
-        const resolution = await this.agents.resolveForRun(choice.name);
+        const resolution = await this.agents.resolve({ name: choice.name, at: 'last_fetched' });
         if (resolution.status !== 'resolved') {
           throw resolution.status === 'unknown'
             ? new AgentUnknownError(choice.name)
@@ -180,7 +180,11 @@ export class StartRunHandler {
     const phaseAgents: ResolvedAgent[] = [];
     for (const item of plan.items) {
       if (item.kind === 'checkpoint') continue;
-      const resolved = await this.agents.resolveAt(plan.commit, item.agent);
+      const resolved = await this.agents.resolve({
+        name: item.agent,
+        at: 'commit',
+        commit: plan.commit,
+      });
       if (resolved.status !== 'resolved') {
         throw new WorkflowNotUsableError(
           `The Phase "${item.id}" names the agent "${item.agent}", which cannot be used at the ` +

@@ -52,8 +52,8 @@ describe('a Draft reaches no agent', () => {
     const { list, resolutions, folders, files, save, remove } = setup();
     const before = {
       list: await list.execute(),
-      resolved: await resolutions.resolveForRun('reviewer'),
-      added: await resolutions.resolveForRun('drafted'),
+      resolved: await resolutions.resolve({ name: 'reviewer', at: 'last_fetched' }),
+      added: await resolutions.resolve({ name: 'drafted', at: 'last_fetched' }),
       folder: await folders.folderAt('reviewer', BASE_COMMIT),
       draftedFolder: await folders.folderAt('drafted', BASE_COMMIT),
       tree: await files.execute(),
@@ -70,8 +70,12 @@ describe('a Draft reaches no agent', () => {
     await remove.execute({ path: 'agents/reviewer/notes.txt' });
 
     await expect(list.execute()).resolves.toEqual(before.list);
-    await expect(resolutions.resolveForRun('reviewer')).resolves.toEqual(before.resolved);
-    await expect(resolutions.resolveForRun('drafted')).resolves.toEqual(before.added);
+    await expect(resolutions.resolve({ name: 'reviewer', at: 'last_fetched' })).resolves.toEqual(
+      before.resolved,
+    );
+    await expect(resolutions.resolve({ name: 'drafted', at: 'last_fetched' })).resolves.toEqual(
+      before.added,
+    );
     await expect(folders.folderAt('reviewer', BASE_COMMIT)).resolves.toEqual(before.folder);
     await expect(folders.folderAt('drafted', BASE_COMMIT)).resolves.toEqual(before.draftedFolder);
     await expect(files.execute()).resolves.toEqual(before.tree);
@@ -93,7 +97,7 @@ describe('a Draft reaches no agent', () => {
     });
     const before = {
       list: await list.execute(),
-      resolved: await resolutions.resolveForRun('reviewer'),
+      resolved: await resolutions.resolve({ name: 'reviewer', at: 'last_fetched' }),
       folder: await folders.folderAt('reviewer', BASE_COMMIT),
       tree: await files.execute(),
     };
@@ -106,7 +110,9 @@ describe('a Draft reaches no agent', () => {
     await remove.execute({ path: 'agents/reviewer/notes.txt' });
 
     await expect(list.execute()).resolves.toEqual(before.list);
-    await expect(resolutions.resolveForRun('reviewer')).resolves.toEqual(before.resolved);
+    await expect(resolutions.resolve({ name: 'reviewer', at: 'last_fetched' })).resolves.toEqual(
+      before.resolved,
+    );
     await expect(folders.folderAt('reviewer', BASE_COMMIT)).resolves.toEqual(before.folder);
     await expect(files.execute()).resolves.toEqual(before.tree);
     expect(before.tree.entries.map((entry) => entry.workflow)).toContain('ship');
@@ -147,8 +153,8 @@ describe('a Draft reaches no agent', () => {
       lint: await skillList.execute({ name: 'lint' }),
       drafted: await skillList.execute({ name: 'drafted' }),
       agents: await list.execute(),
-      resolved: await resolutions.resolveForRun('reviewer'),
-      consumer: await resolutions.resolveForRun('consumer'),
+      resolved: await resolutions.resolve({ name: 'reviewer', at: 'last_fetched' }),
+      consumer: await resolutions.resolve({ name: 'consumer', at: 'last_fetched' }),
       folder: await folders.folderAt('reviewer', BASE_COMMIT),
       tree: await files.execute(),
     };
@@ -164,7 +170,9 @@ describe('a Draft reaches no agent', () => {
     await expect(skillList.execute({ name: 'lint' })).resolves.toEqual(before.lint);
     await expect(skillList.execute({ name: 'drafted' })).resolves.toEqual(before.drafted);
     await expect(list.execute()).resolves.toEqual(before.agents);
-    await expect(resolutions.resolveForRun('reviewer')).resolves.toEqual(before.resolved);
+    await expect(resolutions.resolve({ name: 'reviewer', at: 'last_fetched' })).resolves.toEqual(
+      before.resolved,
+    );
     await expect(folders.folderAt('reviewer', BASE_COMMIT)).resolves.toEqual(before.folder);
     await expect(files.execute()).resolves.toEqual(before.tree);
     // Readers built after the writes hold no memo of the first read.
@@ -175,7 +183,7 @@ describe('a Draft reaches no agent', () => {
       before.skills,
     );
     await expect(
-      new ReadAgentsAgentResolutions(freshList).resolveForRun('consumer'),
+      new ReadAgentsAgentResolutions(freshList).resolve({ name: 'consumer', at: 'last_fetched' }),
     ).resolves.toEqual(before.consumer);
     // An agent at the base that names a skill only the Draft adds stays unusable.
     expect(before.consumer).toEqual({ status: 'not_usable' });

@@ -98,6 +98,25 @@ const unjudged = (names: readonly string[]): SkillStandings => ({
   settled: false,
 });
 
+/** Why the Run's skills cannot be handed out; `problems` name a skill, a code and a path only. */
+export type RunSkillsFailure =
+  | { status: 'invalid'; problems: { skill: string; code: string; path: string }[] }
+  | { status: 'unavailable' }
+  | { status: 'unreadable' };
+
+export const RUN_SKILLS_UNAVAILABLE: RunSkillsFailure = { status: 'unavailable' };
+export const RUN_SKILLS_UNREADABLE: RunSkillsFailure = { status: 'unreadable' };
+
+/**
+ * Only a commit or Clone that is really gone is `unavailable`; a Git failure or a platform that
+ * cannot read says nothing about the commit, so it is `unreadable` and can be tried again.
+ */
+export function runSkillsUnavailable(status: DefinitionsUnavailable): RunSkillsFailure {
+  return status === 'commit_missing' || status === 'repository_not_ready'
+    ? RUN_SKILLS_UNAVAILABLE
+    : RUN_SKILLS_UNREADABLE;
+}
+
 type ReadOk = { status: 'read'; skills: SkillView[]; truncated: boolean };
 type Read = ReadOk | { status: DefinitionsUnavailable };
 
@@ -194,6 +213,30 @@ export class SkillsReader {
       if (found) skills.set(name, found);
     }
     return { status: 'read', skills };
+  }
+
+  /** Every named skill, as a valid view in the order named; anything else fails them all. */
+  async judgeNamed(
+    names: readonly string[],
+    commit: string,
+  ): Promise<{ status: 'found'; views: SkillView[] } | RunSkillsFailure> {
+    const read = await this.viewsAt(commit, names);
+    if (read.status !== 'read') return runSkillsUnavailable(read.status);
+    const views: SkillView[] = [];
+    const problems: { skill: string; code: string; path: string }[] = [];
+    for (const name of names) {
+      const view = read.skills.get(name);
+      if (!view) return RUN_SKILLS_UNAVAILABLE;
+      if (!view.valid) {
+        for (const problem of view.problems) {
+          problems.push({ skill: name, code: problem.code, path: problem.path });
+        }
+        if (view.problems.length === 0) problems.push({ skill: name, code: 'unusable', path: '' });
+      }
+      views.push(view);
+    }
+    if (problems.length > 0) return { status: 'invalid', problems };
+    return { status: 'found', views };
   }
 
   private outcomesOf(commit: string): Map<string, Outcome> {

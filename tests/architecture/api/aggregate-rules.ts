@@ -39,24 +39,6 @@ export const CHILD_ENTITIES: Record<string, string[]> = {
   ],
 };
 
-/**
- * Contract methods that call one handler in two modes (a different `include` or `atCommit` in its
- * input). Pinned exactly: a pin holds only while those methods, in that file, are the handler's
- * only callers. Merging them changes another module's public contract, a decision of its own.
- */
-export const ONE_HANDLER_TWO_MODES: { file: string; handler: string; methods: string[] }[] = [
-  {
-    file: 'src/modules/agents/entry-points/contracts/agent-resolutions.ts',
-    handler: 'ReadAgentsHandler',
-    methods: ['ReadAgentsAgentResolutions.resolveAt', 'ReadAgentsAgentResolutions.resolveForRun'],
-  },
-  {
-    file: 'src/modules/agents/entry-points/contracts/agent-skills.ts',
-    handler: 'ReadRunSkillsHandler',
-    methods: ['ReadRunSkillsAgentSkills.describe', 'ReadRunSkillsAgentSkills.files'],
-  },
-];
-
 const HANDLER_FILE = /^src\/modules\/([^/]+)\/application\/features\/[^/]+\/handler\.ts$/;
 const REPOSITORY_FILE = /^src\/modules\/([^/]+)\/domain\/repositories\/[^/]+\.ts$/;
 const ENTRY_POINT_FILE = /^src\/modules\/([^/]+)\/entry-points\//;
@@ -346,7 +328,6 @@ function contractHandlerViolations(baseDir: string, adapters: string[]): Violati
   }
   const shared = [...callers.entries()]
     .filter(([, methods]) => methods.length > 1)
-    .filter(([handler, methods]) => !isPinned(handler, methods))
     .map(([handler, methods]) => ({
       rule: 'api-contract-methods-own-handlers',
       from: methods[0]!.path,
@@ -532,18 +513,6 @@ function isExecuteCallee(node: ts.Node): boolean {
     access.expression === node &&
     ts.isCallExpression(access.parent) &&
     access.parent.expression === access
-  );
-}
-
-/** The callers are exactly the methods a pin names, in the pinned file. */
-function isPinned(handler: string, methods: { path: string; method: string }[]): boolean {
-  const names = methods.map((entry) => entry.method).sort();
-  return ONE_HANDLER_TWO_MODES.some(
-    (pin) =>
-      pin.handler === handler &&
-      methods.every((entry) => entry.path === pin.file) &&
-      names.length === pin.methods.length &&
-      names.every((name, index) => name === [...pin.methods].sort()[index]),
   );
 }
 

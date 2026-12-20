@@ -25,7 +25,8 @@ import { ReadSkillsHandler } from './application/features/read-skills/handler.js
 import { ReadAgentsHandler } from './application/features/read-agents/handler.js';
 import { ReadAgentFolderHandler } from './application/features/read-agent-folder/handler.js';
 import { ReadAgentFolderAgentFolders } from './entry-points/contracts/agent-folders.js';
-import { ReadRunSkillsHandler } from './application/features/read-run-skills/handler.js';
+import { ReadRunSkillDescriptionsHandler } from './application/features/read-run-skill-descriptions/handler.js';
+import { ReadRunSkillFilesHandler } from './application/features/read-run-skill-files/handler.js';
 import { ReadRunSkillsAgentSkills } from './entry-points/contracts/agent-skills.js';
 import { GetAgentFileEndpoint } from './entry-points/http/operator/get-agent-file/endpoint.js';
 import { ReadAgentsAgentResolutions } from './entry-points/contracts/agent-resolutions.js';
@@ -91,7 +92,8 @@ export class AgentsModule {
         ReadAgentsHandler,
         ReadSkillsHandler,
         ReadAgentFolderHandler,
-        ReadRunSkillsHandler,
+        ReadRunSkillDescriptionsHandler,
+        ReadRunSkillFilesHandler,
         ListAgentFilesHandler,
         ReadAgentFileHandler,
         AgentDraftBaseReader,

@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { AgentResolution, AgentResolutions } from '../../contracts/index.js';
+import type {
+  AgentResolution,
+  AgentResolutionRequest,
+  AgentResolutions,
+} from '../../contracts/index.js';
 import { isRunnable, RunnableAgent } from '../../domain/value-objects/runnable-agent.js';
 import {
   type AgentView,
@@ -15,14 +19,15 @@ import {
 export class ReadAgentsAgentResolutions implements AgentResolutions {
   constructor(private readonly read: ReadAgentsHandler) {}
 
-  async resolveForRun(name: string): Promise<AgentResolution> {
-    return this.resolved(await this.read.execute({ name }));
-  }
-
-  async resolveAt(commit: string, name: string): Promise<AgentResolution> {
-    const read = await this.read.execute({ name, atCommit: commit });
+  async resolve(request: AgentResolutionRequest): Promise<AgentResolution> {
+    const read = await this.read.execute(
+      request.at === 'commit'
+        ? { name: request.name, atCommit: request.commit }
+        : { name: request.name },
+    );
     // The Clone could not be read at the commit: the agent cannot be judged, not missing.
-    return read.commit === null ? { status: 'not_usable' } : this.resolved(read);
+    if (request.at === 'commit' && read.commit === null) return { status: 'not_usable' };
+    return this.resolved(read);
   }
 
   private resolved({
