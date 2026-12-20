@@ -61,7 +61,7 @@ test('an API token created on the Tokens screen reads its Project, then is revok
   expect((await withToken(outsideId)).status()).toBe(404);
 
   await page.getByRole('button', { name: `Revoke ${tokenName}` }).click();
-  const revoke = page.getByRole('dialog', { name: 'Revoke this token?' });
+  const revoke = page.getByRole('alertdialog', { name: 'Revoke this token?' });
   await revoke.getByRole('button', { name: 'Revoke token' }).click();
   await expect(revoke).toHaveCount(0);
   await expect(page.getByRole('row', { name: new RegExp(tokenName) })).toContainText('Revoked');
