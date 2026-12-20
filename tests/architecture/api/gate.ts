@@ -12,6 +12,7 @@ import {
   type Violation,
 } from '../harness';
 import { AGGREGATE_RULES, aggregateViolations } from './aggregate-rules';
+import { CONTRACT_TOKEN_RULES, contractTokenViolations } from './contract-token-rules';
 import { DIRECTION_RULES, directionViolations } from './direction-rules';
 import { FILE_RULES, fileViolations } from './file-rules';
 import { DOMAIN_FORM_RULES, domainFormViolations } from './domain-form-rules';
@@ -477,6 +478,7 @@ export const apiGate: Gate = {
       ...SOURCE_RULES,
       ...LAYOUT_RULES,
       ...AGGREGATE_RULES,
+      ...CONTRACT_TOKEN_RULES,
       ...FILE_RULES,
       ...VALUE_OBJECT_RULES,
       ...DOMAIN_FORM_RULES,
@@ -490,6 +492,7 @@ export const apiGate: Gate = {
       ...sourceViolations(baseDir),
       ...layoutViolations(baseDir),
       ...aggregateViolations(baseDir),
+      ...contractTokenViolations(baseDir),
       ...fileViolations(baseDir),
       ...valueObjectViolations(baseDir),
       ...domainFormViolations(baseDir),

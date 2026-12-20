@@ -38,6 +38,16 @@ const ROW_RESULT_CONTRACT_FAIL =
   "A handler result type is, aliases, extends or refers to a type (or a value, by `typeof`) from its own module's `contracts/`" as const;
 const ROW_CONTRACT_HANDLER_FAIL =
   'Two contract methods of one module call the same handler' as const;
+const ROW_CONTRACT_HANDLER_PASSED_FAIL =
+  'A contract adapter passes, returns or stores an injected handler instead of calling `execute` on it' as const;
+const ROW_CONTRACT_ADAPTER_SHAPE_FAIL =
+  'A contract adapter destructures `this` other than as `{ h }` or `{ h: a }`, indexes it with a non-literal key, or extends a class declared outside `entry-points/contracts/`' as const;
+const ROW_CONTRACT_ADAPTER_BODY_FAIL =
+  "A contract adapter's constructor has a body or a parameter that is not a parameter property, a field has an initializer that is not an arrow function or `new Logger(…)` with string-literal or `X.name` arguments, or it has a static block" as const;
+const ROW_CONTRACT_TOKEN_PASS =
+  'A `contracts/` token is provided by a class under `entry-points/contracts/` (any depth) or by a pinned collaborator' as const;
+const ROW_CONTRACT_TOKEN_FAIL =
+  'A `contracts/` token has no provider, or only a factory, value, class outside `entry-points/contracts/` or adapter that is not a named, exported class of its own file, and is not pinned' as const;
 const ROW_INPUT_FAIL =
   'A handler input refers to a class from `domain/`, directly or by extending it' as const;
 
@@ -1523,6 +1533,176 @@ describeGate('api', apiGate, 'apps/api', [
     fixture: 'contract-pinned-handler-gains-another-adapter',
     expected: ['api-contract-methods-own-handlers'],
     qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-nested-adapter-own-handlers',
+    expected: [],
+    qualityRow: 'Each contract method of a module calls its own handler',
+  },
+  {
+    fixture: 'contract-nested-adapter-shares-handler',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-element-access',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-handler-passed-to-function',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_PASSED_FAIL,
+  },
+  {
+    fixture: 'contract-token-pinned-collaborator',
+    expected: [],
+    qualityRow: ROW_CONTRACT_TOKEN_PASS,
+  },
+  {
+    fixture: 'contract-token-without-adapter',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-outside-adapter-folder',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-by-factory',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-re-alias',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_PASSED_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-destructured-execute',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_PASSED_FAIL,
+  },
+  {
+    fixture: 'contract-methods-share-handler-through-this-element-access',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_HANDLER_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-by-unrelated-same-name',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-provided-by-reexported-class',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-methods-destructure-this-nested',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-destructure-this-computed-key',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-destructure-this-rest',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-destructure-this-default',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-index-this-with-variable',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-extends-application-class',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-token-adapter-is-decoy-with-reexport',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-adapter-is-default-export',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-token-adapter-is-exported-under-another-name',
+    expected: ['api-contract-tokens-have-adapters'],
+    qualityRow: ROW_CONTRACT_TOKEN_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-extends-reexported-base',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-assign-destructured-this',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-pass-this-as-argument',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-put-this-in-array',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-methods-copy-this-into-variable',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-this-in-field-initializer',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_SHAPE_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-constructor-assigns-this',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_BODY_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-constructor-sets-wrapper-field',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_BODY_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-field-initializer-is-not-an-arrow',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_BODY_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-logger-field-initializer',
+    expected: [],
+    qualityRow: 'Each contract method of a module calls its own handler',
+  },
+  {
+    fixture: 'contract-adapter-logger-with-wrapper-argument',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_BODY_FAIL,
+  },
+  {
+    fixture: 'contract-adapter-static-block',
+    expected: ['api-contract-methods-own-handlers'],
+    qualityRow: ROW_CONTRACT_ADAPTER_BODY_FAIL,
   },
   {
     fixture: 'reference-module',

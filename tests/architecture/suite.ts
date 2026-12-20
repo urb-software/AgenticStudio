@@ -456,6 +456,31 @@ export const QUALITY_TABLE = [
     gate: 'api',
   },
   {
+    row: 'A contract adapter passes, returns or stores an injected handler instead of calling `execute` on it',
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
+    row: 'A contract adapter destructures `this` other than as `{ h }` or `{ h: a }`, indexes it with a non-literal key, or extends a class declared outside `entry-points/contracts/`',
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
+    row: "A contract adapter's constructor has a body or a parameter that is not a parameter property, a field has an initializer that is not an arrow function or `new Logger(…)` with string-literal or `X.name` arguments, or it has a static block",
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
+    row: 'A `contracts/` token is provided by a class under `entry-points/contracts/` (any depth) or by a pinned collaborator',
+    expected: 'PASS',
+    gate: 'api',
+  },
+  {
+    row: 'A `contracts/` token has no provider, or only a factory, value, class outside `entry-points/contracts/` or adapter that is not a named, exported class of its own file, and is not pinned',
+    expected: 'FAIL',
+    gate: 'api',
+  },
+  {
     row: 'A handler has one public method, `execute`',
     expected: 'PASS',
     gate: 'api',
