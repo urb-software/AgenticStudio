@@ -176,9 +176,8 @@ function handlerInputViolations(
 }
 
 /**
- * A handler declares its own result type (rule 10): it is not, aliases or refers to a type from
- * its own module's `contracts/`, directly or inside a type the file declares. The check is
- * syntactic: a type declared in another file is not followed.
+ * Rule 10: a result refers to nothing in its own module's `contracts/`, and does not re-shape
+ * another module's contract type. Syntactic: a type declared in another file is not followed.
  */
 function handlerResultContractViolations(
   baseDir: string,
@@ -206,7 +205,7 @@ function handlerResultContractViolations(
     references.push(...typeReferencesDeep(declared.type, source));
   }
   const contracts = `src/modules/${module}/contracts/`;
-  return references
+  const own = references
     .filter((reference) => referenceTarget(reference, path, imported)?.startsWith(contracts))
     .filter(
       (reference, index, all) => all.findIndex((other) => other.text === reference.text) === index,
@@ -216,6 +215,92 @@ function handlerResultContractViolations(
       from: path,
       to: `${resultName} refers to ${reference.text} from the module's contracts/`,
     }));
+  const roots = [execute.type, ...(declared ? [declared] : [])];
+  const reshaped = foreignReshapes(roots, source, (reference) => {
+    const to = referenceTarget(reference, path, imported);
+    return to !== undefined && FOREIGN_CONTRACT_FILE.test(to) && !to.startsWith(contracts);
+  }).map((what) => ({
+    rule: 'api-handler-result-own-types',
+    from: path,
+    to: `${resultName} ${what} a type from another module's contracts/; declare its own type instead`,
+  }));
+  return [...own, ...reshaped];
+}
+
+const FOREIGN_CONTRACT_FILE = /^src\/modules\/[^/]+\/contracts\//;
+const RESHAPING_UTILITIES = new Set(['Omit', 'Pick', 'Partial', 'Required']);
+
+/**
+ * How a result re-shapes a type that `isForeign` accepts: it extends it, intersects it, or wraps
+ * it in `Omit`, `Pick`, `Partial` or `Required`, directly or inside a type the file declares.
+ */
+function foreignReshapes(
+  roots: ts.Node[],
+  source: ts.SourceFile,
+  isForeign: (reference: TypeReference) => boolean,
+): string[] {
+  const local = new Map<string, ts.Node>();
+  for (const statement of source.statements) {
+    if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) {
+      local.set(statement.name.text, statement);
+    }
+  }
+  const found = new Set<string>();
+  const seen = new Set<string>();
+  const referenceOf = (node: ts.Node): TypeReference | undefined => {
+    if (ts.isTypeReferenceNode(node)) return entityNameParts(node.typeName);
+    if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      const qualifier = node.qualifier
+        ? entityNameParts(node.qualifier)
+        : { text: '*', root: '*', leaf: '*' };
+      return { ...qualifier, specifier: node.argument.literal.text };
+    }
+    return undefined;
+  };
+  const foreign = (node: ts.Node): TypeReference | undefined => {
+    const reference = referenceOf(node);
+    return reference && isForeign(reference) ? reference : undefined;
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isTypeReferenceNode(node)) {
+      const name = node.typeName.getText();
+      const first = node.typeArguments?.[0];
+      const wrapped = first ? foreign(first) : undefined;
+      if (RESHAPING_UTILITIES.has(name) && wrapped)
+        found.add(`wraps ${wrapped.text} in ${name} from`);
+      const declared = local.get(name);
+      if (declared && !seen.has(name)) {
+        seen.add(name);
+        visit(declared);
+      }
+    }
+    if (ts.isIntersectionTypeNode(node)) {
+      for (const member of node.types) {
+        const reference = foreign(member);
+        if (reference) found.add(`intersects ${reference.text} with`);
+      }
+    }
+    if (ts.isInterfaceDeclaration(node)) {
+      for (const clause of node.heritageClauses ?? []) {
+        for (const type of clause.types) {
+          const reference = { ...entityNameParts(type.expression as ts.EntityName) };
+          if (isForeign(reference)) found.add(`extends ${reference.text} from`);
+          const declared = local.get(reference.text);
+          if (declared && !seen.has(reference.text)) {
+            seen.add(reference.text);
+            visit(declared);
+          }
+        }
+      }
+    }
+    node.forEachChild(visit);
+  };
+  for (const root of roots) visit(root);
+  return [...found];
 }
 
 /**
