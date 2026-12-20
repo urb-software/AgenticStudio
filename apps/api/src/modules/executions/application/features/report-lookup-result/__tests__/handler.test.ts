@@ -31,20 +31,25 @@ describe('lookups: claim and result', () => {
   let executions: ReturnType<typeof inMemoryExecutions>;
   let now: Date;
   let claims: ClaimLookupsHandler;
-  const kinds = new FakeProjectDirectory();
+  const projectDirectory = new FakeProjectDirectory();
   let results: ReportLookupResultHandler;
   let known = ['hunter2-env-value'];
   const secrets = { forRun: () => Promise.resolve(known) };
 
   beforeEach(() => {
     known = ['hunter2-env-value'];
-    kinds.definitionsId = null;
+    projectDirectory.definitionsId = null;
     runs = new InMemoryRunRepository();
     executions = inMemoryExecutions(runs);
     lookups = executions.lookups;
     now = T1;
     const clock = { now: () => now };
-    claims = new ClaimLookupsHandler(kinds, lookups, new InMemoryProjectLookupRepository(), clock);
+    claims = new ClaimLookupsHandler(
+      projectDirectory,
+      lookups,
+      new InMemoryProjectLookupRepository(),
+      clock,
+    );
     results = new ReportLookupResultHandler(lookups, clock, runs, secrets, executions.transactions);
   });
 
@@ -74,11 +79,11 @@ describe('lookups: claim and result', () => {
   it('never hands out the lookup of a Run of the definitions Project', async () => {
     const run = await deliveredRun(runs);
     await executions.requests.request(run.id, 'pull_request_state', T0);
-    kinds.definitionsId = run.projectId;
+    projectDirectory.definitionsId = run.projectId;
 
     expect((await claims.execute({ workerId: WORKER })).lookups).toEqual([]);
 
-    kinds.definitionsId = null;
+    projectDirectory.definitionsId = null;
     expect((await claims.execute({ workerId: WORKER })).lookups).toHaveLength(1);
   });
 

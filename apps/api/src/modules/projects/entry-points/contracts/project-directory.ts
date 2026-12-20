@@ -8,7 +8,7 @@ import { GetProjectNamesHandler } from '../../application/features/get-project-n
 import { GetRunMergeMethodHandler } from '../../application/features/get-run-merge-method/handler.js';
 
 @Injectable()
-export class ProjectProjectDirectory implements ProjectDirectory {
+export class HandlerProjectDirectory implements ProjectDirectory {
   constructor(
     private readonly kind: GetProjectKindHandler,
     private readonly definitions: GetDefinitionsProjectIdHandler,

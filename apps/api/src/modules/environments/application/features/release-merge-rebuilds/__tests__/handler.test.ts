@@ -4,7 +4,10 @@ import { PreviewOperation } from '../../../../domain/entities/preview-operation.
 import { InMemoryPreviewMergeRebuildRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-merge-rebuild-repository.js';
 import { InMemoryPreviewOperationRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-operation-repository.js';
 import { InMemoryPreviewSettingsRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-settings-repository.js';
-import { COMMIT, FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import {
+  COMMIT,
+  FakeProjectRepositories,
+} from '../../../ports/__tests__/fake-project-repositories.js';
 import {
   KIT_NOW as NOW,
   previewBuildRequests,
@@ -23,17 +26,17 @@ const MERGED = COMMIT;
 const minutes = (count: number) => new Date(NOW.getTime() + count * 60_000);
 
 describe('ReleaseMergeRebuildsHandler', () => {
-  let sources: FakePreviewSources;
+  let projectRepositories: FakeProjectRepositories;
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
   let rebuilds: InMemoryPreviewMergeRebuildRepository;
   let handler: ReleaseMergeRebuildsHandler;
 
   function arrange(now: Date = NOW) {
-    const kit = previewBuildRequests(operations, sources, settings, { now });
+    const kit = previewBuildRequests(operations, projectRepositories, settings, { now });
     handler = new ReleaseMergeRebuildsHandler(
       rebuilds,
-      sources,
+      projectRepositories,
       settings,
       operations,
       kit.clock,
@@ -43,13 +46,13 @@ describe('ReleaseMergeRebuildsHandler', () => {
   }
 
   beforeEach(async () => {
-    sources = new FakePreviewSources();
+    projectRepositories = new FakeProjectRepositories();
     settings = new InMemoryPreviewSettingsRepository();
     operations = new InMemoryPreviewOperationRepository();
     rebuilds = new InMemoryPreviewMergeRebuildRepository();
     await savePreviewSettings(settings, PROJECT);
     await seedBuild(operations, PROJECT, RUNNING, 'succeeded', minutes(-10), OLD);
-    sources.statusAnswer = { status: 'ready', commit: MERGED, fetchedAt: minutes(0.5) };
+    projectRepositories.statusAnswer = { status: 'ready', commit: MERGED, fetchedAt: minutes(0.5) };
     arrange();
   });
 
@@ -88,13 +91,13 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   it('waits while the Clone does not hold the merge yet, and builds when it does', async () => {
     await record();
-    sources.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(-5) };
+    projectRepositories.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(-5) };
 
     await expect(handler.execute()).resolves.toEqual({ built: 0, dropped: 0, failed: 0 });
     expect(builds()).toEqual([]);
     expect(await rebuilds.find(PROJECT)).not.toBeNull();
 
-    sources.statusAnswer = { status: 'ready', commit: MERGED, fetchedAt: minutes(1) };
+    projectRepositories.statusAnswer = { status: 'ready', commit: MERGED, fetchedAt: minutes(1) };
     await expect(handler.execute()).resolves.toMatchObject({ built: 1 });
   });
 
@@ -110,7 +113,7 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   it('drops the rebuild when the Preview already runs the Clone commit', async () => {
     await record();
-    sources.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(1) };
+    projectRepositories.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(1) };
 
     await expect(handler.execute()).resolves.toEqual({ built: 0, dropped: 1, failed: 0 });
 
@@ -140,7 +143,7 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   it('gives up 30 minutes after the recording, with the reason, and keeps the failed row', async () => {
     await record();
-    sources.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(-5) };
+    projectRepositories.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(-5) };
     arrange(minutes(31));
 
     await expect(handler.execute()).resolves.toEqual({ built: 0, dropped: 0, failed: 1 });
@@ -154,7 +157,7 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   it('removes a failed rebuild once a newer build was requested', async () => {
     await record();
-    sources.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(-5) };
+    projectRepositories.statusAnswer = { status: 'ready', commit: OLD, fetchedAt: minutes(-5) };
     arrange(minutes(31));
     await handler.execute();
     await seedBuild(operations, PROJECT, SECOND, 'succeeded', minutes(40), MERGED);
@@ -167,7 +170,7 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   it('fails the row at once when the Compose file is refused, with the reason', async () => {
     await record();
-    sources.fileAnswer = { status: 'missing' };
+    projectRepositories.fileAnswer = { status: 'missing' };
 
     await expect(handler.execute()).resolves.toEqual({ built: 0, dropped: 0, failed: 1 });
 
@@ -177,7 +180,7 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   it('fails the row at once when the Compose file cannot be read', async () => {
     await record();
-    sources.fileAnswer = { status: 'failed' };
+    projectRepositories.fileAnswer = { status: 'failed' };
 
     await expect(handler.execute()).resolves.toEqual({ built: 0, dropped: 0, failed: 1 });
 
@@ -220,8 +223,8 @@ describe('ReleaseMergeRebuildsHandler', () => {
 
   describe('an unexpected error on one row', () => {
     const failFor = (projectId: string) => {
-      const status = sources.previewSourceStatus.getMockImplementation()!;
-      sources.previewSourceStatus.mockImplementation((id) =>
+      const status = projectRepositories.previewSourceStatus.getMockImplementation()!;
+      projectRepositories.previewSourceStatus.mockImplementation((id) =>
         id === projectId ? Promise.reject(new Error('git is down')) : status(id),
       );
     };

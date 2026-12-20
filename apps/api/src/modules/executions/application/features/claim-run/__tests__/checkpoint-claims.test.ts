@@ -71,10 +71,10 @@ describe('the claims of a Run of a Workflow with a Checkpoint', () => {
 
   beforeEach(async () => {
     runs = new InMemoryRunRepository();
-    const kinds = new FakeProjectDirectory();
-    kinds.definitionsId = null;
+    const projectDirectory = new FakeProjectDirectory();
+    projectDirectory.definitionsId = null;
     handler = new ClaimRunHandler(
-      kinds,
+      projectDirectory,
       runs,
       new InMemoryRunLog(runs),
       { now: () => T0 },

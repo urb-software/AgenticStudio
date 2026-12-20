@@ -21,13 +21,14 @@ export interface RequestPreviewBuildResult {
 @Injectable()
 export class RequestPreviewBuildHandler {
   constructor(
-    @Inject(PROJECT_DIRECTORY) private readonly kinds: ProjectDirectory,
+    @Inject(PROJECT_DIRECTORY) private readonly projectDirectory: ProjectDirectory,
     private readonly builds: PreviewBuildRequests,
   ) {}
 
   async execute(input: RequestPreviewBuildInput): Promise<RequestPreviewBuildResult> {
     const { projectId } = input;
-    if ((await this.kinds.kindOf(projectId)) === 'definitions') throw new DefinitionsProjectError();
+    if ((await this.projectDirectory.kindOf(projectId)) === 'definitions')
+      throw new DefinitionsProjectError();
     const prepared = await this.builds.prepareFromSettings(projectId);
     const operation = await this.builds.request(prepared);
     return { operationId: operation.id, build: previewBuildView(operation) };

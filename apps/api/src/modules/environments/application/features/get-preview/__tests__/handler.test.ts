@@ -12,7 +12,10 @@ import { PreviewOperationResult } from '../../../../domain/value-objects/preview
 import { PreviewOperationFailure } from '../../../../domain/value-objects/preview-operation-failure.js';
 import { PreviewPort } from '../../../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../../../domain/value-objects/preview-service.js';
-import { COMMIT, FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import {
+  COMMIT,
+  FakeProjectRepositories,
+} from '../../../ports/__tests__/fake-project-repositories.js';
 import { KIT_NOW, previewKit } from '../../../__tests__/preview-test-kit.js';
 import { GetPreviewHandler } from '../handler.js';
 
@@ -23,7 +26,7 @@ const SECOND = '1c3a7e63-4e1c-4e7f-9b55-7c4d2e9a3b21';
 const minutes = (count: number) => new Date(KIT_NOW.getTime() + count * 60_000);
 
 describe('GetPreviewHandler', () => {
-  let sources: FakePreviewSources;
+  let projectRepositories: FakeProjectRepositories;
   let settings: InMemoryPreviewSettingsRepository;
   let domain: { domain: string | null };
   let operations: InMemoryPreviewOperationRepository;
@@ -31,12 +34,12 @@ describe('GetPreviewHandler', () => {
   let handler: GetPreviewHandler;
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
+    projectRepositories = new FakeProjectRepositories();
     settings = new InMemoryPreviewSettingsRepository();
     domain = { domain: 'preview.example.test' };
     operations = new InMemoryPreviewOperationRepository();
-    kit = previewKit(operations, sources);
-    handler = new GetPreviewHandler(sources, settings, domain, kit.states);
+    kit = previewKit(operations, projectRepositories);
+    handler = new GetPreviewHandler(projectRepositories, settings, domain, kit.states);
   });
 
   async function saveSettings() {
@@ -117,7 +120,7 @@ describe('GetPreviewHandler', () => {
   it.each(['no_repository', 'repository_not_ready', 'unsupported_platform'] as const)(
     'says the Repository is not ready, with %s',
     async (status) => {
-      sources.statusAnswer = { status };
+      projectRepositories.statusAnswer = { status };
 
       await expect(handler.execute({ projectId: PROJECT })).resolves.toMatchObject({
         repository: { ready: false, reason: status },
@@ -126,7 +129,7 @@ describe('GetPreviewHandler', () => {
   );
 
   it('names an unknown project', async () => {
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       ProjectNotFoundError,
@@ -394,13 +397,17 @@ describe('GetPreviewHandler', () => {
       expect((await handler.execute({ projectId: PROJECT })).behind).toBe(false);
 
       await runningAt('b'.repeat(40));
-      sources.statusAnswer = { status: 'repository_not_ready' };
+      projectRepositories.statusAnswer = { status: 'repository_not_ready' };
       expect((await handler.execute({ projectId: PROJECT })).behind).toBe(false);
     });
 
     it('shows a waiting rebuild, and what it waits for', async () => {
       await runningAt('b'.repeat(40));
-      sources.statusAnswer = { status: 'ready', commit: 'b'.repeat(40), fetchedAt: minutes(-9) };
+      projectRepositories.statusAnswer = {
+        status: 'ready',
+        commit: 'b'.repeat(40),
+        fetchedAt: minutes(-9),
+      };
       await recorded('e'.repeat(40), false);
 
       expect((await handler.execute({ projectId: PROJECT })).mergeRebuild).toEqual({
@@ -413,7 +420,11 @@ describe('GetPreviewHandler', () => {
 
     it('says it waits for a controller when the build is due and none is connected', async () => {
       await runningAt('b'.repeat(40));
-      sources.statusAnswer = { status: 'ready', commit: 'e'.repeat(40), fetchedAt: minutes(-1) };
+      projectRepositories.statusAnswer = {
+        status: 'ready',
+        commit: 'e'.repeat(40),
+        fetchedAt: minutes(-1),
+      };
       await recorded('e'.repeat(40), true);
 
       kit.presence.seen = null;

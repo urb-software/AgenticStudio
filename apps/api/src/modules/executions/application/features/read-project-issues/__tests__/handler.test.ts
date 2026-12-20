@@ -54,15 +54,15 @@ describe('ReadProjectIssuesHandler', () => {
   let lookups: InMemoryProjectLookupRepository;
   let statuses: Statuses;
   let remote: ProjectRepositoryRemote;
-  let kinds: FakeProjectDirectory;
+  let projectDirectory: FakeProjectDirectory;
   let allowFileRemotes: boolean;
-  const remotes = new FakeProjectRepositories();
-  remotes.remoteFor = () => Promise.resolve(remote);
+  const projectRepositories = new FakeProjectRepositories();
+  projectRepositories.remoteFor = () => Promise.resolve(remote);
 
   const handler = () =>
     new ReadProjectIssuesHandler(
-      kinds,
-      remotes,
+      projectDirectory,
+      projectRepositories,
       lookups,
       statuses,
       { now: () => NOW },
@@ -101,7 +101,7 @@ describe('ReadProjectIssuesHandler', () => {
       reportedAt: NOW,
     });
     remote = { status: 'found', remoteUrl: REMOTE };
-    kinds = new FakeProjectDirectory();
+    projectDirectory = new FakeProjectDirectory();
     allowFileRemotes = false;
   });
 
@@ -256,10 +256,10 @@ describe('ReadProjectIssuesHandler', () => {
   it('refuses an unknown project, a Project without a repository, and one not on GitHub', async () => {
     remote = { status: 'project_not_found' };
     await expect(list()).rejects.toBeInstanceOf(RunProjectNotFoundError);
-    kinds.kind = null;
+    projectDirectory.kind = null;
     remote = { status: 'found', remoteUrl: REMOTE };
     await expect(list()).rejects.toBeInstanceOf(RunProjectNotFoundError);
-    kinds.kind = 'code';
+    projectDirectory.kind = 'code';
 
     remote = { status: 'no_repository' };
     await expect(list()).rejects.toMatchObject({ reason: 'no_repository' });
@@ -285,7 +285,7 @@ describe('ReadProjectIssuesHandler', () => {
   });
 
   it('refuses the definitions Repository', async () => {
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(list()).rejects.toMatchObject({ reason: 'definitions' });
   });

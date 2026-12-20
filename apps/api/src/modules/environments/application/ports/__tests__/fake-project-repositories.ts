@@ -26,7 +26,7 @@ export const COMMIT = 'c'.repeat(40);
  * A scripted {@link ProjectRepositories}: a ready Repository holding {@link COMPOSE_TEXT} unless a
  * test sets another answer.
  */
-export class FakePreviewSources implements ProjectRepositories {
+export class FakeProjectRepositories implements ProjectRepositories {
   statusAnswer: PreviewSourceStatus = { status: 'ready', commit: COMMIT, fetchedAt: null };
   archiveAnswer: PreviewArchiveResult = { status: 'commit_missing' };
   fileAnswer: IntegrationFileResult = { status: 'found', text: COMPOSE_TEXT, commit: COMMIT };

@@ -8,7 +8,7 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
   type RepositoryState,
@@ -65,11 +65,12 @@ export interface ListAgentFilesResult {
 @Injectable()
 export class ListAgentFilesHandler {
   constructor(
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
   ) {}
 
   async execute(): Promise<ListAgentFilesResult> {
-    const snapshot = (await this.definitions.current())?.repository;
+    const snapshot = (await this.definitionsRepository.current())?.repository;
     if (!snapshot) return { commit: null, repository: null, truncated: false, entries: [] };
     const stateNote = snapshot.state === 'ready' ? null : STATE_NOTES[snapshot.state];
     const unread = (note: string): ListAgentFilesResult => ({
@@ -83,7 +84,7 @@ export class ListAgentFilesHandler {
         `${stateNote ?? UNAVAILABLE_NOTES.repository_not_ready} No files are read from it yet.`,
       );
     }
-    const tree = await this.definitions.listTree(snapshot.headSha, { whole: true });
+    const tree = await this.definitionsRepository.listTree(snapshot.headSha, { whole: true });
     if (tree.status !== 'listed') return unread(UNAVAILABLE_NOTES[tree.status]);
 
     const folderOf =

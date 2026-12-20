@@ -22,7 +22,7 @@ export type GetPreviewResult = PreviewView;
 @Injectable()
 export class GetPreviewHandler {
   constructor(
-    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(PREVIEW_SETTINGS_REPOSITORY) private readonly settings: PreviewSettingsRepository,
     @Inject(PREVIEW_DOMAIN_SETTINGS) private readonly domain: PreviewDomainSettings,
     private readonly states: PreviewStateReader,
@@ -30,7 +30,7 @@ export class GetPreviewHandler {
 
   async execute(input: GetPreviewInput): Promise<GetPreviewResult> {
     const { projectId } = input;
-    const source = await this.sources.previewSourceStatus(projectId);
+    const source = await this.projectRepositories.previewSourceStatus(projectId);
     if (source.status === 'project_not_found') throw new ProjectNotFoundError();
     const settings = await this.settings.find(projectId);
     return previewView({

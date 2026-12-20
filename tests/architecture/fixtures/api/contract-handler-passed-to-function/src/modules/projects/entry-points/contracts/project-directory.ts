@@ -7,7 +7,7 @@ async function readState(handler: GetStateHandler): Promise<string | null> {
 }
 
 @Injectable()
-export class ProjectProjectDirectory implements ProjectDirectory {
+export class HandlerProjectDirectory implements ProjectDirectory {
   constructor(private readonly stateHandler: GetStateHandler) {}
 
   current(): Promise<string | null> {

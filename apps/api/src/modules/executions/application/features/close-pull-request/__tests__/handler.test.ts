@@ -31,11 +31,17 @@ describe('ClosePullRequestHandler', () => {
     now = NOW;
     fetched = [];
     failFetch = false;
-    handler = new ClosePullRequestHandler(runs, host, settings, { now: () => now }, fetches);
+    handler = new ClosePullRequestHandler(
+      runs,
+      host,
+      settings,
+      { now: () => now },
+      projectRepositories,
+    );
   });
 
-  const fetches = new FakeProjectRepositories();
-  fetches.fetchIntegrationBranch = (projectId) => {
+  const projectRepositories = new FakeProjectRepositories();
+  projectRepositories.fetchIntegrationBranch = (projectId) => {
     fetched.push(projectId);
     return failFetch
       ? Promise.reject(new Error('queue down'))
@@ -99,7 +105,7 @@ describe('ClosePullRequestHandler', () => {
     expect(fetched).toEqual([PROJECT]);
   });
 
-  it('keeps the close when the fetch cannot be started, and fetches again only on a retry of the deletion', async () => {
+  it('keeps the close when the fetch cannot be started, and projectRepositories again only on a retry of the deletion', async () => {
     await deliveredRun(runs, { id: RUN_ID });
     failFetch = true;
 
@@ -159,7 +165,7 @@ describe('ClosePullRequestHandler', () => {
       host,
       { configured: false, allowFileRemotes: false },
       { now: () => now },
-      fetches,
+      projectRepositories,
     );
 
     expect((await refusal(handler.execute({ runId: RUN_ID }))).reason).toBe('merge_unavailable');

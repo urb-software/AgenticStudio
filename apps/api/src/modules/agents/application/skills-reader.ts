@@ -14,7 +14,7 @@ import {
 } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsFileRead,
   type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
@@ -131,11 +131,12 @@ export class SkillsReader {
   private readonly outcomes = new Map<string, Map<string, Outcome>>();
 
   constructor(
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
   ) {}
 
   async read(input: SkillsReadInput = {}): Promise<SkillsRead> {
-    const snapshot = (await this.definitions.current())?.repository;
+    const snapshot = (await this.definitionsRepository.current())?.repository;
     if (!snapshot) return { commit: null, repository: null, truncated: false, skills: [] };
     const stateNote = snapshot.state === 'ready' ? null : STATE_NOTES[snapshot.state];
     const unread = (note: string): SkillsRead => ({
@@ -257,7 +258,7 @@ export class SkillsReader {
     names: string[],
     kept: Map<string, Outcome>,
   ): Promise<boolean> {
-    const tree = await this.definitions.listTree(commit, { directory: SKILLS_DIRECTORY });
+    const tree = await this.definitionsRepository.listTree(commit, { directory: SKILLS_DIRECTORY });
     if (tree.status !== 'listed') return false;
     let folders = findSkillFolders(tree.entries);
     // A cut listing ends inside its last folder: that one may be partial, so it is not judged.
@@ -292,7 +293,7 @@ export class SkillsReader {
       wanted.map((item) => `${SKILLS_DIRECTORY}/${folder.name}/${item.path}`),
     );
     if (toFetch.length > 0) {
-      const files = await this.definitions.readFiles(commit, toFetch, MAX_FILE_BYTES);
+      const files = await this.definitionsRepository.readFiles(commit, toFetch, MAX_FILE_BYTES);
       if (files.status !== 'read') return false;
       for (const file of files.files) contents.set(file.path, file);
     }
@@ -330,7 +331,7 @@ export class SkillsReader {
   }
 
   private async readDefinitions(commit: string, name: string | undefined): Promise<Read> {
-    const tree = await this.definitions.listTree(commit, { directory: SKILLS_DIRECTORY });
+    const tree = await this.definitionsRepository.listTree(commit, { directory: SKILLS_DIRECTORY });
     if (tree.status !== 'listed') return tree;
 
     let folders = findSkillFolders(tree.entries);
@@ -364,7 +365,7 @@ export class SkillsReader {
     );
     const contents = new Map<string, DefinitionsFileRead>();
     if (toFetch.length > 0) {
-      const files = await this.definitions.readFiles(commit, toFetch, MAX_FILE_BYTES);
+      const files = await this.definitionsRepository.readFiles(commit, toFetch, MAX_FILE_BYTES);
       if (files.status !== 'read') return files;
       for (const file of files.files) contents.set(file.path, file);
     }

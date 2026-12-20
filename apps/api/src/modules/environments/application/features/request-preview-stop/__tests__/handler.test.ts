@@ -10,7 +10,7 @@ import {
 } from '../../../../domain/errors/preview-settings-errors.js';
 import { InMemoryPreviewOperationRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-operation-repository.js';
 import { InMemoryPreviewSettingsRepository } from '../../../../domain/repositories/__tests__/in-memory-preview-settings-repository.js';
-import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import { FakeProjectRepositories } from '../../../ports/__tests__/fake-project-repositories.js';
 import {
   KIT_CONTROLLER,
   KIT_NOW as NOW,
@@ -25,18 +25,22 @@ const BUILD = '0b2f6d52-3d0b-4d6e-8a44-6b3c1d8f2a10';
 const CHANGE = '1c3a7e63-4e1c-4e7f-9b55-7c4d2e9a3b21';
 
 describe('RequestPreviewStopHandler', () => {
-  let sources: FakePreviewSources;
-  const kinds = new FakeProjectDirectory();
+  let projectRepositories: FakeProjectRepositories;
+  const projectDirectory = new FakeProjectDirectory();
   let operations: InMemoryPreviewOperationRepository;
   let kit: ReturnType<typeof previewBuildRequests>;
   let handler: RequestPreviewStopHandler;
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
-    kinds.kind = 'code';
+    projectRepositories = new FakeProjectRepositories();
+    projectDirectory.kind = 'code';
     operations = new InMemoryPreviewOperationRepository();
-    kit = previewBuildRequests(operations, sources, new InMemoryPreviewSettingsRepository());
-    handler = new RequestPreviewStopHandler(kinds, operations, kit.clock, kit.requests);
+    kit = previewBuildRequests(
+      operations,
+      projectRepositories,
+      new InMemoryPreviewSettingsRepository(),
+    );
+    handler = new RequestPreviewStopHandler(projectDirectory, operations, kit.clock, kit.requests);
   });
 
   const stored = () => [...operations.operations.values()];
@@ -55,12 +59,12 @@ describe('RequestPreviewStopHandler', () => {
   });
 
   it('refuses an unknown Project, and needs no settings', async () => {
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       ProjectNotFoundError,
     );
 
-    sources.statusAnswer = { status: 'repository_not_ready' };
+    projectRepositories.statusAnswer = { status: 'repository_not_ready' };
     await seedBuild(operations, PROJECT, BUILD, 'succeeded');
     await expect(handler.execute({ projectId: PROJECT })).resolves.toBeDefined();
   });
@@ -112,9 +116,13 @@ describe('RequestPreviewStopHandler', () => {
         now: new Date(NOW.getTime() + 120_000),
       }),
     );
-    const again = previewBuildRequests(other, sources, new InMemoryPreviewSettingsRepository());
+    const again = previewBuildRequests(
+      other,
+      projectRepositories,
+      new InMemoryPreviewSettingsRepository(),
+    );
     await expect(
-      new RequestPreviewStopHandler(kinds, other, again.clock, again.requests).execute({
+      new RequestPreviewStopHandler(projectDirectory, other, again.clock, again.requests).execute({
         projectId: PROJECT,
       }),
     ).rejects.toBeInstanceOf(PreviewBusyError);
@@ -142,12 +150,12 @@ describe('RequestPreviewStopHandler', () => {
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
+    expect(projectRepositories.previewSourceStatus).not.toHaveBeenCalled();
     expect(stored()).toEqual([]);
   });
 });

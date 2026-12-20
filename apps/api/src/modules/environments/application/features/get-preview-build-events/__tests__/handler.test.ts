@@ -10,7 +10,7 @@ import { PreviewLogLine } from '../../../../domain/value-objects/preview-log-lin
 import { PreviewLogRedaction } from '../../../../domain/value-objects/preview-log-redaction.js';
 import { PreviewPort } from '../../../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../../../domain/value-objects/preview-service.js';
-import { FakePreviewSources } from '../../../ports/__tests__/fake-preview-sources.js';
+import { FakeProjectRepositories } from '../../../ports/__tests__/fake-project-repositories.js';
 import type { PreviewOperationLog } from '../../../ports/preview-operation-log.js';
 import { GetPreviewBuildEventsHandler } from '../handler.js';
 
@@ -41,16 +41,16 @@ const line = (seq: number, text: string) =>
   PreviewLogLine.load({ seq, at: AT, stream: 'build', text }, PreviewLogRedaction.of([]));
 
 describe('GetPreviewBuildEventsHandler', () => {
-  let sources: FakePreviewSources;
+  let projectRepositories: FakeProjectRepositories;
   let operations: InMemoryPreviewOperationRepository;
   let log: StoredLog;
   let handler: GetPreviewBuildEventsHandler;
 
   beforeEach(async () => {
-    sources = new FakePreviewSources();
+    projectRepositories = new FakeProjectRepositories();
     operations = new InMemoryPreviewOperationRepository();
     log = new StoredLog();
-    handler = new GetPreviewBuildEventsHandler(sources, operations, log);
+    handler = new GetPreviewBuildEventsHandler(projectRepositories, operations, log);
     await operations.add(
       PreviewOperation.requestBuild({
         id: BUILD,
@@ -118,7 +118,7 @@ describe('GetPreviewBuildEventsHandler', () => {
   });
 
   it('names an unknown project', async () => {
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
 
     await expect(page()).rejects.toBeInstanceOf(ProjectNotFoundError);
   });

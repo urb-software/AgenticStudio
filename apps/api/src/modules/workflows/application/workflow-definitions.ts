@@ -14,7 +14,7 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { AGENT_STANDINGS, type AgentStandings } from '../../agents/contracts/index.js';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsFileRead,
   type DefinitionsRepositoryReads,
   type DefinitionsUnavailable,
@@ -95,12 +95,13 @@ export class WorkflowDefinitions {
   private readonly memo = new Map<string, ReadOk>();
 
   constructor(
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
     @Inject(AGENT_STANDINGS) private readonly agents: AgentStandings,
   ) {}
 
   async read(input: WorkflowsReadInput = {}): Promise<WorkflowDefinitionsRead> {
-    const snapshot = (await this.definitions.current())?.repository;
+    const snapshot = (await this.definitionsRepository.current())?.repository;
     if (!snapshot) return { commit: null, repository: null, truncated: false, workflows: [] };
     const stateNote = snapshot.state === 'ready' ? null : STATE_NOTES[snapshot.state];
     const unread = (note: string): WorkflowDefinitionsRead => ({
@@ -171,7 +172,9 @@ export class WorkflowDefinitions {
   }
 
   private async readDefinitions(commit: string, name: string | undefined): Promise<Read> {
-    const tree = await this.definitions.listTree(commit, { directory: WORKFLOWS_DIRECTORY });
+    const tree = await this.definitionsRepository.listTree(commit, {
+      directory: WORKFLOWS_DIRECTORY,
+    });
     if (tree.status !== 'listed') return tree;
 
     let folders = findWorkflowFolders(tree.entries);
@@ -205,7 +208,7 @@ export class WorkflowDefinitions {
     );
     const contents = new Map<string, DefinitionsFileRead>();
     if (toFetch.length > 0) {
-      const files = await this.definitions.readFiles(commit, toFetch, MAX_FILE_BYTES);
+      const files = await this.definitionsRepository.readFiles(commit, toFetch, MAX_FILE_BYTES);
       if (files.status !== 'read') return files;
       for (const file of files.files) contents.set(file.path, file);
     }

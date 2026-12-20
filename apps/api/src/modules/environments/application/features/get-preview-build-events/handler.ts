@@ -43,14 +43,16 @@ export interface GetPreviewBuildEventsResult {
 @Injectable()
 export class GetPreviewBuildEventsHandler {
   constructor(
-    @Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories,
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
     @Inject(PREVIEW_OPERATION_REPOSITORY) private readonly operations: PreviewOperationRepository,
     @Inject(PREVIEW_OPERATION_LOG) private readonly log: PreviewOperationLog,
   ) {}
 
   async execute(input: GetPreviewBuildEventsInput): Promise<GetPreviewBuildEventsResult> {
     const { projectId, buildId, after, limit } = input;
-    if ((await this.sources.previewSourceStatus(projectId)).status === 'project_not_found') {
+    if (
+      (await this.projectRepositories.previewSourceStatus(projectId)).status === 'project_not_found'
+    ) {
       throw new ProjectNotFoundError();
     }
     const build = await this.operations.find(buildId);

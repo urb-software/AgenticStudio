@@ -59,15 +59,15 @@ describe('MergeRunHandler', () => {
   let previews: FakeMergedRunPreviews;
   let handler: MergeRunHandler;
 
-  const fetches = new FakeProjectRepositories();
-  fetches.fetchIntegrationBranch = (projectId): Promise<IntegrationFetchResult> => {
+  const projectRepositories = new FakeProjectRepositories();
+  projectRepositories.fetchIntegrationBranch = (projectId): Promise<IntegrationFetchResult> => {
     fetched.push(projectId);
     if (fetchAnswer === 'throws') return Promise.reject(new Error('queue down'));
     return Promise.resolve({ status: fetchAnswer });
   };
 
-  const mergeMethods = new FakeProjectDirectory();
-  mergeMethods.mergeMethodFor = (projectId) => {
+  const projectDirectory = new FakeProjectDirectory();
+  projectDirectory.mergeMethodFor = (projectId) => {
     methodReads.push(projectId);
     return Promise.resolve(mergeMethod);
   };
@@ -91,8 +91,8 @@ describe('MergeRunHandler', () => {
       host,
       settings,
       { now: () => now },
-      fetches,
-      mergeMethods,
+      projectRepositories,
+      projectDirectory,
       previews,
     );
     await deliveredRun(runs, { id: RUN_ID });

@@ -31,7 +31,9 @@ export interface PreviewComposeVerdict {
 /** Reads the Compose file from the Integration branch and judges it; the save and the build request share it. */
 @Injectable()
 export class PreviewComposeJudge {
-  constructor(@Inject(PROJECT_REPOSITORIES) private readonly sources: ProjectRepositories) {}
+  constructor(
+    @Inject(PROJECT_REPOSITORIES) private readonly projectRepositories: ProjectRepositories,
+  ) {}
 
   /** An unsafe path is refused whatever the Repository's state. Throws {@link PreviewRefusedError}. */
   composeFile(path: string): PreviewComposeFile {
@@ -56,7 +58,7 @@ export class PreviewComposeJudge {
     port: PreviewPort;
   }): Promise<PreviewComposeVerdict> {
     const { projectId, composeFile, service, port } = input;
-    const read = await this.sources.readIntegrationFile(projectId, composeFile.value);
+    const read = await this.projectRepositories.readIntegrationFile(projectId, composeFile.value);
     switch (read.status) {
       case 'found':
         break;

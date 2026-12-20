@@ -1,7 +1,7 @@
 import { MAX_FILE_BYTES } from '@agentic-studio/agent-definitions';
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  DEFINITIONS_REPOSITORY,
+  DEFINITIONS_REPOSITORY_READS,
   type DefinitionsRepositoryReads,
 } from '../../../../projects/contracts/index.js';
 import { AgentDraftBaseReader } from '../../agent-draft-base.js';
@@ -36,7 +36,8 @@ export type MoveAgentDraftFileResult = AgentDraftView;
 export class MoveAgentDraftFileHandler {
   constructor(
     @Inject(AGENT_DRAFT_REPOSITORY) private readonly drafts: AgentDraftRepository,
-    @Inject(DEFINITIONS_REPOSITORY) private readonly definitions: DefinitionsRepositoryReads,
+    @Inject(DEFINITIONS_REPOSITORY_READS)
+    private readonly definitionsRepository: DefinitionsRepositoryReads,
     private readonly base: AgentDraftBaseReader,
     private readonly reader: AgentDraftReader,
   ) {}
@@ -74,7 +75,7 @@ export class MoveAgentDraftFileHandler {
   private async contentOf(path: string, baseCommit: string): Promise<Uint8Array | null> {
     const stored = await this.drafts.findContent(path);
     if (stored) return stored;
-    const read = await this.definitions.readBlobs(baseCommit, [path], MAX_FILE_BYTES);
+    const read = await this.definitionsRepository.readBlobs(baseCommit, [path], MAX_FILE_BYTES);
     if (read.status !== 'read') throw new DraftBaseUnreadableError();
     const file = read.files[0];
     if (file?.status === 'found') return file.bytes;

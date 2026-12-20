@@ -17,8 +17,8 @@ import { PreviewSettingsMissingError } from '../../../../domain/errors/preview-o
 import {
   COMMIT,
   COMPOSE_TEXT,
-  FakePreviewSources,
-} from '../../../ports/__tests__/fake-preview-sources.js';
+  FakeProjectRepositories,
+} from '../../../ports/__tests__/fake-project-repositories.js';
 import {
   BUILD_LIMITS,
   KIT_NOW as NOW,
@@ -34,21 +34,21 @@ const THIRD = '1c3a7e63-4e1c-4e7f-9b55-7c4d2e9a3b21';
 const CONTROLLER = '7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a';
 
 describe('RequestPreviewBuildHandler', () => {
-  let sources: FakePreviewSources;
-  const kinds = new FakeProjectDirectory();
+  let projectRepositories: FakeProjectRepositories;
+  const projectDirectory = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
   let kit: ReturnType<typeof previewBuildRequests>;
   let handler: RequestPreviewBuildHandler;
 
   function arrange(maxRunning = 3) {
-    kit = previewBuildRequests(operations, sources, settings, { maxRunning });
-    handler = new RequestPreviewBuildHandler(kinds, kit.requests);
+    kit = previewBuildRequests(operations, projectRepositories, settings, { maxRunning });
+    handler = new RequestPreviewBuildHandler(projectDirectory, kit.requests);
   }
 
   beforeEach(() => {
-    sources = new FakePreviewSources();
-    kinds.kind = 'code';
+    projectRepositories = new FakeProjectRepositories();
+    projectDirectory.kind = 'code';
     settings = new InMemoryPreviewSettingsRepository();
     operations = new InMemoryPreviewOperationRepository();
     arrange();
@@ -100,7 +100,7 @@ describe('RequestPreviewBuildHandler', () => {
   });
 
   it('refuses an unknown Project', async () => {
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       ProjectNotFoundError,
@@ -112,7 +112,7 @@ describe('RequestPreviewBuildHandler', () => {
     'refuses a build while the Repository is %s',
     async (status) => {
       await saveSettings();
-      sources.statusAnswer = { status };
+      projectRepositories.statusAnswer = { status };
 
       await expect(handler.execute({ projectId: PROJECT })).rejects.toMatchObject({
         constructor: PreviewRepositoryNotReadyError,
@@ -146,17 +146,24 @@ describe('RequestPreviewBuildHandler', () => {
 
   it('builds the commit that was read for the judgement, not the one status reported', async () => {
     await saveSettings();
-    sources.statusAnswer = { status: 'ready', commit: 'd'.repeat(40), fetchedAt: null };
-    sources.fileAnswer = { status: 'found', text: COMPOSE_TEXT, commit: 'e'.repeat(40) };
+    projectRepositories.statusAnswer = { status: 'ready', commit: 'd'.repeat(40), fetchedAt: null };
+    projectRepositories.fileAnswer = {
+      status: 'found',
+      text: COMPOSE_TEXT,
+      commit: 'e'.repeat(40),
+    };
 
     const { operationId } = await handler.execute({ projectId: PROJECT });
 
     expect((await operations.find(operationId))?.build?.commit).toBe('e'.repeat(40));
-    expect(sources.readIntegrationFile).toHaveBeenCalledWith(PROJECT, 'deploy/compose.yaml');
+    expect(projectRepositories.readIntegrationFile).toHaveBeenCalledWith(
+      PROJECT,
+      'deploy/compose.yaml',
+    );
   });
 
   it('checks the settings before the Repository, the Repository before the controller', async () => {
-    sources.statusAnswer = { status: 'repository_not_ready' };
+    projectRepositories.statusAnswer = { status: 'repository_not_ready' };
     kit.presence.seen = null;
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       PreviewSettingsMissingError,
@@ -167,11 +174,11 @@ describe('RequestPreviewBuildHandler', () => {
       PreviewRepositoryNotReadyError,
     );
 
-    sources.statusAnswer = { status: 'ready', commit: COMMIT, fetchedAt: null };
+    projectRepositories.statusAnswer = { status: 'ready', commit: COMMIT, fetchedAt: null };
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       PreviewControllerUnavailableError,
     );
-    expect(sources.readIntegrationFile).not.toHaveBeenCalled();
+    expect(projectRepositories.readIntegrationFile).not.toHaveBeenCalled();
   });
 
   it('refuses a build while no controller called within a lease', async () => {
@@ -191,7 +198,7 @@ describe('RequestPreviewBuildHandler', () => {
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       PreviewBuildRunningError,
     );
-    expect(sources.readIntegrationFile).toHaveBeenCalledTimes(1);
+    expect(projectRepositories.readIntegrationFile).toHaveBeenCalledTimes(1);
     expect(operations.operations.size).toBe(1);
   });
 
@@ -202,7 +209,7 @@ describe('RequestPreviewBuildHandler', () => {
     );
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(PreviewBusyError);
-    expect(sources.readIntegrationFile).not.toHaveBeenCalled();
+    expect(projectRepositories.readIntegrationFile).not.toHaveBeenCalled();
   });
 
   it('accepts a build once the last one is final', async () => {
@@ -219,7 +226,7 @@ describe('RequestPreviewBuildHandler', () => {
 
   it('refuses a Compose file the validation refuses at the current commit, and stores nothing', async () => {
     await saveSettings();
-    sources.fileAnswer = {
+    projectRepositories.fileAnswer = {
       status: 'found',
       text: ['services:', '  web:', '    image: nginx:1.27', '    privileged: true', ''].join('\n'),
       commit: COMMIT,
@@ -233,12 +240,12 @@ describe('RequestPreviewBuildHandler', () => {
 
   it('reports a file that could not be read, and a file that is gone', async () => {
     await saveSettings();
-    sources.fileAnswer = { status: 'failed' };
+    projectRepositories.fileAnswer = { status: 'failed' };
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       PreviewSourceUnavailableError,
     );
 
-    sources.fileAnswer = { status: 'missing' };
+    projectRepositories.fileAnswer = { status: 'missing' };
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       PreviewRefusedError,
     );
@@ -253,7 +260,7 @@ describe('RequestPreviewBuildHandler', () => {
     });
 
     it('accepts the last free place and refuses the next, naming who holds the places', async () => {
-      sources.names.set(OTHER, 'Blog');
+      projectRepositories.names.set(OTHER, 'Blog');
       await occupy(OTHER, 'succeeded');
       await expect(handler.execute({ projectId: PROJECT })).resolves.toBeDefined();
 
@@ -298,12 +305,12 @@ describe('RequestPreviewBuildHandler', () => {
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
+    expect(projectRepositories.previewSourceStatus).not.toHaveBeenCalled();
     expect([...operations.operations.values()]).toEqual([]);
   });
 });

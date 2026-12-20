@@ -19,7 +19,7 @@ const DONE = new Date(T0.getTime() + 120_000);
 describe('PrepareMergeReviewHandler', () => {
   let runs: InMemoryRunRepository;
   let reviews: InMemoryRunMergeReviewRepository;
-  let branchReviews: FakeProjectRepositories;
+  let projectRepositories: FakeProjectRepositories;
   let known: string[];
   let handler: PrepareMergeReviewHandler;
   let runId: string;
@@ -30,12 +30,12 @@ describe('PrepareMergeReviewHandler', () => {
   beforeEach(async () => {
     runs = new InMemoryRunRepository();
     reviews = new InMemoryRunMergeReviewRepository();
-    branchReviews = new FakeProjectRepositories();
+    projectRepositories = new FakeProjectRepositories();
     known = [];
     handler = new PrepareMergeReviewHandler(
       runs,
       reviews,
-      branchReviews,
+      projectRepositories,
       { forRun: () => Promise.resolve(known) },
       LIMITS,
       { now: () => DONE },
@@ -47,12 +47,12 @@ describe('PrepareMergeReviewHandler', () => {
   it('fetches the Run’s own branch, computes the merge diff and stores a ready review', async () => {
     await prepare();
 
-    expect(branchReviews.fetchForReview).toHaveBeenCalledWith(
+    expect(projectRepositories.fetchForReview).toHaveBeenCalledWith(
       expect.any(String),
       runId,
       'agent/x-r0b8e5c2d',
     );
-    expect(branchReviews.mergeDiff).toHaveBeenCalledWith(
+    expect(projectRepositories.mergeDiff).toHaveBeenCalledWith(
       expect.any(String),
       runId,
       'b'.repeat(40),
@@ -70,7 +70,7 @@ describe('PrepareMergeReviewHandler', () => {
 
   it('redacts the Run’s secret values out of the patches before storing them', async () => {
     known = ['hunter2-env-value'];
-    branchReviews.mergeDiff.mockResolvedValue({
+    projectRepositories.mergeDiff.mockResolvedValue({
       status: 'computed',
       files: [
         {
@@ -89,7 +89,7 @@ describe('PrepareMergeReviewHandler', () => {
   });
 
   it('stores a conflict with the Integration branch as a failed review', async () => {
-    branchReviews.mergeDiff.mockResolvedValue({ status: 'conflicting' });
+    projectRepositories.mergeDiff.mockResolvedValue({ status: 'conflicting' });
 
     await prepare();
 
@@ -104,28 +104,31 @@ describe('PrepareMergeReviewHandler', () => {
     ['branch_not_found', /Run branch no longer exists/],
     ['unsupported_platform', /Linux/],
   ] as const)('stores a failed fetch (%s) as the failure', async (status, message) => {
-    branchReviews.fetchForReview.mockResolvedValue({ status });
+    projectRepositories.fetchForReview.mockResolvedValue({ status });
 
     await prepare();
 
     expect(stored().storedState).toBe('failed');
     expect(stored().failure).toMatch(message);
-    expect(branchReviews.mergeDiff).not.toHaveBeenCalled();
+    expect(projectRepositories.mergeDiff).not.toHaveBeenCalled();
   });
 
   it('stores Git’s redacted detail of a failed fetch or diff', async () => {
-    branchReviews.fetchForReview.mockResolvedValueOnce({ status: 'failed', detail: 'denied' });
+    projectRepositories.fetchForReview.mockResolvedValueOnce({
+      status: 'failed',
+      detail: 'denied',
+    });
     await prepare();
     expect(stored().failure).toBe('Studio could not fetch the Run branch: denied');
 
     reviews.reviews.set(runId, RunMergeReview.request(runId, REQUESTED));
-    branchReviews.mergeDiff.mockResolvedValueOnce({ status: 'failed', detail: 'bad object' });
+    projectRepositories.mergeDiff.mockResolvedValueOnce({ status: 'failed', detail: 'bad object' });
     await prepare();
     expect(stored().failure).toBe('Studio could not compute the merge result: bad object');
   });
 
   it('stores an unexpected error as a failed review instead of throwing', async () => {
-    branchReviews.fetchForReview.mockRejectedValue(new Error('boom'));
+    projectRepositories.fetchForReview.mockRejectedValue(new Error('boom'));
 
     await expect(prepare()).resolves.toBeUndefined();
 
@@ -142,20 +145,20 @@ describe('PrepareMergeReviewHandler', () => {
     await prepare(REQUESTED);
 
     expect(stored()).toMatchObject({ storedState: 'preparing', requestedAt: newer });
-    expect(branchReviews.fetchForReview).not.toHaveBeenCalled();
+    expect(projectRepositories.fetchForReview).not.toHaveBeenCalled();
   });
 
   it('does nothing for a review that already has an outcome', async () => {
     await prepare();
-    branchReviews.fetchForReview.mockClear();
+    projectRepositories.fetchForReview.mockClear();
 
     await prepare();
 
-    expect(branchReviews.fetchForReview).not.toHaveBeenCalled();
+    expect(projectRepositories.fetchForReview).not.toHaveBeenCalled();
   });
 
   it('lists a patch over the file limit without it', async () => {
-    branchReviews.mergeDiff.mockResolvedValue({
+    projectRepositories.mergeDiff.mockResolvedValue({
       status: 'computed',
       files: [
         {

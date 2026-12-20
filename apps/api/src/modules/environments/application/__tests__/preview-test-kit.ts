@@ -11,7 +11,7 @@ import { PreviewPort } from '../../domain/value-objects/preview-port.js';
 import { PreviewService } from '../../domain/value-objects/preview-service.js';
 import { FakeControllerPresence } from '../ports/__tests__/fake-controller-presence.js';
 import { FakeProjectDirectory } from '../ports/__tests__/fake-project-directory.js';
-import type { FakePreviewSources } from '../ports/__tests__/fake-preview-sources.js';
+import type { FakeProjectRepositories } from '../ports/__tests__/fake-project-repositories.js';
 import type { PreviewOperationSettings } from '../ports/preview-operation-settings.js';
 import type { PreviewLimitsSettings } from '../ports/preview-limits-settings.js';
 import { PreviewBuildRequests } from '../preview-build-requests.js';
@@ -30,7 +30,7 @@ export const OPERATION_SETTINGS: PreviewOperationSettings = {
 /** The collaborators of the Preview handlers, built over the in-memory fakes. */
 export function previewKit(
   operations: PreviewOperationRepository,
-  sources: FakePreviewSources,
+  projectRepositories: FakeProjectRepositories,
   now: Date = KIT_NOW,
   /** How long the API instance has run. */
   startedAgoMs = 3_600_000,
@@ -42,7 +42,7 @@ export function previewKit(
     presence,
     clock,
     rebuilds,
-    judge: new PreviewComposeJudge(sources),
+    judge: new PreviewComposeJudge(projectRepositories),
     states: new PreviewStateReader(operations, presence, OPERATION_SETTINGS, clock, rebuilds),
   };
 }
@@ -57,18 +57,18 @@ export const BUILD_LIMITS: PreviewLimitsSettings = {
 /** The shared build-request steps over the in-memory fakes, with the controller connected. */
 export function previewBuildRequests(
   operations: PreviewOperationRepository,
-  sources: FakePreviewSources,
+  projectRepositories: FakeProjectRepositories,
   settings: PreviewSettingsRepository,
   options: { now?: Date; maxRunning?: number; limits?: PreviewLimitsSettings } = {},
 ) {
   const now = options.now ?? KIT_NOW;
-  const kit = previewKit(operations, sources, now);
+  const kit = previewKit(operations, projectRepositories, now);
   kit.presence.seen = now;
-  const projects = new FakeProjectDirectory();
-  projects.names = sources.names;
+  const projectDirectory = new FakeProjectDirectory();
+  projectDirectory.names = projectRepositories.names;
   const requests = new PreviewBuildRequests(
-    sources,
-    projects,
+    projectRepositories,
+    projectDirectory,
     settings,
     operations,
     options.limits ?? BUILD_LIMITS,
