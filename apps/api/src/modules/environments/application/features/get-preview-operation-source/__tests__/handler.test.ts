@@ -25,13 +25,13 @@ const COMMIT = 'a'.repeat(40);
 
 describe('GetPreviewOperationSourceHandler', () => {
   let operations: InMemoryPreviewOperationRepository;
-  let sources: FakeProjectRepositories;
+  let projectRepositories: FakeProjectRepositories;
   let handler: GetPreviewOperationSourceHandler;
 
   beforeEach(() => {
     operations = new InMemoryPreviewOperationRepository();
-    sources = new FakeProjectRepositories();
-    handler = new GetPreviewOperationSourceHandler(operations, sources);
+    projectRepositories = new FakeProjectRepositories();
+    handler = new GetPreviewOperationSourceHandler(operations, projectRepositories);
   });
 
   async function claimBuild() {
@@ -64,7 +64,7 @@ describe('GetPreviewOperationSourceHandler', () => {
   it('opens the archive of the build commit under the limit', async () => {
     await claimBuild();
     const close = vi.fn(() => Promise.resolve());
-    sources.archiveAnswer = {
+    projectRepositories.archiveAnswer = {
       status: 'ready',
       sizeBytes: 12,
       chunks: (async function* () {})(),
@@ -73,13 +73,17 @@ describe('GetPreviewOperationSourceHandler', () => {
 
     const result = await source();
 
-    expect(sources.openArchive).toHaveBeenCalledWith(PROJECT, COMMIT, PREVIEW_ARCHIVE_MAX_BYTES);
+    expect(projectRepositories.openArchive).toHaveBeenCalledWith(
+      PROJECT,
+      COMMIT,
+      PREVIEW_ARCHIVE_MAX_BYTES,
+    );
     expect(result).toMatchObject({ status: 'ready', sizeBytes: 12 });
   });
 
   it('answers too large for an archive over the limit', async () => {
     await claimBuild();
-    sources.archiveAnswer = { status: 'too_large' };
+    projectRepositories.archiveAnswer = { status: 'too_large' };
 
     await expect(source()).resolves.toEqual({ status: 'source_too_large' });
   });
@@ -88,7 +92,7 @@ describe('GetPreviewOperationSourceHandler', () => {
     'answers unavailable when the archive is %s',
     async (status) => {
       await claimBuild();
-      sources.archiveAnswer = { status };
+      projectRepositories.archiveAnswer = { status };
 
       await expect(source()).resolves.toEqual({ status: 'source_unavailable' });
     },
@@ -105,7 +109,7 @@ describe('GetPreviewOperationSourceHandler', () => {
       held.succeed(CONTROLLER, null, T0);
     });
     await expect(source()).rejects.toBeInstanceOf(PreviewOperationNotHeldError);
-    expect(sources.openArchive).not.toHaveBeenCalled();
+    expect(projectRepositories.openArchive).not.toHaveBeenCalled();
   });
 
   it('refuses an operation that is not a build', async () => {

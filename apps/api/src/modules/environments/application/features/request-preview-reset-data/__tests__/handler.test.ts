@@ -25,20 +25,25 @@ const BUILD = '0b2f6d52-3d0b-4d6e-8a44-6b3c1d8f2a10';
 const COMMIT = 'e'.repeat(40);
 
 describe('RequestPreviewResetDataHandler', () => {
-  let sources: FakeProjectRepositories;
-  const kinds = new FakeProjectDirectory();
+  let projectRepositories: FakeProjectRepositories;
+  const projectDirectory = new FakeProjectDirectory();
   let operations: InMemoryPreviewOperationRepository;
   let settings: InMemoryPreviewSettingsRepository;
   let kit: ReturnType<typeof previewBuildRequests>;
   let handler: RequestPreviewResetDataHandler;
 
   beforeEach(() => {
-    sources = new FakeProjectRepositories();
-    kinds.kind = 'code';
+    projectRepositories = new FakeProjectRepositories();
+    projectDirectory.kind = 'code';
     operations = new InMemoryPreviewOperationRepository();
     settings = new InMemoryPreviewSettingsRepository();
-    kit = previewBuildRequests(operations, sources, settings);
-    handler = new RequestPreviewResetDataHandler(kinds, operations, kit.clock, kit.requests);
+    kit = previewBuildRequests(operations, projectRepositories, settings);
+    handler = new RequestPreviewResetDataHandler(
+      projectDirectory,
+      operations,
+      kit.clock,
+      kit.requests,
+    );
   });
 
   const stored = () => [...operations.operations.values()];
@@ -66,12 +71,12 @@ describe('RequestPreviewResetDataHandler', () => {
 
   it('rebuilds with the limits of today, not those of the running build', async () => {
     await seedBuild(operations, PROJECT, BUILD, 'succeeded', NOW, COMMIT);
-    const changed = previewBuildRequests(operations, sources, settings, {
+    const changed = previewBuildRequests(operations, projectRepositories, settings, {
       limits: { ...BUILD_LIMITS, memoryMiB: 4096 },
     });
 
     const { buildId } = await new RequestPreviewResetDataHandler(
-      kinds,
+      projectDirectory,
       operations,
       changed.clock,
       changed.requests,
@@ -117,12 +122,12 @@ describe('RequestPreviewResetDataHandler', () => {
   });
 
   it('refuses an unknown Project and a missing controller, and stores nothing', async () => {
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       ProjectNotFoundError,
     );
 
-    sources.statusAnswer = { status: 'ready', commit: COMMIT, fetchedAt: null };
+    projectRepositories.statusAnswer = { status: 'ready', commit: COMMIT, fetchedAt: null };
     kit.presence.seen = null;
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       PreviewControllerUnavailableError,
@@ -138,31 +143,41 @@ describe('RequestPreviewResetDataHandler', () => {
 
     const other = new InMemoryPreviewOperationRepository();
     await seedBuild(other, PROJECT, BUILD, 'succeeded');
-    const again = previewBuildRequests(other, sources, settings);
-    const second = new RequestPreviewResetDataHandler(kinds, other, again.clock, again.requests);
+    const again = previewBuildRequests(other, projectRepositories, settings);
+    const second = new RequestPreviewResetDataHandler(
+      projectDirectory,
+      other,
+      again.clock,
+      again.requests,
+    );
     await second.execute({ projectId: PROJECT });
     await expect(second.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(PreviewBusyError);
     expect([...other.operations.values()]).toHaveLength(3);
   });
 
   it('leaves the limit alone: a running Preview keeps its place at a full limit', async () => {
-    const full = previewBuildRequests(operations, sources, settings, { maxRunning: 1 });
+    const full = previewBuildRequests(operations, projectRepositories, settings, { maxRunning: 1 });
     await seedBuild(operations, PROJECT, BUILD, 'succeeded');
 
     await expect(
-      new RequestPreviewResetDataHandler(kinds, operations, full.clock, full.requests).execute({
+      new RequestPreviewResetDataHandler(
+        projectDirectory,
+        operations,
+        full.clock,
+        full.requests,
+      ).execute({
         projectId: PROJECT,
       }),
     ).resolves.toMatchObject({ buildId: expect.any(String) });
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
+    expect(projectRepositories.previewSourceStatus).not.toHaveBeenCalled();
     expect(stored()).toEqual([]);
   });
 });

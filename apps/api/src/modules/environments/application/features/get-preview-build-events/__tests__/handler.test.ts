@@ -41,16 +41,16 @@ const line = (seq: number, text: string) =>
   PreviewLogLine.load({ seq, at: AT, stream: 'build', text }, PreviewLogRedaction.of([]));
 
 describe('GetPreviewBuildEventsHandler', () => {
-  let sources: FakeProjectRepositories;
+  let projectRepositories: FakeProjectRepositories;
   let operations: InMemoryPreviewOperationRepository;
   let log: StoredLog;
   let handler: GetPreviewBuildEventsHandler;
 
   beforeEach(async () => {
-    sources = new FakeProjectRepositories();
+    projectRepositories = new FakeProjectRepositories();
     operations = new InMemoryPreviewOperationRepository();
     log = new StoredLog();
-    handler = new GetPreviewBuildEventsHandler(sources, operations, log);
+    handler = new GetPreviewBuildEventsHandler(projectRepositories, operations, log);
     await operations.add(
       PreviewOperation.requestBuild({
         id: BUILD,
@@ -118,7 +118,7 @@ describe('GetPreviewBuildEventsHandler', () => {
   });
 
   it('names an unknown project', async () => {
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
 
     await expect(page()).rejects.toBeInstanceOf(ProjectNotFoundError);
   });

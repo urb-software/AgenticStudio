@@ -12,18 +12,18 @@ import { ListProjectRunsHandler } from '../handler.js';
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 
 function setUp(answer: Awaited<ReturnType<ProjectRepositories['startPointFor']>>) {
-  const kinds = new FakeProjectDirectory();
+  const projectDirectory = new FakeProjectDirectory();
   const executions = inMemoryExecutions();
-  const repositories = new FakeProjectRepositories();
+  const projectRepositories = new FakeProjectRepositories();
   const startPointFor = vi.fn<ProjectRepositories['startPointFor']>(() => Promise.resolve(answer));
-  repositories.startPointFor = startPointFor;
+  projectRepositories.startPointFor = startPointFor;
   const handler = new ListProjectRunsHandler(
-    kinds,
+    projectDirectory,
     executions.runs,
-    repositories,
+    projectRepositories,
     executions.preparedFollowUps,
   );
-  return { kinds, executions, startPointFor, handler };
+  return { projectDirectory, executions, startPointFor, handler };
 }
 
 describe('ListProjectRunsHandler', () => {
@@ -141,8 +141,8 @@ describe('ListProjectRunsHandler', () => {
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
-    const { kinds, startPointFor, handler } = setUp({ status: 'no_repository' });
-    kinds.kind = 'definitions';
+    const { projectDirectory, startPointFor, handler } = setUp({ status: 'no_repository' });
+    projectDirectory.kind = 'definitions';
 
     await expect(
       handler.execute({ reachableProjects: null, projectId: PROJECT }),
@@ -161,7 +161,9 @@ describe('ListProjectRunsHandler', () => {
 
 describe('ListProjectRunsHandler reach', () => {
   it('answers a Project outside the reach like an unknown one, a definitions Project too', async () => {
-    const { kinds, executions, startPointFor, handler } = setUp({ status: 'no_repository' });
+    const { projectDirectory, executions, startPointFor, handler } = setUp({
+      status: 'no_repository',
+    });
     await executions.runs.start({
       projectId: PROJECT,
       provider: 'claude_code',
@@ -171,7 +173,7 @@ describe('ListProjectRunsHandler reach', () => {
       limits: { stepMinutes: 60, maxSteps: 10, waitingDays: 14, maxTotalSteps: 50 },
       integrationBranch: 'dev',
     });
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(
       handler.execute({ reachableProjects: [], projectId: PROJECT }),

@@ -14,8 +14,11 @@ describe('DiscardAgentDraftForDisconnectHandler', () => {
 
   beforeEach(async () => {
     repository = new InMemoryAgentDraftRepository();
-    const kinds = FakeProjectDirectory.of({ [DEFINITIONS]: 'definitions', [CODE]: 'code' });
-    handler = new DiscardAgentDraftForDisconnectHandler(kinds, repository);
+    const projectDirectory = FakeProjectDirectory.of({
+      [DEFINITIONS]: 'definitions',
+      [CODE]: 'code',
+    });
+    handler = new DiscardAgentDraftForDisconnectHandler(projectDirectory, repository);
     const draft = await repository.find();
     draft.put({
       currentCommit: BASE_COMMIT,

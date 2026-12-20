@@ -81,7 +81,7 @@ describe('StartRunHandler', () => {
   let startPoint: RunStartPoint;
   let statuses: InMemoryWorkerStatusStore;
   const clock = { now: () => NOW };
-  const kinds = new FakeProjectDirectory();
+  const projectDirectory = new FakeProjectDirectory();
   const known: Record<string, AgentResolution> = {};
   const resolved: string[] = [];
   const agents: AgentResolutions = {
@@ -99,10 +99,10 @@ describe('StartRunHandler', () => {
       Promise.resolve(workflows[name] ?? ({ status: 'unknown' } as const)),
   };
   let projectDefault: ProjectDefaultAgent;
-  kinds.defaultAgentFor = () => Promise.resolve(projectDefault);
+  projectDirectory.defaultAgentFor = () => Promise.resolve(projectDefault);
 
-  const startPoints = new FakeProjectRepositories();
-  startPoints.startPointFor = () => Promise.resolve(startPoint);
+  const projectRepositories = new FakeProjectRepositories();
+  projectRepositories.startPointFor = () => Promise.resolve(startPoint);
   const startWith = (request: {
     agent?: string;
     workflow?: string;
@@ -110,9 +110,9 @@ describe('StartRunHandler', () => {
     issue?: { number: number; commentIds?: string[] };
   }) =>
     new StartRunHandler(
-      kinds,
+      projectDirectory,
       runs,
-      startPoints,
+      projectRepositories,
       agents,
       statuses,
       clock,
@@ -144,7 +144,7 @@ describe('StartRunHandler', () => {
       integrationBranch: 'dev',
     };
     statuses = new InMemoryWorkerStatusStore();
-    kinds.kind = 'code';
+    projectDirectory.kind = 'code';
     workerReports(true);
     resolved.length = 0;
     resolvedAt.length = 0;
@@ -191,7 +191,7 @@ describe('StartRunHandler', () => {
   });
 
   it('refuses the definitions Repository, starting nothing', async () => {
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(start()).rejects.toBeInstanceOf(DefinitionsProjectRunError);
     expect(runs.runs).toEqual([]);

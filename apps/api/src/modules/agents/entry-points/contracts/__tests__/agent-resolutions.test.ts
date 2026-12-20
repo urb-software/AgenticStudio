@@ -60,10 +60,10 @@ function resolutions(
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
   } satisfies DefinitionsRepositoryReads;
-  const defaults = new FakeProjectDirectory();
-  defaults.defaultAgentFor = () => Promise.resolve({ status: 'project_not_found' });
+  const projectDirectory = new FakeProjectDirectory();
+  projectDirectory.defaultAgentFor = () => Promise.resolve({ status: 'project_not_found' });
   return new ReadAgentsAgentResolutions(
-    new ReadAgentsHandler(new AgentsReader(fake, new SkillsReader(fake)), defaults),
+    new ReadAgentsHandler(new AgentsReader(fake, new SkillsReader(fake)), projectDirectory),
   );
 }
 

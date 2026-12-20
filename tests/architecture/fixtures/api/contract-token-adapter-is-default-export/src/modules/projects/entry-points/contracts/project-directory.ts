@@ -3,7 +3,7 @@ import type { ProjectDirectory } from '../../contracts/index.js';
 import { GetStateHandler } from '../../application/features/get-state/handler.js';
 
 @Injectable()
-export default class ProjectsDirectory implements ProjectDirectory {
+export default class HandlerProjectDirectory implements ProjectDirectory {
   constructor(private readonly stateHandler: GetStateHandler) {}
 
   async current(): Promise<string | null> {

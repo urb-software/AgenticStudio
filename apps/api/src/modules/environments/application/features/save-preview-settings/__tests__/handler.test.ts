@@ -24,21 +24,21 @@ const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 const INPUT = { projectId: PROJECT, composeFile: 'compose.yaml', service: 'web', port: 80 };
 
 describe('SavePreviewSettingsHandler', () => {
-  let sources: FakeProjectRepositories;
-  const kinds = new FakeProjectDirectory();
+  let projectRepositories: FakeProjectRepositories;
+  const projectDirectory = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let domain: { domain: string | null };
   let handler: SavePreviewSettingsHandler;
 
   beforeEach(() => {
-    sources = new FakeProjectRepositories();
-    kinds.kind = 'code';
+    projectRepositories = new FakeProjectRepositories();
+    projectDirectory.kind = 'code';
     settings = new InMemoryPreviewSettingsRepository();
     domain = { domain: 'preview.example.test' };
-    const kit = previewKit(new InMemoryPreviewOperationRepository(), sources);
+    const kit = previewKit(new InMemoryPreviewOperationRepository(), projectRepositories);
     handler = new SavePreviewSettingsHandler(
-      kinds,
-      sources,
+      projectDirectory,
+      projectRepositories,
       settings,
       domain,
       kit.judge,
@@ -77,7 +77,7 @@ describe('SavePreviewSettingsHandler', () => {
       removedPorts: [{ service: 'web', place: 'services.web.ports[0]' }],
     });
     expect(settings.settings.get(PROJECT)).toMatchObject({ composeFile: 'compose.yaml', port: 80 });
-    expect(sources.readIntegrationFile).toHaveBeenCalledWith(PROJECT, 'compose.yaml');
+    expect(projectRepositories.readIntegrationFile).toHaveBeenCalledWith(PROJECT, 'compose.yaml');
   });
 
   it('replaces the settings it saved before', async () => {
@@ -100,7 +100,7 @@ describe('SavePreviewSettingsHandler', () => {
   });
 
   it('refuses what the validation refuses, with the code and the place, and saves nothing', async () => {
-    sources.fileAnswer = {
+    projectRepositories.fileAnswer = {
       status: 'found',
       text: 'services:\n  web:\n    image: nginx:1.27\n    privileged: true\n',
       commit: 'c'.repeat(40),
@@ -124,11 +124,11 @@ describe('SavePreviewSettingsHandler', () => {
         { code: 'invalid_path', place: 'composeFile', message: expect.any(String) },
       ]);
     }
-    expect(sources.readIntegrationFile).not.toHaveBeenCalled();
+    expect(projectRepositories.readIntegrationFile).not.toHaveBeenCalled();
   });
 
   it('refuses an unsafe path as invalid_path even while the Repository is not ready', async () => {
-    sources.statusAnswer = { status: 'repository_not_ready' };
+    projectRepositories.statusAnswer = { status: 'repository_not_ready' };
 
     expect(await refusalsOf({ ...INPUT, composeFile: '../x' })).toEqual([
       { code: 'invalid_path', place: 'composeFile', message: expect.any(String) },
@@ -137,7 +137,7 @@ describe('SavePreviewSettingsHandler', () => {
   });
 
   it('refuses a file that is not in the tree, or is no regular file, as compose_file_missing', async () => {
-    sources.fileAnswer = { status: 'missing' };
+    projectRepositories.fileAnswer = { status: 'missing' };
 
     expect(await refusalsOf()).toEqual([
       { code: 'compose_file_missing', place: 'composeFile', message: expect.any(String) },
@@ -145,7 +145,7 @@ describe('SavePreviewSettingsHandler', () => {
   });
 
   it('refuses a file over the limit as compose_file_too_large, without judging it', async () => {
-    sources.fileAnswer = { status: 'too_large' };
+    projectRepositories.fileAnswer = { status: 'too_large' };
 
     expect(await refusalsOf()).toEqual([
       { code: 'compose_file_too_large', place: 'composeFile', message: expect.any(String) },
@@ -159,33 +159,33 @@ describe('SavePreviewSettingsHandler', () => {
   });
 
   it('names an unknown project before it looks at the request', async () => {
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
 
     await expect(handler.execute({ ...INPUT, composeFile: '../x' })).rejects.toBeInstanceOf(
       ProjectNotFoundError,
     );
-    sources.statusAnswer = { status: 'ready', commit: COMMIT, fetchedAt: null };
-    sources.fileAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'ready', commit: COMMIT, fetchedAt: null };
+    projectRepositories.fileAnswer = { status: 'project_not_found' };
     await expect(handler.execute(INPUT)).rejects.toBeInstanceOf(ProjectNotFoundError);
   });
 
   it.each(['no_repository', 'repository_not_ready', 'unsupported_platform'] as const)(
     'refuses with %s while the Repository cannot be read',
     async (status) => {
-      sources.statusAnswer = { status };
+      projectRepositories.statusAnswer = { status };
 
       await expect(handler.execute(INPUT)).rejects.toMatchObject({
         constructor: PreviewRepositoryNotReadyError,
         reason: status,
       });
-      expect(sources.readIntegrationFile).not.toHaveBeenCalled();
+      expect(projectRepositories.readIntegrationFile).not.toHaveBeenCalled();
     },
   );
 
   it.each(['repository_not_ready', 'unsupported_platform'] as const)(
     'refuses with %s when the read finds it so',
     async (status) => {
-      sources.fileAnswer = { status };
+      projectRepositories.fileAnswer = { status };
 
       await expect(handler.execute(INPUT)).rejects.toMatchObject({
         constructor: PreviewRepositoryNotReadyError,
@@ -195,7 +195,7 @@ describe('SavePreviewSettingsHandler', () => {
   );
 
   it('fails with an error of its own when the file could not be read', async () => {
-    sources.fileAnswer = { status: 'failed' };
+    projectRepositories.fileAnswer = { status: 'failed' };
 
     await expect(handler.execute(INPUT)).rejects.toBeInstanceOf(PreviewSourceUnavailableError);
   });
@@ -210,7 +210,7 @@ describe('SavePreviewSettingsHandler', () => {
   });
 
   it('keeps no removed port in the answer when the file publishes none', async () => {
-    sources.fileAnswer = {
+    projectRepositories.fileAnswer = {
       status: 'found',
       text: COMPOSE_TEXT.replace(/ {4}ports:\n.*\n/, ''),
       commit: 'c'.repeat(40),
@@ -220,10 +220,10 @@ describe('SavePreviewSettingsHandler', () => {
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(handler.execute(INPUT)).rejects.toBeInstanceOf(DefinitionsProjectError);
-    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
+    expect(projectRepositories.previewSourceStatus).not.toHaveBeenCalled();
     expect(await settings.find(PROJECT)).toBeNull();
   });
 });

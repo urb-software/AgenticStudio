@@ -21,18 +21,23 @@ import { RemovePreviewSettingsHandler } from '../handler.js';
 const PROJECT = '3f2b8c1e-4d5a-4b6c-9d7e-8f9a0b1c2d3e';
 
 describe('RemovePreviewSettingsHandler', () => {
-  let sources: FakeProjectRepositories;
-  const kinds = new FakeProjectDirectory();
+  let projectRepositories: FakeProjectRepositories;
+  const projectDirectory = new FakeProjectDirectory();
   let settings: InMemoryPreviewSettingsRepository;
   let operations: InMemoryPreviewOperationRepository;
   let handler: RemovePreviewSettingsHandler;
 
   beforeEach(() => {
-    sources = new FakeProjectRepositories();
-    kinds.kind = 'code';
+    projectRepositories = new FakeProjectRepositories();
+    projectDirectory.kind = 'code';
     settings = new InMemoryPreviewSettingsRepository();
     operations = new InMemoryPreviewOperationRepository();
-    handler = new RemovePreviewSettingsHandler(kinds, sources, settings, operations);
+    handler = new RemovePreviewSettingsHandler(
+      projectDirectory,
+      projectRepositories,
+      settings,
+      operations,
+    );
   });
 
   async function saved() {
@@ -61,7 +66,7 @@ describe('RemovePreviewSettingsHandler', () => {
 
   it('names an unknown project, and leaves the settings alone', async () => {
     await saved();
-    sources.statusAnswer = { status: 'project_not_found' };
+    projectRepositories.statusAnswer = { status: 'project_not_found' };
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       ProjectNotFoundError,
@@ -71,7 +76,7 @@ describe('RemovePreviewSettingsHandler', () => {
 
   it('removes them even when the Repository is not ready', async () => {
     await saved();
-    sources.statusAnswer = { status: 'repository_not_ready' };
+    projectRepositories.statusAnswer = { status: 'repository_not_ready' };
 
     await handler.execute({ projectId: PROJECT });
 
@@ -144,11 +149,11 @@ describe('RemovePreviewSettingsHandler', () => {
   });
 
   it('refuses the definitions Repository before it reads anything else', async () => {
-    kinds.kind = 'definitions';
+    projectDirectory.kind = 'definitions';
 
     await expect(handler.execute({ projectId: PROJECT })).rejects.toBeInstanceOf(
       DefinitionsProjectError,
     );
-    expect(sources.previewSourceStatus).not.toHaveBeenCalled();
+    expect(projectRepositories.previewSourceStatus).not.toHaveBeenCalled();
   });
 });

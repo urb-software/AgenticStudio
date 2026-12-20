@@ -23,8 +23,8 @@ import { ReadIntegrationFileHandler } from '../../application/features/read-inte
 
 /** A refused Integration branch fetch is answered `not_started`. */
 @Injectable()
-export class ProjectsRepositories implements ProjectRepositories {
-  private readonly logger = new Logger(ProjectsRepositories.name);
+export class HandlerProjectRepositories implements ProjectRepositories {
+  private readonly logger = new Logger(HandlerProjectRepositories.name);
 
   constructor(
     private readonly startPoint: GetRunStartPointHandler,

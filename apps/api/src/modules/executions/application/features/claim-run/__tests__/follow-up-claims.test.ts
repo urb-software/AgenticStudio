@@ -99,10 +99,10 @@ describe('the claims of a Follow-up that carries the open findings', () => {
 
   beforeEach(() => {
     runs = new InMemoryRunRepository();
-    const kinds = new FakeProjectDirectory();
-    kinds.definitionsId = null;
+    const projectDirectory = new FakeProjectDirectory();
+    projectDirectory.definitionsId = null;
     handler = new ClaimRunHandler(
-      kinds,
+      projectDirectory,
       runs,
       new InMemoryRunLog(runs),
       { now: () => T0 },

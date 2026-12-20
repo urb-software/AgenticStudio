@@ -14,7 +14,7 @@ const REMOTE = 'https://github.com/acme/shop.git';
 
 describe('ClaimLookupsHandler for Project lookups', () => {
   let projectLookups: InMemoryProjectLookupRepository;
-  let kinds: FakeProjectDirectory;
+  let projectDirectory: FakeProjectDirectory;
   let claims: ClaimLookupsHandler;
 
   const request = (id: string, projectId = PROJECT, at = NOW) =>
@@ -31,9 +31,9 @@ describe('ClaimLookupsHandler for Project lookups', () => {
 
   beforeEach(() => {
     projectLookups = new InMemoryProjectLookupRepository();
-    kinds = new FakeProjectDirectory();
+    projectDirectory = new FakeProjectDirectory();
     claims = new ClaimLookupsHandler(
-      kinds,
+      projectDirectory,
       new InMemoryRunLookupRepository(new InMemoryRunRepository()),
       projectLookups,
       { now: () => NOW },
@@ -75,7 +75,7 @@ describe('ClaimLookupsHandler for Project lookups', () => {
   });
 
   it('never hands out a lookup of the definitions Project', async () => {
-    kinds.definitionsId = DEFINITIONS;
+    projectDirectory.definitionsId = DEFINITIONS;
     await request('l-1', DEFINITIONS);
 
     expect((await claims.execute({ workerId: WORKER })).projectLookups).toEqual([]);
@@ -85,7 +85,7 @@ describe('ClaimLookupsHandler for Project lookups', () => {
     await request('l-1');
     await claims.execute({ workerId: WORKER });
     const later = new ClaimLookupsHandler(
-      kinds,
+      projectDirectory,
       new InMemoryRunLookupRepository(new InMemoryRunRepository()),
       projectLookups,
       { now: () => new Date(NOW.getTime() + 121_000) },

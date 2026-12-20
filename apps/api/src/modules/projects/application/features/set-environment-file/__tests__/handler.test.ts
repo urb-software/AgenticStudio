@@ -14,7 +14,7 @@ import {
 import { FakeRepositoryGit } from '../../../ports/__tests__/fake-repository-git.js';
 import { InMemoryEnvironmentFileContents } from '../../../ports/__tests__/in-memory-environment-file-contents.js';
 import { GetEnvironmentFileHandler } from '../../get-environment-file/handler.js';
-import { GetWorkerEnvironmentFileHandler } from '../../get-worker-environment-file/handler.js';
+import { GetEnvironmentFileContentHandler } from '../../get-environment-file-content/handler.js';
 import { RemoveEnvironmentFileHandler } from '../../remove-environment-file/handler.js';
 import { SetEnvironmentFileHandler } from '../handler.js';
 import {
@@ -38,7 +38,7 @@ describe('Environment file handlers', () => {
   let set: SetEnvironmentFileHandler;
   let get: GetEnvironmentFileHandler;
   let remove: RemoveEnvironmentFileHandler;
-  let snapshot: GetWorkerEnvironmentFileHandler;
+  let snapshot: GetEnvironmentFileContentHandler;
 
   async function readyRepository() {
     await connections.connect({
@@ -62,7 +62,7 @@ describe('Environment file handlers', () => {
     set = new SetEnvironmentFileHandler(projects, connections, files, secrets, git);
     get = new GetEnvironmentFileHandler(projects, files);
     remove = new RemoveEnvironmentFileHandler(projects, files, secrets);
-    snapshot = new GetWorkerEnvironmentFileHandler(files, secrets);
+    snapshot = new GetEnvironmentFileContentHandler(files, secrets);
   });
 
   it('stores the content in the secret store and shows only path, size and last change', async () => {

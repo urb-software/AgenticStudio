@@ -69,11 +69,11 @@ function scripted(script: Scripted) {
     ),
     blobIds: vi.fn(() => Promise.reject(new Error('not used'))),
   } satisfies DefinitionsRepositoryReads;
-  const defaults = new FakeProjectDirectory();
-  defaults.defaultAgentFor = () =>
+  const projectDirectory = new FakeProjectDirectory();
+  projectDirectory.defaultAgentFor = () =>
     Promise.resolve(script.project ?? { status: 'found', kind: 'code', agent: null });
   const reader = new AgentsReader(fake, new SkillsReader(fake));
-  return { fake, handler: new ReadAgentsHandler(reader, defaults), reader };
+  return { fake, handler: new ReadAgentsHandler(reader, projectDirectory), reader };
 }
 
 const file = (path: string, size = 10): DefinitionsTreeEntry => ({

@@ -4,7 +4,7 @@ import { GetNamesHandler } from '../../application/features/get-names/handler.js
 import { GetStateHandler } from '../../application/features/get-state/handler.js';
 
 @Injectable()
-export class ProjectsDirectory implements ProjectDirectory {
+export class HandlerProjectDirectory implements ProjectDirectory {
   constructor(
     private readonly stateHandler: GetStateHandler,
     private readonly namesHandler: GetNamesHandler,

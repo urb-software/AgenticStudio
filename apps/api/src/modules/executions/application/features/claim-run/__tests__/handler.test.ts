@@ -21,7 +21,7 @@ const WORKER = '6f1c2a4e-9b7d-4c3a-8e21-0d5f6a7b8c9d';
 const OTHER_WORKER = '7a2d3b5f-0c8e-4d4b-9f32-1e6a7b8c9d0e';
 const T0 = new Date('2026-11-15T12:00:00.000Z');
 
-const kinds = new FakeProjectDirectory();
+const projectDirectory = new FakeProjectDirectory();
 
 describe('ClaimRunHandler', () => {
   let runs: InMemoryRunRepository;
@@ -69,13 +69,13 @@ describe('ClaimRunHandler', () => {
     describeSkills = vi.fn<AgentSkills['describe']>(() =>
       Promise.resolve({ status: 'found', skills: [] }),
     );
-    kinds.definitionsId = null;
+    projectDirectory.definitionsId = null;
     const environmentFiles = {
       forProject: (projectId: string) =>
         filesFail ? Promise.reject(filesFail) : Promise.resolve(files.get(projectId) ?? null),
     };
     handler = new ClaimRunHandler(
-      kinds,
+      projectDirectory,
       runs,
       logs,
       { now: () => now },
@@ -95,13 +95,13 @@ describe('ClaimRunHandler', () => {
   it('never hands out a Run of the definitions Project, and hands out the next', async () => {
     const excluded = await queue(A);
     const next = await queue(B);
-    kinds.definitionsId = A;
+    projectDirectory.definitionsId = A;
 
     expect((await handler.execute({ workerId: WORKER }))?.id).toBe(next.id);
     expect(await handler.execute({ workerId: OTHER_WORKER })).toBeNull();
     expect((await runs.findById(excluded.id))?.lifecycle.state).toBe('queued');
 
-    kinds.definitionsId = null;
+    projectDirectory.definitionsId = null;
     expect((await handler.execute({ workerId: OTHER_WORKER }))?.id).toBe(excluded.id);
   });
 
@@ -826,7 +826,7 @@ describe('ClaimRunHandler with Environment files', () => {
     current = FILE;
     failRead = undefined;
     handler = new ClaimRunHandler(
-      kinds,
+      projectDirectory,
       runs,
       new InMemoryRunLog(runs),
       { now: () => T0 },
