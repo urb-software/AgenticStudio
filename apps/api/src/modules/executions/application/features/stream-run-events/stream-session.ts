@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { OPERATOR_SESSIONS, type OperatorSessions } from '../../ports/operator-sessions.js';
+import { STREAM_CALLERS, type StreamCallers } from '../../ports/stream-callers.js';
 import { RUN_LOG_SETTINGS, type RunLogSettings } from '../../ports/run-log-settings.js';
 
 /** Streams open at once with one API token. Counted in this process: one API instance. */
@@ -21,7 +21,7 @@ export interface StreamCaller {
 @Injectable()
 export class StreamSession {
   constructor(
-    @Inject(OPERATOR_SESSIONS) private readonly sessions: OperatorSessions,
+    @Inject(STREAM_CALLERS) private readonly sessions: StreamCallers,
     @Inject(RUN_LOG_SETTINGS) private readonly settings: RunLogSettings,
   ) {}
 
@@ -31,7 +31,7 @@ export class StreamSession {
 
   /** The caller the global guard admitted; one with neither a token nor a session is never active. */
   callerOf(request: unknown): StreamCaller {
-    const tokenKey = this.sessions.apiTokenKeyOf(request);
+    const tokenKey = this.sessions.apiTokenIdOf(request);
     if (tokenKey !== undefined) {
       return {
         key: `api-token:${tokenKey}`,

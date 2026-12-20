@@ -8,10 +8,7 @@ import {
 import type { Observable } from 'rxjs';
 import type { HttpRequest, HttpResponse } from '../http-types.js';
 
-/**
- * Writes one info line for each API token request that is answered below 400, once the status is
- * known (a stream: when it opens). Only the display prefix, never the value, hash or headers.
- */
+/** One info line per API token request answered below 400 (a stream: when it opens); prefix only. */
 @Injectable()
 export class ApiTokenRequestLogInterceptor implements NestInterceptor {
   private readonly logger = new Logger('ApiTokenRequest');
@@ -26,7 +23,7 @@ export class ApiTokenRequestLogInterceptor implements NestInterceptor {
       response.writeHead = ((...args: Parameters<HttpResponse['writeHead']>) => {
         if (!logged) {
           logged = true;
-          const status = typeof args[0] === 'number' ? args[0] : response.statusCode;
+          const status = args[0];
           if (status < 400) this.log(caller, status);
         }
         return writeHead.apply(response, args);

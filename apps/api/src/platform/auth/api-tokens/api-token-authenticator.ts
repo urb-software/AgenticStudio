@@ -35,14 +35,7 @@ export class ApiTokenAuthenticator {
     private readonly limiter: ApiTokenRateLimiter,
   ) {}
 
-  async authenticate(
-    authorization: string | undefined,
-    scope: ApiTokenScope,
-  ): Promise<Reach | null> {
-    return (await this.admit(authorization, scope))?.reach ?? null;
-  }
-
-  /** Like {@link authenticate}, and also names the token, for the audit of what it does next. */
+  /** Whether the token may call a route that needs `scope`: its reach and who it is, for the audit. */
   async admit(
     authorization: string | undefined,
     scope: ApiTokenScope,
@@ -90,17 +83,11 @@ export class ApiTokenAuthenticator {
 
   /**
    * Whether the token still works, for a response that outlives its request (a live stream).
-   * The same checks as {@link authenticate}, but it neither counts against the rate limit nor
+   * The same checks as {@link admit}, but it neither counts against the rate limit nor
    * moves the last-used time.
    */
   async stillActive(authorization: string | undefined, scope: ApiTokenScope): Promise<boolean> {
     return (await this.find(authorization, scope)) !== null;
-  }
-
-  /** The stored hash names the token; it stays in memory and is never logged. */
-  slotKey(authorization: string | undefined): string | undefined {
-    const value = bearerValue(authorization);
-    return value === undefined ? undefined : hashApiTokenValue(value);
   }
 
   private async find(

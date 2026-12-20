@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { ApiTokenAuthenticator } from './api-tokens/api-token-authenticator.js';
-import { claimsApiToken } from './bearer-token.js';
 import type { HttpRequest } from './http-types.js';
 import { SessionCookie } from './session-cookie.js';
 import { SessionStore } from './session-store.js';
@@ -10,7 +9,7 @@ import { SessionStore } from './session-store.js';
  * create, extend nor delete a session, and revoke nothing.
  */
 @Injectable()
-export class OperatorSessionCheck {
+export class CallerCheck {
   constructor(
     private readonly cookie: SessionCookie,
     private readonly sessions: SessionStore,
@@ -27,10 +26,9 @@ export class OperatorSessionCheck {
     return this.sessions.isActive(sessionId);
   }
 
-  /** A name for the API token the request carries (not its value), or `undefined` for none. */
-  apiTokenKeyOf(request: unknown): string | undefined {
-    const authorization = (request as HttpRequest).headers.authorization;
-    return claimsApiToken(authorization) ? this.apiTokens.slotKey(authorization) : undefined;
+  /** The id of the API token the guard admitted the request with, or `undefined` for none. */
+  apiTokenIdOf(request: unknown): string | undefined {
+    return (request as HttpRequest).apiTokenCaller?.tokenId;
   }
 
   /** Whether the request's API token still works for `read`; false when it carries none. */

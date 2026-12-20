@@ -53,19 +53,19 @@ describe('ApiTokenAuthenticator', () => {
     const { authenticator, issue } = setup();
     const { value } = await issue({ projectIds: [A] });
 
-    const reach = await authenticator.authenticate(header(value), 'read');
+    const admitted = await authenticator.admit(header(value), 'read');
 
-    expect(reach?.allows(A)).toBe(true);
-    expect(reach?.allows(B)).toBe(false);
+    expect(admitted?.reach.allows(A)).toBe(true);
+    expect(admitted?.reach.allows(B)).toBe(false);
   });
 
   it('answers "all" for an all-Projects token, including a Project that comes later', async () => {
     const { authenticator, issue } = setup();
     const { value } = await issue({ allProjects: true, projectIds: [] });
 
-    const reach = await authenticator.authenticate(header(value), 'read');
+    const admitted = await authenticator.admit(header(value), 'read');
 
-    expect(reach?.allows(B)).toBe(true);
+    expect(admitted?.reach.allows(B)).toBe(true);
   });
 
   it('refuses unknown, malformed, revoked, expired and switched-off tokens alike', async () => {
@@ -87,17 +87,14 @@ describe('ApiTokenAuthenticator', () => {
       undefined,
     ];
     for (const authorization of refused) {
-      expect(
-        await authenticator.authenticate(authorization, 'read'),
-        `${authorization}`,
-      ).toBeNull();
+      expect(await authenticator.admit(authorization, 'read'), `${authorization}`).toBeNull();
     }
     expect(store.rows.find((row) => row.tokenHash === hashApiTokenValue(valid.value))).toBeTruthy();
-    expect(await authenticator.authenticate(header(valid.value), 'read')).not.toBeNull();
+    expect(await authenticator.admit(header(valid.value), 'read')).not.toBeNull();
 
     const off = setup(false);
     const { value } = await off.issue();
-    expect(await off.authenticator.authenticate(header(value), 'read')).toBeNull();
+    expect(await off.authenticator.admit(header(value), 'read')).toBeNull();
   });
 
   it('refuses a token that is revoked and also past its expiry, and shows it as revoked', async () => {
@@ -106,24 +103,24 @@ describe('ApiTokenAuthenticator', () => {
     row.revokedAt = NOW;
     setNow(at(2000));
 
-    expect(await authenticator.authenticate(header(value), 'read')).toBeNull();
+    expect(await authenticator.admit(header(value), 'read')).toBeNull();
     expect(statusOf(row, at(2000))).toBe('revoked');
   });
 
   it('refuses a token that lacks the scope the route needs', async () => {
     const { authenticator, issue } = setup();
     const { value } = await issue();
-    expect(await authenticator.authenticate(header(value), 'write' as 'read')).toBeNull();
+    expect(await authenticator.admit(header(value), 'write' as 'read')).toBeNull();
   });
 
   it('reads the store on every request, so a revocation applies at once', async () => {
     const { authenticator, issue } = setup();
     const { value, row } = await issue();
-    expect(await authenticator.authenticate(header(value), 'read')).not.toBeNull();
+    expect(await authenticator.admit(header(value), 'read')).not.toBeNull();
 
     row.revokedAt = NOW;
 
-    expect(await authenticator.authenticate(header(value), 'read')).toBeNull();
+    expect(await authenticator.admit(header(value), 'read')).toBeNull();
   });
 
   it('sets last used on the first success and at most once a minute after', async () => {
@@ -131,15 +128,15 @@ describe('ApiTokenAuthenticator', () => {
     const { value, row } = await issue();
     expect(row.lastUsedAt).toBeNull();
 
-    await authenticator.authenticate(header(value), 'read');
+    await authenticator.admit(header(value), 'read');
     expect(row.lastUsedAt).toEqual(NOW);
 
     setNow(at(59_000));
-    await authenticator.authenticate(header(value), 'read');
+    await authenticator.admit(header(value), 'read');
     expect(row.lastUsedAt).toEqual(NOW);
 
     setNow(at(61_000));
-    await authenticator.authenticate(header(value), 'read');
+    await authenticator.admit(header(value), 'read');
     expect(row.lastUsedAt).toEqual(at(61_000));
   });
 
@@ -149,8 +146,8 @@ describe('ApiTokenAuthenticator', () => {
     const wrongScope = await issue();
 
     setNow(at(2000));
-    await authenticator.authenticate(header(value), 'read');
-    await authenticator.authenticate(header(wrongScope.value), 'write' as 'read');
+    await authenticator.admit(header(value), 'read');
+    await authenticator.admit(header(wrongScope.value), 'write' as 'read');
 
     expect(row.lastUsedAt).toBeNull();
     expect(wrongScope.row.lastUsedAt).toBeNull();
@@ -187,7 +184,7 @@ describe('ApiTokenAuthenticator', () => {
       for (let i = 0; i < 300; i += 1) await authenticator.stillActive(header(value), 'read');
 
       expect(redis.evals).toHaveLength(0);
-      expect(await authenticator.authenticate(header(value), 'read')).not.toBeNull();
+      expect(await authenticator.admit(header(value), 'read')).not.toBeNull();
     });
 
     it('does not move the last-used time', async () => {
@@ -198,26 +195,14 @@ describe('ApiTokenAuthenticator', () => {
     });
   });
 
-  it('names a stream slot by the token, the same for every request of one token', async () => {
-    const { authenticator, issue } = setup();
-    const one = await issue();
-    const two = await issue();
-    expect(authenticator.slotKey(header(one.value))).toBe(authenticator.slotKey(header(one.value)));
-    expect(authenticator.slotKey(header(one.value))).not.toBe(
-      authenticator.slotKey(header(two.value)),
-    );
-    expect(authenticator.slotKey(header(one.value))).not.toContain(one.value);
-    expect(authenticator.slotKey(undefined)).toBeUndefined();
-  });
-
   describe('rate limit', () => {
     it('refuses the 121st request with the token prefix and the wait, before last used moves', async () => {
       const { authenticator, issue } = setup();
       const { value, row } = await issue();
-      for (let i = 0; i < 120; i += 1) await authenticator.authenticate(header(value), 'read');
+      for (let i = 0; i < 120; i += 1) await authenticator.admit(header(value), 'read');
       row.lastUsedAt = null;
 
-      const refused = await authenticator.authenticate(header(value), 'read').catch((e) => e);
+      const refused = await authenticator.admit(header(value), 'read').catch((e) => e);
 
       expect(refused).toBeInstanceOf(ApiTokenRateLimitedError);
       expect(refused).toMatchObject({ prefix: row.prefix, tokenId: row.id, retryAfterSeconds: 60 });
@@ -232,10 +217,10 @@ describe('ApiTokenAuthenticator', () => {
       const expired = await issue({ expiresAt: at(1000) });
       setNow(at(2000));
 
-      await authenticator.authenticate(header(generateApiTokenValue()), 'read');
-      await authenticator.authenticate(header(revoked.value), 'read');
-      await authenticator.authenticate(header(expired.value), 'read');
-      await authenticator.authenticate(header((await issue()).value), 'write' as never);
+      await authenticator.admit(header(generateApiTokenValue()), 'read');
+      await authenticator.admit(header(revoked.value), 'read');
+      await authenticator.admit(header(expired.value), 'read');
+      await authenticator.admit(header((await issue()).value), 'write' as never);
 
       expect(redis.evals).toHaveLength(0);
     });
@@ -245,10 +230,10 @@ describe('ApiTokenAuthenticator', () => {
       const first = await issue();
       const second = await issue();
       for (let i = 0; i < 121; i += 1) {
-        await authenticator.authenticate(header(first.value), 'read').catch(() => null);
+        await authenticator.admit(header(first.value), 'read').catch(() => null);
       }
 
-      expect(await authenticator.authenticate(header(second.value), 'read')).not.toBeNull();
+      expect(await authenticator.admit(header(second.value), 'read')).not.toBeNull();
     });
   });
 
