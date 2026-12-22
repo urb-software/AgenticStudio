@@ -59,3 +59,9 @@ overrides:
   # (coordinator). Review by 2027-03-04; remove once monaco-editor depends on a patched dompurify.
   # Tracking: https://github.com/urb-software/AgenticStudio/issues/412
   'monaco-editor>dompurify': '3.5.0'
+  # Temporary security override, scoped to the Prisma chain only: prisma@7.10.1 and
+  # @prisma/client@7.10.1 (packages/database) pull in mysql2 3.24.4, affected by GHSA-f763-mv98-7rv9
+  # (high; SQL injection under NO_BACKSLASH_ESCAPES). Studio uses PostgreSQL, so the code is not
+  # reached. 3.26.6 is a patched release of the same major, out for more than the 7-day release age.
+  # Remove once Prisma depends on mysql2 >=3.24.7. Tracking: Issue 475.
+  'prisma>mysql2': '3.26.6'
