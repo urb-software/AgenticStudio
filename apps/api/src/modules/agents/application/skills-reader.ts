@@ -20,6 +20,11 @@ import {
   type DefinitionsUnavailable,
   type RepositoryState,
 } from '../../projects/contracts/index.js';
+import {
+  RUN_SKILLS_UNAVAILABLE,
+  type RunSkillsReadFailure,
+  runSkillsUnavailable,
+} from './run-skills-failure.js';
 
 /** Most skill folders listed; the rest are cut and the result says so. */
 export const MAX_LISTED_SKILLS = 200;
@@ -97,25 +102,6 @@ const unjudged = (names: readonly string[]): SkillStandings => ({
   standings: new Map(names.map((name) => [name, { valid: false }])),
   settled: false,
 });
-
-/** Why the Run's skills cannot be handed out; `problems` name a skill, a code and a path only. */
-export type RunSkillsFailure =
-  | { status: 'invalid'; problems: { skill: string; code: string; path: string }[] }
-  | { status: 'unavailable' }
-  | { status: 'unreadable' };
-
-export const RUN_SKILLS_UNAVAILABLE: RunSkillsFailure = { status: 'unavailable' };
-export const RUN_SKILLS_UNREADABLE: RunSkillsFailure = { status: 'unreadable' };
-
-/**
- * Only a commit or Clone that is really gone is `unavailable`; a Git failure or a platform that
- * cannot read says nothing about the commit, so it is `unreadable` and can be tried again.
- */
-export function runSkillsUnavailable(status: DefinitionsUnavailable): RunSkillsFailure {
-  return status === 'commit_missing' || status === 'repository_not_ready'
-    ? RUN_SKILLS_UNAVAILABLE
-    : RUN_SKILLS_UNREADABLE;
-}
 
 type ReadOk = { status: 'read'; skills: SkillView[]; truncated: boolean };
 type Read = ReadOk | { status: DefinitionsUnavailable };
@@ -220,7 +206,7 @@ export class SkillsReader {
   async judgeNamed(
     names: readonly string[],
     commit: string,
-  ): Promise<{ status: 'found'; views: SkillView[] } | RunSkillsFailure> {
+  ): Promise<{ status: 'found'; views: SkillView[] } | RunSkillsReadFailure> {
     const read = await this.viewsAt(commit, names);
     if (read.status !== 'read') return runSkillsUnavailable(read.status);
     const views: SkillView[] = [];

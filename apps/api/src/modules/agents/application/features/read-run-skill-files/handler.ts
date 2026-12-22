@@ -12,10 +12,9 @@ import {
   RUN_SKILLS_UNAVAILABLE,
   RUN_SKILLS_UNREADABLE,
   runSkillsUnavailable,
-  type RunSkillsFailure,
-  type SkillView,
-  SkillsReader,
-} from '../../skills-reader.js';
+  type RunSkillsReadFailure,
+} from '../../run-skills-failure.js';
+import { type SkillView, SkillsReader } from '../../skills-reader.js';
 
 /** One file of a skill as stored in Git, relative to the skill's folder. */
 export interface ReadRunSkillFilesFile {
@@ -41,7 +40,7 @@ export type ReadRunSkillFilesResult =
       skills: { name: string; files: ReadRunSkillFilesFile[] }[];
       omitted: string[];
     }
-  | RunSkillsFailure;
+  | RunSkillsReadFailure;
 
 /**
  * The files of the skills a Run recorded, read at the commit it recorded and judged by the shared

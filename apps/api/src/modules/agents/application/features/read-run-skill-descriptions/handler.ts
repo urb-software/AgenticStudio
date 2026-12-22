@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { type RunSkillsFailure, SkillsReader } from '../../skills-reader.js';
+import type { RunSkillsReadFailure } from '../../run-skills-failure.js';
+import { SkillsReader } from '../../skills-reader.js';
 
 export interface ReadRunSkillDescriptionsInput {
   /** The Run's recorded skill names, in its order. */
@@ -9,7 +10,7 @@ export interface ReadRunSkillDescriptionsInput {
 }
 
 export type ReadRunSkillDescriptionsResult =
-  { status: 'found'; skills: { name: string; description: string }[] } | RunSkillsFailure;
+  { status: 'found'; skills: { name: string; description: string }[] } | RunSkillsReadFailure;
 
 /**
  * The name and description of each skill a Run recorded, read at the commit it recorded and

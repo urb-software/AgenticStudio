@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ReadRunSkillDescriptionsHandler } from '../../application/features/read-run-skill-descriptions/handler.js';
 import { ReadRunSkillFilesHandler } from '../../application/features/read-run-skill-files/handler.js';
-import type { RunSkillsFailure as SkillsFailure } from '../../application/skills-reader.js';
+import type { RunSkillsReadFailure } from '../../application/run-skills-failure.js';
 import type {
   AgentSkills,
   RunSkillDescriptionsRead,
@@ -13,12 +13,12 @@ import type {
 @Injectable()
 export class ReadRunSkillsAgentSkills implements AgentSkills {
   constructor(
-    private readonly descriptions: ReadRunSkillDescriptionsHandler,
-    private readonly folders: ReadRunSkillFilesHandler,
+    private readonly descriptionsHandler: ReadRunSkillDescriptionsHandler,
+    private readonly filesHandler: ReadRunSkillFilesHandler,
   ) {}
 
   async describe(names: readonly string[], commit: string): Promise<RunSkillDescriptionsRead> {
-    const read = await this.descriptions.execute({ names, commit });
+    const read = await this.descriptionsHandler.execute({ names, commit });
     if (read.status !== 'found') return failure(read);
     return {
       status: 'found',
@@ -27,7 +27,7 @@ export class ReadRunSkillsAgentSkills implements AgentSkills {
   }
 
   async files(names: readonly string[], commit: string): Promise<RunSkillFilesRead> {
-    const read = await this.folders.execute({ names, commit });
+    const read = await this.filesHandler.execute({ names, commit });
     if (read.status !== 'found') return failure(read);
     return {
       status: 'found',
@@ -40,7 +40,7 @@ export class ReadRunSkillsAgentSkills implements AgentSkills {
   }
 }
 
-function failure(read: SkillsFailure): RunSkillsFailure {
+function failure(read: RunSkillsReadFailure): RunSkillsFailure {
   switch (read.status) {
     case 'invalid':
       return {
