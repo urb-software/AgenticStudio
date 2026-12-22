@@ -1,30 +1,30 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
+import {
   ReadRunSkillDescriptionsHandler,
-  ReadRunSkillDescriptionsResult,
+  type ReadRunSkillDescriptionsResult,
 } from '../../../application/features/read-run-skill-descriptions/handler.js';
-import type {
+import {
   ReadRunSkillFilesHandler,
-  ReadRunSkillFilesResult,
+  type ReadRunSkillFilesResult,
 } from '../../../application/features/read-run-skill-files/handler.js';
+import {
+  COMMIT,
+  scriptedRepository,
+} from '../../../application/__tests__/scripted-skills-repository.js';
+import { SkillsReader } from '../../../application/skills-reader.js';
 import { ReadRunSkillsAgentSkills } from '../agent-skills.js';
-
-const COMMIT = 'a'.repeat(40);
 
 function adapter(
   descriptionsResult: ReadRunSkillDescriptionsResult,
   filesResult: ReadRunSkillFilesResult,
 ) {
-  const describe = vi.fn(() => Promise.resolve(descriptionsResult));
-  const files = vi.fn(() => Promise.resolve(filesResult));
-  return {
-    describe,
-    files,
-    skills: new ReadRunSkillsAgentSkills(
-      { execute: describe } as unknown as ReadRunSkillDescriptionsHandler,
-      { execute: files } as unknown as ReadRunSkillFilesHandler,
-    ),
-  };
+  const repository = scriptedRepository({});
+  const reader = new SkillsReader(repository);
+  const descriptions = new ReadRunSkillDescriptionsHandler(reader);
+  const filesHandler = new ReadRunSkillFilesHandler(reader, repository);
+  const describe = vi.spyOn(descriptions, 'execute').mockResolvedValue(descriptionsResult);
+  const files = vi.spyOn(filesHandler, 'execute').mockResolvedValue(filesResult);
+  return { describe, files, skills: new ReadRunSkillsAgentSkills(descriptions, filesHandler) };
 }
 
 describe('ReadRunSkillsAgentSkills', () => {
